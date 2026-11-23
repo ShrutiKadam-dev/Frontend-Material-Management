@@ -143,6 +143,7 @@ export class StepFormDialog {
   readonly customerName = input<string>('');
   readonly supplierName = input<string>('');
   readonly existingSteps = input<ProjectStep[] | null>(null);
+  readonly targetStepOrder = input<number | undefined>(undefined);
 
   private isResolvingCorrigendum = false;
 
@@ -274,16 +275,16 @@ export class StepFormDialog {
   readonly fetchingNacData = signal<boolean>(false);
   readonly nacSourceStepName = computed(() => this.getNacSourceStepName());
   readonly nacFetchButtonLabel = computed(() => this.getNacFetchButtonLabel());
-  readonly isBidDocumentLte = computed(() => {
-    const code = this.resolvedDef()?.formCode;
+  isBidDocumentLte(): boolean {
+    const def = typeof this.resolvedDef === 'function' ? this.resolvedDef() : this.resolvedDef;
+    const code = def?.formCode;
     if (code === 'FORM_31_BID_DOC_LTE') return true;
-    const name = (this.resolvedDef()?.name || '').toLowerCase();
+    const name = (def?.name || '').toLowerCase();
     return name.includes('bid doc') && (name.includes('lte') || name.includes('limited tender'));
-  });
-  readonly bidDocLteLinkedStep = signal<ProjectStep | null>(null);
-  readonly fetchingBidDocLte = signal<boolean>(false);
-  readonly bidDocLteSourceStepName = computed(() => {
-    const linked = this.bidDocLteLinkedStep();
+  }
+
+  bidDocLteSourceStepName(): string {
+    const linked = typeof this.bidDocLteLinkedStep === 'function' ? this.bidDocLteLinkedStep() : this.bidDocLteLinkedStep;
     if (linked) {
       return (
         linked.step_name ||
@@ -291,13 +292,15 @@ export class StepFormDialog {
         'latest Enquiry'
       );
     }
-    if (this.isSingleTenderEnquiryAvailable()) {
+    const isSte = typeof this.isSingleTenderEnquiryAvailable === 'function' ? this.isSingleTenderEnquiryAvailable() : false;
+    if (isSte) {
       return 'latest Single Tender Enquiry (STE)';
     }
     return 'latest Limited Tender Enquiry (LTE)';
-  });
-  readonly bidDocLteFetchButtonLabel = computed(() => {
-    const linked = this.bidDocLteLinkedStep();
+  }
+
+  bidDocLteFetchButtonLabel(): string {
+    const linked = typeof this.bidDocLteLinkedStep === 'function' ? this.bidDocLteLinkedStep() : this.bidDocLteLinkedStep;
     if (linked) {
       const code = (linked.form_code || '').toUpperCase();
       const name = (linked.step_name || '').toLowerCase();
@@ -311,21 +314,33 @@ export class StepFormDialog {
       }
       return 'Fetch from LTE';
     }
-    if (this.isSingleTenderEnquiryAvailable()) {
+    const isSte = typeof this.isSingleTenderEnquiryAvailable === 'function' ? this.isSingleTenderEnquiryAvailable() : false;
+    if (isSte) {
       return 'Fetch from STE';
     }
     return 'Fetch from LTE';
-  });
-  readonly isPurchaseOrder = computed(() => {
-    const code = this.resolvedDef()?.formCode;
+  }
+
+  isPurchaseOrder(): boolean {
+    const def = typeof this.resolvedDef === 'function' ? this.resolvedDef() : this.resolvedDef;
+    const code = def?.formCode;
     if (code === 'FORM_14_PURCHASE_ORDER') return true;
-    const name = (this.resolvedDef()?.name || '').toLowerCase();
+    const name = (def?.name || '').toLowerCase();
     return name.includes('purchase order') || name.startsWith('po ');
-  });
+  }
+
+  poSourceStepName(): string {
+    return this.getPoSourceStepName();
+  }
+
+  poFetchButtonLabel(): string {
+    return this.getPoFetchButtonLabel();
+  }
+
+  readonly bidDocLteLinkedStep = signal<ProjectStep | null>(null);
+  readonly fetchingBidDocLte = signal<boolean>(false);
   readonly poLinkedStep = signal<ProjectStep | null>(null);
   readonly fetchingPoData = signal<boolean>(false);
-  readonly poSourceStepName = computed(() => this.getPoSourceStepName());
-  readonly poFetchButtonLabel = computed(() => this.getPoFetchButtonLabel());
   readonly isCorrigendum = computed(() => this.resolvedDef()?.formCode === 'FORM_03_CORRIGENDUM');
   readonly linkedTenderStep = signal<ProjectStep | null>(null);
   readonly corrigendumQuantityItems = signal<CorrigendumQuantityItem[]>([]);
@@ -4468,7 +4483,7 @@ export class StepFormDialog {
       : undefined;
 
     if (candidateInMemory) {
-      const fg = this.formGroup();
+      const fg = typeof this.formGroup === 'function' ? this.formGroup() : this.formGroup;
       if (fg && fg.get('corrigendum_no') && !fg.get('corrigendum_no')?.value) {
         const existingCorrs = (inMemory || []).filter(
           (s) =>
@@ -4495,7 +4510,7 @@ export class StepFormDialog {
         catchError(() => of([] as ProjectStep[])),
       ).subscribe({
         next: (allSteps) => {
-          const fg = this.formGroup();
+          const fg = typeof this.formGroup === 'function' ? this.formGroup() : this.formGroup;
           if (fg && fg.get('corrigendum_no') && !fg.get('corrigendum_no')?.value) {
             const existingCorrs = (allSteps || []).filter(
               (s) =>
@@ -6136,7 +6151,7 @@ export class StepFormDialog {
             )
           : [];
         const nextCorrNo = (existingCorrs.length + 1).toString();
-        const fg = this.formGroup();
+        const fg = typeof this.formGroup === 'function' ? this.formGroup() : this.formGroup;
         if (fg && fg.get('corrigendum_no') && !fg.get('corrigendum_no')?.value) {
           fg.get('corrigendum_no')?.setValue(nextCorrNo);
         }
@@ -6871,7 +6886,11 @@ export class StepFormDialog {
       // ── UPDATE OPERATION: Update existing step via dedicated endpoint (PATCH) ─
       const stepId = existingStep.id || existingStep.step_number;
 
-      if (def.apiEndpoint) {
+      const hasDedicatedEndpoint = Boolean(
+        def.apiEndpoint || getFormDefinition(def.formCode)?.apiEndpoint || (this.formApiService as any)?.updateEntry,
+      );
+
+      if (hasDedicatedEndpoint && this.formApiService) {
         // Dedicated endpoint uses PATCH only (no PUT)
         this.formApiService
           .updateEntry(def, pId, stepId, combinedData, rawFiles)
@@ -6950,18 +6969,86 @@ export class StepFormDialog {
       }
     } else {
       // ── CREATE OPERATION: Create new step directly via dedicated endpoint or projectStepService ──
-      const existing = this.existingSteps() || [];
+      const existing =
+        (typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps) || [];
       const maxStepNumber = existing.reduce(
         (max, s) => Math.max(max, s.step_number ?? s.step_order ?? 0),
         0,
       );
       const nextStepNumber = maxStepNumber + 1;
 
-      if (def.apiEndpoint) {
+      const targetOrder =
+        typeof this.targetStepOrder === 'function' ? this.targetStepOrder() : undefined;
+
+      const hasDedicatedEndpoint = Boolean(
+        def.apiEndpoint || getFormDefinition(def.formCode)?.apiEndpoint || (this.formApiService as any)?.createEntry,
+      );
+
+      if (hasDedicatedEndpoint && this.formApiService) {
         this.formApiService
           .createEntry(def, pId, combinedData, rawFiles)
           .subscribe({
             next: (newStep) => {
+              if (targetOrder !== undefined && targetOrder !== null) {
+                this.projectStepService?.addStep?.(pId, def.formCode, def.name, combinedData, 'completed', 100, targetOrder)
+                  ?.subscribe?.({
+                    next: (attachedStep) => {
+                      this.saving.set(false);
+                      const finalStep: ProjectStep = {
+                        ...attachedStep,
+                        id: attachedStep.id ?? newStep.id,
+                        project_id: pId,
+                        form_code: def.formCode,
+                        step_name: def.name,
+                        step_number: targetOrder,
+                        step_order: targetOrder,
+                        data: {
+                          ...((attachedStep.data as Record<string, unknown>) || {}),
+                          ...((newStep.data as Record<string, unknown>) || {}),
+                          ...combinedData,
+                        },
+                      };
+                      if (finalStep.id) {
+                        this.projectStepService?.registerStepInsertion?.(pId, finalStep.id, targetOrder);
+                      }
+                      this.messageService?.add({
+                        severity: 'success',
+                        summary: 'Form Attached!',
+                        detail: `${def.name} has been added to the project pipeline.`,
+                      });
+                      this.stepSaved.emit(finalStep);
+                      this.close();
+                    },
+                    error: () => {
+                      this.saving.set(false);
+                      const finalStep: ProjectStep = {
+                        ...newStep,
+                        id: newStep.id,
+                        project_id: pId,
+                        form_code: def.formCode,
+                        step_name: def.name,
+                        step_number: targetOrder,
+                        step_order: targetOrder,
+                        data: {
+                          ...((newStep.data as Record<string, unknown>) || {}),
+                          ...combinedData,
+                        },
+                      };
+                      if (finalStep.id) {
+                        this.projectStepService?.registerStepInsertion?.(pId, finalStep.id, targetOrder);
+                      }
+                      this.messageService?.add({
+                        severity: 'success',
+                        summary: 'Form Attached!',
+                        detail: `${def.name} has been added to the project pipeline.`,
+                      });
+                      this.stepSaved.emit(finalStep);
+                      this.close();
+                    },
+                  });
+                return;
+              }
+
               this.saving.set(false);
               const hasExplicitStepNumber =
                 newStep.step_number &&
@@ -6984,6 +7071,9 @@ export class StepFormDialog {
                   ...combinedData,
                 },
               };
+              if (stepWithMeta.id) {
+                this.projectStepService?.registerStepInsertion?.(pId, stepWithMeta.id, null);
+              }
               this.messageService?.add({
                 severity: 'success',
                 summary: 'Form Attached!',
@@ -7002,13 +7092,14 @@ export class StepFormDialog {
             },
           });
       } else {
-        this.projectStepService
-          .addStep(pId, def.formCode, def.name, combinedData, 'completed', 100)
-          .subscribe({
+        this.projectStepService?.addStep?.(pId, def.formCode, def.name, combinedData, 'completed', 100, targetOrder ?? undefined)
+          ?.subscribe?.({
             next: (addedStep) => {
               this.saving.set(false);
               const assignedStepNumber =
-                addedStep.step_number || addedStep.step_order || nextStepNumber;
+                targetOrder !== undefined && targetOrder !== null
+                  ? targetOrder
+                  : addedStep.step_number || addedStep.step_order || nextStepNumber;
               const stepWithMeta: ProjectStep = {
                 ...addedStep,
                 id: addedStep.id,
@@ -7022,6 +7113,9 @@ export class StepFormDialog {
                   ...combinedData,
                 },
               };
+              if (stepWithMeta.id) {
+                this.projectStepService?.registerStepInsertion?.(pId, stepWithMeta.id, targetOrder);
+              }
               this.messageService?.add({
                 severity: 'success',
                 summary: 'Form Attached!',

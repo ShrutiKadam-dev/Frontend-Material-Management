@@ -12,6 +12,78 @@ export type FormCategory =
   | 'Logistics & Customs'
   | 'Customer & Supplier Settlement';
 
+export type FormPopupCategory =
+  | 'ENQUIRY & TENDER'
+  | 'BID PREPARATION & SUBMISSION'
+  | 'RFQ & Commercial'
+  | 'LOGISTICS & SHIPPING'
+  | 'ORDER MANAGEMENT'
+  | 'INVOICING & PAYMENTS';
+
+export const FORM_POPUP_CATEGORIES: readonly FormPopupCategory[] = [
+  'ENQUIRY & TENDER',
+  'BID PREPARATION & SUBMISSION',
+  'RFQ & Commercial',
+  'LOGISTICS & SHIPPING',
+  'ORDER MANAGEMENT',
+  'INVOICING & PAYMENTS',
+] as const;
+
+export interface FormPopupMetadata {
+  category: FormPopupCategory;
+  order: number;
+}
+
+export const FORM_POPUP_METADATA_MAP: Record<string, FormPopupMetadata> = {
+  // A. ENQUIRY & TENDER
+  FORM_08_CUSTOMER_QUERY: { category: 'ENQUIRY & TENDER', order: 1 },
+  FORM_04_LTE: { category: 'ENQUIRY & TENDER', order: 2 },
+  FORM_33_STE: { category: 'ENQUIRY & TENDER', order: 3 },
+  FORM_13_PAC_TENDER: { category: 'ENQUIRY & TENDER', order: 4 },
+  FORM_07_EOI: { category: 'ENQUIRY & TENDER', order: 5 },
+  FORM_35_ICB: { category: 'ENQUIRY & TENDER', order: 6 },
+  FORM_01_PQB: { category: 'ENQUIRY & TENDER', order: 7 },
+  FORM_30_TECHNO_COMMERCIAL_TENDER: { category: 'ENQUIRY & TENDER', order: 8 },
+  FORM_03_CORRIGENDUM: { category: 'ENQUIRY & TENDER', order: 9 },
+
+  // B. BID PREPARATION & SUBMISSION
+  FORM_15_BID_DOCUMENT: { category: 'BID PREPARATION & SUBMISSION', order: 1 },
+  FORM_02_PQB_BID_DOCUMENT: { category: 'BID PREPARATION & SUBMISSION', order: 1 },
+  FORM_29_BID_DOC_TECHNO_COMMERCIAL: { category: 'BID PREPARATION & SUBMISSION', order: 2 },
+  FORM_31_BID_DOC_LTE: { category: 'BID PREPARATION & SUBMISSION', order: 3 },
+  FORM_34_BID_DOC_STE: { category: 'BID PREPARATION & SUBMISSION', order: 4 },
+  FORM_36_BID_DOC_ICB: { category: 'BID PREPARATION & SUBMISSION', order: 5 },
+
+  // C. RFQ & Commercial
+  FORM_09_RFQ: { category: 'RFQ & Commercial', order: 1 },
+  FORM_11_SUPPLIER_QUOTATION: { category: 'RFQ & Commercial', order: 2 },
+  FORM_10_COST_SHEET: { category: 'RFQ & Commercial', order: 3 },
+  FORM_12_CUSTOMER_QUOTATION: { category: 'RFQ & Commercial', order: 4 },
+
+  // D. LOGISTICS & SHIPPING
+  FORM_19_SUPPLIER_PACKING_LIST: { category: 'LOGISTICS & SHIPPING', order: 1 },
+  FORM_25_CUSTOMER_PACKING_LIST: { category: 'LOGISTICS & SHIPPING', order: 2 },
+  FORM_21_TRANSPORTATION_DETAILS: { category: 'LOGISTICS & SHIPPING', order: 3 },
+  FORM_28_FREIGHT_CHA: { category: 'LOGISTICS & SHIPPING', order: 4 },
+  FORM_27_SHIPPING_CLEARANCE: { category: 'LOGISTICS & SHIPPING', order: 5 },
+  FORM_32_EWAY_BILL: { category: 'LOGISTICS & SHIPPING', order: 6 },
+  FORM_24_DELIVERY_CHALLAN: { category: 'LOGISTICS & SHIPPING', order: 7 },
+  FORM_23_WARRANTY_CERTIFICATE: { category: 'LOGISTICS & SHIPPING', order: 8 },
+
+  // E. ORDER MANAGEMENT
+  FORM_05_NAC: { category: 'ORDER MANAGEMENT', order: 1 },
+  FORM_14_PURCHASE_ORDER: { category: 'ORDER MANAGEMENT', order: 2 },
+  FORM_16_ORDER_CONFIRMATION: { category: 'ORDER MANAGEMENT', order: 3 },
+
+  // F. INVOICING & PAYMENTS
+  FORM_26_TAX_INVOICE_CUSTOMER: { category: 'INVOICING & PAYMENTS', order: 1 },
+  FORM_06_CONSULTANCY_INVOICE: { category: 'INVOICING & PAYMENTS', order: 2 },
+  FORM_22_PAYMENT_FROM_CUSTOMER: { category: 'INVOICING & PAYMENTS', order: 3 },
+  FORM_20_PAYMENT_TO_SUPPLIER: { category: 'INVOICING & PAYMENTS', order: 4 },
+  FORM_17_PROFORMA_INVOICE: { category: 'INVOICING & PAYMENTS', order: 5 },
+  FORM_18_SUPPLIER_INVOICE: { category: 'INVOICING & PAYMENTS', order: 6 },
+};
+
 export type FormFieldType =
   | 'text'
   | 'number'
@@ -65,6 +137,8 @@ export interface FormDefinition {
   formCode: string;
   name: string;
   category: FormCategory;
+  popupCategory?: FormPopupCategory;
+  popupOrder?: number;
   phaseId: 'phase-1' | 'phase-2' | 'phase-3' | 'phase-4' | 'phase-5';
   icon: string;
   description: string;
@@ -82,6 +156,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_01_PQB',
     name: 'National Pre-Qualification Bid (PQB)',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'ENQUIRY & TENDER',
+    popupOrder: 7,
     phaseId: 'phase-1',
     icon: 'pi pi-file-edit',
     description: 'Pre-qualification bid terms, submission schedule, Material supply locations, and requirements',
@@ -120,6 +196,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_02_PQB_BID_DOCUMENT',
     name: 'Bid Document for PQB',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'BID PREPARATION & SUBMISSION',
+    popupOrder: 1,
     phaseId: 'phase-1',
     icon: 'pi pi-book',
     description: 'Documentation for PQB submission, dates, and recorded corrigendum count',
@@ -150,6 +228,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_03_CORRIGENDUM',
     name: 'Corrigendum',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'ENQUIRY & TENDER',
+    popupOrder: 9,
     phaseId: 'phase-1',
     icon: 'pi pi-sync',
     description:
@@ -179,6 +259,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_04_LTE',
     name: 'Limited Tender Enquiry (LTE)',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'ENQUIRY & TENDER',
+    popupOrder: 2,
     phaseId: 'phase-1',
     icon: 'pi pi-briefcase',
     description: 'LTE invitation terms, tender fee, EMD amounts, deadlines, and item specifications',
@@ -213,6 +295,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_05_NAC',
     name: 'Notification of Award of Contract (NAC)',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'ORDER MANAGEMENT',
+    popupOrder: 1,
     phaseId: 'phase-1',
     icon: 'pi pi-verified',
     description: 'Formal contract award notice and itemized awarded material price breakdown',
@@ -246,6 +330,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_06_CONSULTANCY_INVOICE',
     name: 'Consultancy Invoice',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'INVOICING & PAYMENTS',
+    popupOrder: 2,
     phaseId: 'phase-1',
     icon: 'pi pi-receipt',
     description: 'Advisory and specialist consultancy invoices associated with the project',
@@ -266,6 +352,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_07_EOI',
     name: 'Expression of Interest (EOI)',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'ENQUIRY & TENDER',
+    popupOrder: 5,
     phaseId: 'phase-1',
     icon: 'pi pi-compass',
     description: 'Expression of interest publication details, submission mode, and items required',
@@ -304,6 +392,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_08_CUSTOMER_QUERY',
     name: 'Query from Customer',
     category: 'Sourcing & Quotations',
+    popupCategory: 'ENQUIRY & TENDER',
+    popupOrder: 1,
     phaseId: 'phase-2',
     icon: 'pi pi-question-circle',
     description: 'Direct inquiry from customer detailing specific material requirements and quantities',
@@ -330,6 +420,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_09_RFQ',
     name: 'Request for Quotation (RFQ)',
     category: 'Sourcing & Quotations',
+    popupCategory: 'RFQ & Commercial',
+    popupOrder: 1,
     phaseId: 'phase-2',
     icon: 'pi pi-send',
     description: 'Dispatch RFQ to prospective vendors and suppliers with requirements',
@@ -356,6 +448,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_10_COST_SHEET',
     name: 'Cost Sheet',
     category: 'Sourcing & Quotations',
+    popupCategory: 'RFQ & Commercial',
+    popupOrder: 3,
     phaseId: 'phase-2',
     icon: 'pi pi-calculator',
     description: 'Complete commercial cost matrix including duties, forex buffers, logistics, and margins',
@@ -408,6 +502,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_11_SUPPLIER_QUOTATION',
     name: 'Quotation from Supplier',
     category: 'Sourcing & Quotations',
+    popupCategory: 'RFQ & Commercial',
+    popupOrder: 2,
     phaseId: 'phase-2',
     icon: 'pi pi-tags',
     description: 'Detailed quotation received from vendor with HSN/SAC codes, incoterms, and pricing',
@@ -448,6 +544,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_12_CUSTOMER_QUOTATION',
     name: 'Quotation to Customer',
     category: 'Sourcing & Quotations',
+    popupCategory: 'RFQ & Commercial',
+    popupOrder: 4,
     phaseId: 'phase-2',
     icon: 'pi pi-file-o',
     description: 'Final commercial offer sent to customer with itemized rates and validity',
@@ -484,6 +582,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_13_PAC_TENDER',
     name: 'PAC Tender',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'ENQUIRY & TENDER',
+    popupOrder: 4,
     phaseId: 'phase-1',
     icon: 'pi pi-building',
     description: 'Proprietary Article Certificate (PAC) tender enquiry terms, dates, and specifications',
@@ -521,6 +621,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_14_PURCHASE_ORDER',
     name: 'Purchase Order (PO)',
     category: 'Supplier Orders & Invoices',
+    popupCategory: 'ORDER MANAGEMENT',
+    popupOrder: 2,
     phaseId: 'phase-3',
     icon: 'pi pi-shopping-bag',
     description: 'Formal purchase order contractual commitment with delivery dates and items',
@@ -562,6 +664,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_15_BID_DOCUMENT',
     name: 'Bid Document',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'BID PREPARATION & SUBMISSION',
+    popupOrder: 1,
     phaseId: 'phase-1',
     icon: 'pi pi-folder-open',
     description: 'Bid submission submission data, corrigendum counts, and quoted tender pricing',
@@ -605,6 +709,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_16_ORDER_CONFIRMATION',
     name: 'Order Confirmation to Supplier',
     category: 'Supplier Orders & Invoices',
+    popupCategory: 'ORDER MANAGEMENT',
+    popupOrder: 3,
     phaseId: 'phase-3',
     icon: 'pi pi-check-square',
     description: 'Acknowledgement and formal confirmation placed with supplier for production',
@@ -642,6 +748,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_17_PROFORMA_INVOICE',
     name: "Supplier's Proforma Invoice",
     category: 'Supplier Orders & Invoices',
+    popupCategory: 'INVOICING & PAYMENTS',
+    popupOrder: 5,
     phaseId: 'phase-3',
     icon: 'pi pi-receipt',
     description: 'Proforma invoice received from vendor prior to dispatch / foreign remittance',
@@ -680,6 +788,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_18_SUPPLIER_INVOICE',
     name: "Supplier's Invoice",
     category: 'Supplier Orders & Invoices',
+    popupCategory: 'INVOICING & PAYMENTS',
+    popupOrder: 6,
     phaseId: 'phase-3',
     icon: 'pi pi-receipt',
     description: 'Commercial invoice issued by supplier covering final shipped goods',
@@ -717,6 +827,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_19_SUPPLIER_PACKING_LIST',
     name: "Supplier's Packing List",
     category: 'Logistics & Customs',
+    popupCategory: 'LOGISTICS & SHIPPING',
+    popupOrder: 1,
     phaseId: 'phase-3',
     icon: 'pi pi-box',
     description: 'Inventory package list with tare/gross weights provided by the supplier',
@@ -748,6 +860,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_20_PAYMENT_TO_SUPPLIER',
     name: 'Payment to Supplier',
     category: 'Customer & Supplier Settlement',
+    popupCategory: 'INVOICING & PAYMENTS',
+    popupOrder: 4,
     phaseId: 'phase-5',
     icon: 'pi pi-wallet',
     description: 'Forex remittance transfer, SWIFT debit advice, exchange rates, and balances',
@@ -776,6 +890,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_21_TRANSPORTATION_DETAILS',
     name: 'Transportation Details',
     category: 'Logistics & Customs',
+    popupCategory: 'LOGISTICS & SHIPPING',
+    popupOrder: 3,
     phaseId: 'phase-4',
     icon: 'pi pi-truck',
     description: 'Inland transport details, carrier consignments, LR/AWB receipts and charges',
@@ -803,6 +919,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_22_PAYMENT_FROM_CUSTOMER',
     name: 'Payment from Customer',
     category: 'Customer & Supplier Settlement',
+    popupCategory: 'INVOICING & PAYMENTS',
+    popupOrder: 3,
     phaseId: 'phase-5',
     icon: 'pi pi-dollar',
     description: 'Receivables from customer, TDS/LD deductions, and balance settlement',
@@ -826,6 +944,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_23_WARRANTY_CERTIFICATE',
     name: 'Warranty Certificate',
     category: 'Customer & Supplier Settlement',
+    popupCategory: 'LOGISTICS & SHIPPING',
+    popupOrder: 8,
     phaseId: 'phase-5',
     icon: 'pi pi-shield',
     description: 'Manufacturer warranty coverage document referencing PO and invoices',
@@ -847,6 +967,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_24_DELIVERY_CHALLAN',
     name: 'Delivery Challan to Customer',
     category: 'Customer & Supplier Settlement',
+    popupCategory: 'LOGISTICS & SHIPPING',
+    popupOrder: 7,
     phaseId: 'phase-5',
     icon: 'pi pi-send',
     description: 'Dispatch challan with material items and consignee acknowledgement proof',
@@ -877,6 +999,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_25_CUSTOMER_PACKING_LIST',
     name: 'Packing List to Customer',
     category: 'Customer & Supplier Settlement',
+    popupCategory: 'LOGISTICS & SHIPPING',
+    popupOrder: 2,
     phaseId: 'phase-5',
     icon: 'pi pi-box',
     description: 'Final packing list delivered to the customer with tare and box specifications',
@@ -907,6 +1031,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_26_TAX_INVOICE_CUSTOMER',
     name: 'Tax Invoice to Customer',
     category: 'Customer & Supplier Settlement',
+    popupCategory: 'INVOICING & PAYMENTS',
+    popupOrder: 1,
     phaseId: 'phase-5',
     icon: 'pi pi-file',
     description: 'Final sales tax invoice billed to the customer for complete supply and service',
@@ -942,6 +1068,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_27_SHIPPING_CLEARANCE',
     name: 'Shipping & Clearance',
     category: 'Logistics & Customs',
+    popupCategory: 'LOGISTICS & SHIPPING',
+    popupOrder: 5,
     phaseId: 'phase-4',
     icon: 'pi pi-globe',
     description: 'Port logistics, customs Bill of Entry (BOE), duties, IGST, and clearance tracking',
@@ -986,6 +1114,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_28_FREIGHT_CHA',
     name: 'Freight Forwarder / CHA Details',
     category: 'Logistics & Customs',
+    popupCategory: 'LOGISTICS & SHIPPING',
+    popupOrder: 4,
     phaseId: 'phase-4',
     icon: 'pi pi-users',
     description: 'Customs House Agent (CHA) invoices, freight handling disbursements and fee records',
@@ -1016,6 +1146,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
     name: 'Bid Document - Techno Commercial Tender',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'BID PREPARATION & SUBMISSION',
+    popupOrder: 2,
     phaseId: 'phase-1',
     icon: 'pi pi-file-check',
     description: 'Techno commercial tender bid submission, delivery terms, warranty, and material price schedule',
@@ -1059,6 +1191,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_30_TECHNO_COMMERCIAL_TENDER',
     name: 'Techno Commercial Tender',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'ENQUIRY & TENDER',
+    popupOrder: 8,
     phaseId: 'phase-1',
     icon: 'pi pi-file-edit',
     description: 'Techno commercial tender enquiry terms, submission deadlines, EMD, fee, and requirements',
@@ -1093,6 +1227,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_31_BID_DOC_LTE',
     name: 'Bid Document - Limited Tender Enquiry (LTE)',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'BID PREPARATION & SUBMISSION',
+    popupOrder: 3,
     phaseId: 'phase-1',
     icon: 'pi pi-book',
     description: 'Limited tender enquiry bid submission data, delivery terms, corrigendum, and material pricing',
@@ -1136,6 +1272,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_32_EWAY_BILL',
     name: 'E-Way Bill',
     category: 'Logistics & Customs',
+    popupCategory: 'LOGISTICS & SHIPPING',
+    popupOrder: 6,
     phaseId: 'phase-4',
     icon: 'pi pi-truck',
     description: 'Electronic waybill tracking for movement of goods, transport details, and consignment validity',
@@ -1163,6 +1301,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_33_STE',
     name: 'Single Tender Enquiry (STE)',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'ENQUIRY & TENDER',
+    popupOrder: 3,
     phaseId: 'phase-1',
     icon: 'pi pi-file-edit',
     description: 'Single tender enquiry (STE) terms, submission deadlines, EMD, fee, and requirements',
@@ -1197,6 +1337,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_34_BID_DOC_STE',
     name: 'Bid Document - Single Tender Enquiry (STE)',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'BID PREPARATION & SUBMISSION',
+    popupOrder: 4,
     phaseId: 'phase-1',
     icon: 'pi pi-book',
     description: 'Single tender enquiry (STE) bid submission data, delivery terms, corrigendum, and material pricing',
@@ -1240,6 +1382,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_35_ICB',
     name: 'International Competitive Bidding (ICB)',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'ENQUIRY & TENDER',
+    popupOrder: 6,
     phaseId: 'phase-1',
     icon: 'pi pi-file-edit',
     description: 'International competitive bidding (ICB) terms, submission deadlines, EMD, fee, and requirements',
@@ -1274,6 +1418,8 @@ export const FORM_CATALOG: FormDefinition[] = [
     formCode: 'FORM_36_BID_DOC_ICB',
     name: 'Bid Document - International Competitive Bidding (ICB)',
     category: 'Pre-Bidding & Tenders',
+    popupCategory: 'BID PREPARATION & SUBMISSION',
+    popupOrder: 5,
     phaseId: 'phase-1',
     icon: 'pi pi-book',
     description: 'International competitive bidding (ICB) bid submission data, delivery terms, corrigendum, and material pricing',
@@ -1460,3 +1606,29 @@ export const LEGACY_STEP_TO_FORM_CODE: Record<number, string> = {
   14: 'FORM_22_PAYMENT_FROM_CUSTOMER',
   15: 'FORM_20_PAYMENT_TO_SUPPLIER',
 };
+
+/** Helper to get popup category for a form */
+export function getFormPopupCategory(form: FormDefinition | string): FormPopupCategory {
+  if (typeof form === 'string') {
+    const meta = FORM_POPUP_METADATA_MAP[form];
+    if (meta) return meta.category;
+    const def = getFormDefinition(form);
+    if (def?.popupCategory) return def.popupCategory;
+    if (def && FORM_POPUP_METADATA_MAP[def.formCode]) return FORM_POPUP_METADATA_MAP[def.formCode].category;
+    return 'ENQUIRY & TENDER';
+  }
+  return form.popupCategory || FORM_POPUP_METADATA_MAP[form.formCode]?.category || 'ENQUIRY & TENDER';
+}
+
+/** Helper to get popup order for a form */
+export function getFormPopupOrder(form: FormDefinition | string): number {
+  if (typeof form === 'string') {
+    const meta = FORM_POPUP_METADATA_MAP[form];
+    if (meta) return meta.order;
+    const def = getFormDefinition(form);
+    if (def?.popupOrder !== undefined) return def.popupOrder;
+    if (def && FORM_POPUP_METADATA_MAP[def.formCode]) return FORM_POPUP_METADATA_MAP[def.formCode].order;
+    return 99;
+  }
+  return form.popupOrder ?? FORM_POPUP_METADATA_MAP[form.formCode]?.order ?? 99;
+}

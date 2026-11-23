@@ -8,10 +8,12 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { TooltipModule } from 'primeng/tooltip';
 import { InputTextModule } from 'primeng/inputtext';
+import { SelectModule } from 'primeng/select';
 import { MessageService } from 'primeng/api';
 
 import { catchError, finalize, forkJoin, of } from 'rxjs';
@@ -29,8 +31,12 @@ import { getCurrentUserFromStorage } from '../../../../core/utils/remark.utils';
 import { AppDatePipe } from '../../../../core/pipes/app-date.pipe';
 import {
   FORM_CATALOG,
+  FORM_POPUP_CATEGORIES,
   FormDefinition,
+  FormPopupCategory,
   getFormDefinition,
+  getFormPopupCategory,
+  getFormPopupOrder,
   LEGACY_STEP_TO_FORM_CODE,
 } from '../../../../core/constants/form-catalog';
 import { StepFormDialog } from './step-form-dialog/step-form-dialog';
@@ -60,10 +66,12 @@ export interface FormattedStepRemark {
 @Component({
   selector: 'app-project-timeline',
   imports: [
+    FormsModule,
     ButtonModule,
     DialogModule,
     TooltipModule,
     InputTextModule,
+    SelectModule,
     AppDatePipe,
     DecimalPipe,
     StepFormDialog,
@@ -99,19 +107,64 @@ export class ProjectTimeline implements OnInit {
 
   // ── Dynamic Form Catalog & Dialog Signals ────────────────────────
   protected readonly addStepModalVisible = signal<boolean>(false);
+  protected readonly targetInsertionOrder = signal<number | null>(null);
   protected readonly catalogSearch = signal<string>('');
   protected readonly selectedCategory = signal<string>('All');
   protected readonly allCatalogForms = FORM_CATALOG;
+
+  getPlacementOptions(list: ProjectStep[] = typeof this.orderedSteps === 'function' ? this.orderedSteps() : []): Array<{ label: string; value: number | null }> {
+    const options: Array<{ label: string; value: number | null }> = [];
+
+    // 1. At the end (default when targetInsertionOrder is null)
+    const nextOrder = list.length + 1;
+    options.push({
+      label: `At the end of pipeline (Step ${nextOrder < 10 ? '0' + nextOrder : nextOrder})`,
+      value: null,
+    });
+
+    // 2. At the beginning
+    if (list.length > 0) {
+      options.push({
+        label: `At the beginning (Insert as Step 01 - before ${list[0].step_name})`,
+        value: 1,
+      });
+    }
+
+    // 3. Between each consecutive step
+    for (let i = 0; i < list.length - 1; i++) {
+      const cur = list[i];
+      const next = list[i + 1];
+      const curNum = i + 1;
+      const nextNum = i + 2;
+      const targetPos = i + 2;
+      options.push({
+        label: `Between Step ${curNum < 10 ? '0' + curNum : curNum} (${cur.step_name}) and Step ${nextNum < 10 ? '0' + nextNum : nextNum} (${next.step_name})`,
+        value: targetPos,
+      });
+    }
+
+    return options;
+  }
+
+  getOrderedSteps(stepsList: ProjectStep[] = typeof this.steps === 'function' ? this.steps() : []): ProjectStep[] {
+    return [...stepsList].sort((a, b) => {
+      const orderA = a.step_order !== undefined && a.step_order !== null ? a.step_order : (a.step_number ?? 0);
+      const orderB = b.step_order !== undefined && b.step_order !== null ? b.step_order : (b.step_number ?? 0);
+      if (orderA !== orderB) return orderA - orderB;
+      return (a.id ?? 0) - (b.id ?? 0);
+    });
+  }
+
+  protected readonly placementOptions = computed(() => this.getPlacementOptions());
 
   protected readonly catalogCategories = computed(() => {
     const list: Array<{ label: string; count: number }> = [
       { label: 'All', count: this.allCatalogForms.length },
     ];
-    const catMap = new Map<string, number>();
-    for (const f of this.allCatalogForms) {
-      catMap.set(f.category, (catMap.get(f.category) || 0) + 1);
-    }
-    for (const [cat, count] of catMap.entries()) {
+    for (const cat of FORM_POPUP_CATEGORIES) {
+      const count = this.allCatalogForms.filter(
+        (f) => getFormPopupCategory(f) === cat,
+      ).length;
       list.push({ label: cat, count });
     }
     return list;
@@ -133,15 +186,31 @@ export class ProjectTimeline implements OnInit {
   protected readonly filteredCatalog = computed(() => {
     const q = this.catalogSearch().toLowerCase().trim();
     const cat = this.selectedCategory();
-    return this.allCatalogForms.filter((f) => {
-      const matchCat = cat === 'All' || f.category === cat;
-      const matchQuery =
-        !q ||
-        f.name.toLowerCase().includes(q) ||
-        f.formCode.toLowerCase().includes(q) ||
-        f.description.toLowerCase().includes(q);
-      return matchCat && matchQuery;
-    });
+    return this.allCatalogForms
+      .filter((f) => {
+        const popupCat = getFormPopupCategory(f);
+        const matchCat =
+          cat === 'All' ||
+          popupCat === cat ||
+          f.category === cat;
+        const matchQuery =
+          !q ||
+          f.name.toLowerCase().includes(q) ||
+          f.formCode.toLowerCase().includes(q) ||
+          f.description.toLowerCase().includes(q);
+        return matchCat && matchQuery;
+      })
+      .sort((a, b) => {
+        if (cat !== 'All') {
+          return getFormPopupOrder(a) - getFormPopupOrder(b);
+        }
+        const catOrderA = FORM_POPUP_CATEGORIES.indexOf(getFormPopupCategory(a));
+        const catOrderB = FORM_POPUP_CATEGORIES.indexOf(getFormPopupCategory(b));
+        if (catOrderA !== catOrderB) {
+          return catOrderA - catOrderB;
+        }
+        return getFormPopupOrder(a) - getFormPopupOrder(b);
+      });
   });
 
   protected clearCatalogSearch(): void {
@@ -210,15 +279,16 @@ export class ProjectTimeline implements OnInit {
       );
     }
 
-    return [...list].sort((a, b) => (a.step_number ?? a.step_order ?? 0) - (b.step_number ?? b.step_order ?? 0));
+    return [...list].sort((a, b) => {
+      const orderA = a.step_order !== undefined && a.step_order !== null ? a.step_order : (a.step_number ?? 0);
+      const orderB = b.step_order !== undefined && b.step_order !== null ? b.step_order : (b.step_number ?? 0);
+      if (orderA !== orderB) return orderA - orderB;
+      return (a.id ?? 0) - (b.id ?? 0);
+    });
   });
 
   // ── Ordered Steps (Kept One by One as Added by Client) ────────────
-  protected readonly orderedSteps = computed(() => {
-    return [...this.steps()].sort(
-      (a, b) => (a.step_number ?? a.step_order ?? 0) - (b.step_number ?? b.step_order ?? 0),
-    );
-  });
+  protected readonly orderedSteps = computed(() => this.getOrderedSteps());
 
   ngOnInit(): void {
     this.loadProjectAndSteps();
@@ -440,15 +510,20 @@ export class ProjectTimeline implements OnInit {
     }
   }
 
-  protected openAddStepModal(category?: string): void {
+  protected openAddStepModal(category?: string, targetOrder?: number | null): void {
     if (category) {
       const matched = this.allCatalogForms.find(
-        (f) => f.category === category,
+        (f) =>
+          f.popupCategory === category ||
+          f.category === category ||
+          getFormPopupCategory(f) === category ||
+          (f.popupCategory && category.toLowerCase().includes(f.popupCategory.toLowerCase())),
       );
       if (matched) {
-        this.selectedCategory.set(matched.category);
+        this.selectedCategory.set(matched.popupCategory || getFormPopupCategory(matched));
       }
     }
+    this.targetInsertionOrder.set(targetOrder !== undefined ? targetOrder : null);
     this.addStepModalVisible.set(true);
   }
 
@@ -466,12 +541,17 @@ export class ProjectTimeline implements OnInit {
   }
 
   protected onStepSaved(savedStep: ProjectStep): void {
+    const targetOrder = this.targetInsertionOrder();
     // 1. Safely update local state optimistically (without overwriting steps of different forms)
-    this.applyLocalStepUpdate(savedStep);
+    this.applyLocalStepUpdate(savedStep, targetOrder);
+    this.targetInsertionOrder.set(null);
 
     // 2. Refresh authoritative step pipeline from backend immediately
     const pId = this.projectIdNumber();
     if (pId) {
+      if (savedStep.id) {
+        this.projectStepService.registerStepInsertion(pId, savedStep.id, targetOrder);
+      }
       this.projectStepService.getSteps(pId).subscribe({
         next: (steps) => {
           if (steps && steps.length > 0) {
@@ -482,25 +562,39 @@ export class ProjectTimeline implements OnInit {
     }
   }
 
-  private applyLocalStepUpdate(savedStep: ProjectStep): void {
+  private applyLocalStepUpdate(savedStep: ProjectStep, targetOrder?: number | null): void {
     this.steps.update((cur) => {
-      const idx = cur.findIndex((s) => {
+      const existingIdx = cur.findIndex((s) => {
         const isSameForm = !s.form_code || !savedStep.form_code || s.form_code === savedStep.form_code;
         if (s.id && savedStep.id && s.id === savedStep.id && isSameForm) {
-          return true;
-        }
-        if (s.step_number && savedStep.step_number && s.step_number === savedStep.step_number && isSameForm) {
           return true;
         }
         return false;
       });
 
-      if (idx >= 0) {
-        const copy = [...cur];
-        copy[idx] = savedStep;
-        return copy;
+      const list = [...cur];
+      if (existingIdx >= 0) {
+        list[existingIdx] = savedStep;
+        return list;
       }
-      return [...cur, savedStep];
+
+      const effectiveOrder = targetOrder ?? savedStep.step_order ?? savedStep.step_number;
+      if (
+        effectiveOrder !== undefined &&
+        effectiveOrder !== null &&
+        effectiveOrder >= 1 &&
+        effectiveOrder <= list.length
+      ) {
+        list.splice(effectiveOrder - 1, 0, savedStep);
+      } else {
+        list.push(savedStep);
+      }
+
+      return list.map((s, idx) => ({
+        ...s,
+        step_order: idx + 1,
+        step_number: idx + 1,
+      }));
     });
   }
 

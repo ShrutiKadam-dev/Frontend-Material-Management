@@ -1130,13 +1130,29 @@
   display: inline-flex;
   font-size: 0.78rem;
   font-weight: 600;
+  gap: 7px;
   padding: 5px 12px;
   transition: all 0.15s ease;
+
+  .cat-chip-count {
+    background: var(--color-surface-muted, #f3f0ea);
+    border-radius: var(--radius-pill, 999px);
+    color: var(--color-muted, #6b6864);
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 1px 7px;
+    transition: all 0.18s ease;
+  }
 
   &:hover {
     background: var(--color-primary-soft, #fdf1ec);
     border-color: var(--color-primary-muted, #e9c9be);
     color: var(--color-primary, #c0522f);
+
+    .cat-chip-count {
+      background: #ffffff;
+      color: var(--color-primary, #c0522f);
+    }
   }
 
   &--active {
@@ -1144,6 +1160,11 @@
     border-color: var(--color-primary, #c0522f);
     color: #ffffff;
     box-shadow: 0 2px 6px rgba(192, 82, 47, 0.25);
+
+    .cat-chip-count {
+      background: rgba(255, 255, 255, 0.28);
+      color: #ffffff;
+    }
 
     &:hover {
       background: var(--color-primary-hover, #aa4525);
@@ -1229,6 +1250,17 @@
   color: var(--color-muted, #6b6864);
   font-family: ui-monospace, monospace;
   font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 1px 6px;
+}
+
+.card-popup-cat-badge {
+  background: var(--color-surface-muted, #f3f0ea);
+  border: 1px solid var(--color-border-soft, #edeae4);
+  border-radius: 4px;
+  color: var(--color-muted, #6b6864);
+  font-size: 0.64rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   padding: 1px 6px;
@@ -1385,6 +1417,81 @@
 
   i {
     font-size: 12px;
+  }
+}
+
+/* ── Pipeline Placement Strip in Catalog Dialog ── */
+.catalog-placement-strip {
+  align-items: center;
+  background: var(--color-surface-subtle, #f8f7f4);
+  border: 1px solid var(--color-border, #e5e2dc);
+  border-radius: 10px;
+  display: flex;
+  flex-shrink: 0;
+  gap: 16px;
+  justify-content: space-between;
+  padding: 10px 16px;
+
+  .placement-left {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    flex-shrink: 0;
+
+    .placement-icon-box {
+      align-items: center;
+      background: var(--color-surface-muted, #f3f0ea);
+      border-radius: 8px;
+      color: var(--color-primary, #c0522f);
+      display: flex;
+      font-size: 1rem;
+      height: 32px;
+      justify-content: center;
+      width: 32px;
+    }
+
+    .placement-text-group {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+
+      .placement-label {
+        color: var(--color-heading, #1e293b);
+        font-size: 0.82rem;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+
+      .placement-hint {
+        color: var(--color-muted, #64748b);
+        font-size: 0.72rem;
+      }
+    }
+  }
+
+  .placement-control {
+    flex: 1;
+    max-width: 480px;
+    min-width: 260px;
+
+    .catalog-placement-dropdown {
+      font-size: 0.82rem;
+      height: 36px;
+      width: 100%;
+    }
+  }
+}
+
+@media (max-width: 860px) {
+  .catalog-placement-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+
+    .placement-control {
+      max-width: 100%;
+      min-width: 0;
+    }
   }
 }
 

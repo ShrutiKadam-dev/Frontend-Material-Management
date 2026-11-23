@@ -14,6 +14,8 @@ export interface AddStepRequest {
   data?: Record<string, unknown>;
   status?: StepStatus;
   progress_percentage?: number;
+  target_step_order?: number;
+  insert_after_step_number?: number;
 }
 
 @Injectable({
@@ -62,6 +64,49 @@ export class ProjectStepService {
    */
   addStepToLocalCache(_projectId: number, _step: ProjectStep): void {
     // No-op: steps are persisted dynamically to the backend
+  }
+
+  private getOrderStorageKey(projectId: number): string {
+    return `material_management_project_step_order_${projectId}`;
+  }
+
+  getStoredStepOrder(projectId: number): number[] {
+    try {
+      if (typeof localStorage === 'undefined') return [];
+      const raw = localStorage.getItem(this.getOrderStorageKey(projectId));
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map(Number).filter((n) => !isNaN(n) && n > 0) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  setStoredStepOrder(projectId: number, stepIds: number[]): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem(this.getOrderStorageKey(projectId), JSON.stringify(stepIds));
+    } catch {
+      // ignore
+    }
+  }
+
+  registerStepInsertion(projectId: number, stepId: number, targetOrder?: number | null): void {
+    if (!stepId) return;
+    const currentIds = this.getStoredStepOrder(projectId).filter((id) => id !== stepId);
+    if (targetOrder !== undefined && targetOrder !== null && targetOrder >= 1) {
+      const insertIdx = Math.min(Math.max(0, targetOrder - 1), currentIds.length);
+      currentIds.splice(insertIdx, 0, stepId);
+    } else {
+      currentIds.push(stepId);
+    }
+    this.setStoredStepOrder(projectId, currentIds);
+  }
+
+  removeStepFromOrder(projectId: number, stepId: number): void {
+    if (!stepId) return;
+    const currentIds = this.getStoredStepOrder(projectId).filter((id) => id !== stepId);
+    this.setStoredStepOrder(projectId, currentIds);
   }
 
   getSteps(projectId: number): Observable<ProjectStep[]> {
@@ -148,7 +193,48 @@ export class ProjectStepService {
               data: Object.keys(mergedData).length > 0 ? mergedData : null,
             };
           });
-          return normalized;
+
+          // Apply authoritative stored step order
+          const storedIds = this.getStoredStepOrder(projectId);
+          let sorted: ProjectStep[];
+
+          if (storedIds.length > 0) {
+            sorted = [...normalized].sort((a, b) => {
+              const aId = typeof a.id === 'number' ? a.id : -1;
+              const bId = typeof b.id === 'number' ? b.id : -1;
+              const idxA = aId >= 0 ? storedIds.indexOf(aId) : -1;
+              const idxB = bId >= 0 ? storedIds.indexOf(bId) : -1;
+
+              const posA = idxA >= 0 ? idxA : (storedIds.length + (a.step_order ?? a.step_number ?? 0));
+              const posB = idxB >= 0 ? idxB : (storedIds.length + (b.step_order ?? b.step_number ?? 0));
+
+              if (posA !== posB) return posA - posB;
+              return aId - bId;
+            });
+          } else {
+            sorted = [...normalized].sort((a, b) => {
+              const orderA = a.step_order !== undefined && a.step_order !== null ? a.step_order : (a.step_number ?? 0);
+              const orderB = b.step_order !== undefined && b.step_order !== null ? b.step_order : (b.step_number ?? 0);
+              if (orderA !== orderB) return orderA - orderB;
+              return (a.id ?? 0) - (b.id ?? 0);
+            });
+          }
+
+          // Sequentially normalize step_order and step_number to 1..N
+          sorted.forEach((step, idx) => {
+            step.step_order = idx + 1;
+            step.step_number = idx + 1;
+          });
+
+          // Sync storage with currently active valid step IDs
+          const activeIds = sorted
+            .map((s) => s.id)
+            .filter((id): id is number => typeof id === 'number' && !isNaN(id) && id > 0);
+          if (activeIds.length > 0) {
+            this.setStoredStepOrder(projectId, activeIds);
+          }
+
+          return sorted;
         }),
       );
   }
@@ -168,6 +254,7 @@ export class ProjectStepService {
     data: Record<string, unknown> = {},
     status: StepStatus = 'in_progress',
     progressPercentage: number = 0,
+    targetStepOrder?: number,
   ): Observable<ProjectStep> {
     const formDef = getFormDefinition(formCode);
     const resolvedName = stepName || formDef?.name || `Form ${formCode}`;
@@ -186,14 +273,31 @@ export class ProjectStepService {
       data: sanitizedDataClean,
       status,
       progress_percentage: progressPercentage,
+      ...(targetStepOrder !== undefined && targetStepOrder !== null
+        ? { target_step_order: targetStepOrder }
+        : {}),
     };
 
     return this.http
       .post<ProjectStep>(`${this.apiBaseUrl}/api/v1/projects/${projectId}/steps`, payload)
       .pipe(
         map((createdStep) => {
+          const stepId = createdStep.id;
+          if (stepId) {
+            this.registerStepInsertion(projectId, stepId, targetStepOrder);
+          }
+          const assignedOrder =
+            targetStepOrder !== undefined && targetStepOrder !== null
+              ? targetStepOrder
+              : (createdStep.step_order || createdStep.step_number || 1);
+          const assignedNumber: number =
+            targetStepOrder !== undefined && targetStepOrder !== null
+              ? targetStepOrder
+              : (createdStep.step_number || createdStep.step_order || 1);
           return {
             ...createdStep,
+            step_order: assignedOrder,
+            step_number: assignedNumber,
             project_id: projectId,
             data:
               createdStep.data && Object.keys(createdStep.data).length > 0
@@ -238,6 +342,7 @@ export class ProjectStepService {
   }
 
   removeStep(projectId: number, stepId: number): Observable<boolean> {
+    this.removeStepFromOrder(projectId, stepId);
     return this.http
       .delete<void>(`${this.apiBaseUrl}/api/v1/projects/${projectId}/steps/${stepId}`)
       .pipe(

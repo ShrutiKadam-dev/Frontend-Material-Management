@@ -486,6 +486,24 @@
   </ng-template>
 
   <div class="catalog-modal-content">
+    <!-- Pipeline Placement Selector Strip -->
+    <div class="catalog-placement-strip">
+      <div class="placement-left">
+        <div class="placement-icon-box" aria-hidden="true">
+          <i class="pi pi-sort-alt"></i>
+        </div>
+        <div class="placement-text-group">
+          <label for="step-pipeline-placement-select" class="placement-label">Pipeline Placement</label>
+          <span class="placement-hint">Select the position where this form will be inserted</span>
+        </div>
+      </div>
+      <div class="placement-control">
+        <p-select id="step-pipeline-placement-select" [options]="placementOptions()" optionLabel="label" optionValue="value"
+          [ngModel]="targetInsertionOrder()" (ngModelChange)="targetInsertionOrder.set($event)"
+          [fluid]="true" appendTo="body" styleClass="catalog-placement-dropdown" />
+      </div>
+    </div>
+
     <!-- Enhanced Search Console -->
     <div class="catalog-search-console" [class.has-query]="!!catalogSearch()">
       <div class="search-input-container">
@@ -524,18 +542,18 @@
       </div>
     </div>
 
-    <!-- Category Filter Chips -->
-    <div class="category-chips-row">
-      @for (cat of ['All', 'Pre-Bidding & Tenders', 'Sourcing & Quotations', 'Supplier Orders & Invoices', 'Logistics &
-      Customs', 'Customer & Supplier Settlement']; track cat) {
-      <button type="button" class="cat-chip" [class.cat-chip--active]="selectedCategory() === cat"
-        (click)="selectedCategory.set(cat)">
-        {{ cat }}
+    <!-- Category Filter Chips with Live Counts -->
+    <div class="category-chips-row" role="tablist" aria-label="Filter forms by category">
+      @for (cat of catalogCategories(); track cat.label) {
+      <button type="button" class="cat-chip" [class.cat-chip--active]="selectedCategory() === cat.label"
+        (click)="selectedCategory.set(cat.label)" role="tab" [attr.aria-selected]="selectedCategory() === cat.label">
+        <span class="cat-chip-label">{{ cat.label }}</span>
+        <span class="cat-chip-count">{{ cat.count }}</span>
       </button>
       }
     </div>
 
-    <!-- Forms Grid (28 Forms Available) -->
+    <!-- Forms Grid (36 Forms Available) -->
     <div class="catalog-cards-grid">
       @for (form of filteredCatalog(); track form.formCode) {
       <div class="catalog-card" (click)="onSelectCatalogForm(form)">
@@ -545,6 +563,9 @@
         <div class="catalog-card-body">
           <div class="card-tags-line">
             <span class="card-form-id">{{ form.formCode }}</span>
+            @if (form.popupCategory) {
+            <span class="card-popup-cat-badge">{{ form.popupCategory }}</span>
+            }
           </div>
           <h4 class="card-form-name">{{ form.name }}</h4>
         </div>

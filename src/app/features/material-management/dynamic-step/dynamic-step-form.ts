@@ -16,6 +16,7 @@ import {
   FormArray,
   FormControl,
   FormGroup,
+  FormsModule,
   NonNullableFormBuilder,
   ReactiveFormsModule,
   Validators,
@@ -39,10 +40,14 @@ import { Supplier } from '../../../core/models/supplier.model';
 import { ProjectStep, ProjectStepRemark, StepStatus } from '../../../core/models/project-step.model';
 import {
   FORM_CATALOG,
+  FORM_POPUP_CATEGORIES,
   FormDefinition,
   FormFieldDefinition,
+  FormPopupCategory,
   FormTableColumn,
   getFormDefinition,
+  getFormPopupCategory,
+  getFormPopupOrder,
   LEGACY_STEP_TO_FORM_CODE,
 } from '../../../core/constants/form-catalog';
 import {
@@ -80,6 +85,7 @@ import {
   selector: 'app-dynamic-step-form',
   imports: [
     ReactiveFormsModule,
+    FormsModule,
     DecimalPipe,
     ButtonModule,
     DialogModule,
@@ -135,9 +141,45 @@ export class DynamicStepForm implements OnInit {
 
   // ── Add Next Step Modal inside Form ───────────────────────────────
   protected readonly catalogModalVisible = signal<boolean>(false);
+  protected readonly targetInsertionOrder = signal<number | null>(null);
   protected readonly catalogSearch = signal<string>('');
   protected readonly selectedCategory = signal<string>('All');
   protected readonly allCatalogForms = FORM_CATALOG;
+
+  protected readonly placementOptions = computed(() => {
+    const list = this.allSteps();
+    const options: Array<{ label: string; value: number | null }> = [];
+
+    // 1. At the end
+    const nextOrder = list.length + 1;
+    options.push({
+      label: `At the end of pipeline (Step ${nextOrder < 10 ? '0' + nextOrder : nextOrder})`,
+      value: null,
+    });
+
+    // 2. At the beginning
+    if (list.length > 0) {
+      options.push({
+        label: `At the beginning (Insert as Step 01 - before ${list[0].step_name})`,
+        value: 1,
+      });
+    }
+
+    // 3. Between each consecutive step
+    for (let i = 0; i < list.length - 1; i++) {
+      const cur = list[i];
+      const next = list[i + 1];
+      const curNum = i + 1;
+      const nextNum = i + 2;
+      const targetPos = i + 2;
+      options.push({
+        label: `Between Step ${curNum < 10 ? '0' + curNum : curNum} (${cur.step_name}) and Step ${nextNum < 10 ? '0' + nextNum : nextNum} (${next.step_name})`,
+        value: targetPos,
+      });
+    }
+
+    return options;
+  });
 
   // ── Derived Signals ───────────────────────────────────────────────
   protected readonly currentStepIndex = computed(() => {
@@ -154,18 +196,47 @@ export class DynamicStepForm implements OnInit {
     () => this.currentStep()?.status === 'completed',
   );
 
+  protected readonly catalogCategories = computed(() => {
+    const list: Array<{ label: string; count: number }> = [
+      { label: 'All', count: this.allCatalogForms.length },
+    ];
+    for (const cat of FORM_POPUP_CATEGORIES) {
+      const count = this.allCatalogForms.filter(
+        (f) => getFormPopupCategory(f) === cat,
+      ).length;
+      list.push({ label: cat, count });
+    }
+    return list;
+  });
+
   protected readonly filteredCatalog = computed(() => {
     const q = this.catalogSearch().toLowerCase().trim();
     const cat = this.selectedCategory();
-    return this.allCatalogForms.filter((f: FormDefinition) => {
-      const matchCat = cat === 'All' || f.category === cat;
-      const matchQuery =
-        !q ||
-        f.name.toLowerCase().includes(q) ||
-        f.formCode.toLowerCase().includes(q) ||
-        f.description.toLowerCase().includes(q);
-      return matchCat && matchQuery;
-    });
+    return this.allCatalogForms
+      .filter((f: FormDefinition) => {
+        const popupCat = getFormPopupCategory(f);
+        const matchCat =
+          cat === 'All' ||
+          popupCat === cat ||
+          f.category === cat;
+        const matchQuery =
+          !q ||
+          f.name.toLowerCase().includes(q) ||
+          f.formCode.toLowerCase().includes(q) ||
+          f.description.toLowerCase().includes(q);
+        return matchCat && matchQuery;
+      })
+      .sort((a, b) => {
+        if (cat !== 'All') {
+          return getFormPopupOrder(a) - getFormPopupOrder(b);
+        }
+        const catOrderA = FORM_POPUP_CATEGORIES.indexOf(getFormPopupCategory(a));
+        const catOrderB = FORM_POPUP_CATEGORIES.indexOf(getFormPopupCategory(b));
+        if (catOrderA !== catOrderB) {
+          return catOrderA - catOrderB;
+        }
+        return getFormPopupOrder(a) - getFormPopupOrder(b);
+      });
   });
 
   protected clearCatalogSearch(): void {
@@ -958,7 +1029,17 @@ export class DynamicStepForm implements OnInit {
     this.router.navigate(['/projects', this.projectId(), 'steps']);
   }
 
-  protected openAddStepModal(): void {
+  protected openAddStepModal(targetOrder?: number | null): void {
+    if (targetOrder !== undefined) {
+      this.targetInsertionOrder.set(targetOrder);
+    } else {
+      const curIdx = this.currentStepIndex();
+      if (curIdx > 0 && curIdx < this.totalStepsCount()) {
+        this.targetInsertionOrder.set(curIdx + 1);
+      } else {
+        this.targetInsertionOrder.set(null);
+      }
+    }
     this.catalogModalVisible.set(true);
   }
 
@@ -966,24 +1047,30 @@ export class DynamicStepForm implements OnInit {
     const pId = this.projectId();
     if (!pId) return;
 
-    this.projectStepService.addStep(pId, form.formCode, form.name).subscribe({
-      next: (newStep) => {
-        this.catalogModalVisible.set(false);
-        this.messageService.add({
-          severity: 'success',
-          summary: 'Step Added',
-          detail: `Added ${form.name} to the project.`,
-        });
-        // Navigate to the newly added step
-        this.router.navigate(['/projects', pId, 'step-form', newStep.id || newStep.form_code]);
-      },
-      error: () => {
-        this.messageService.add({
-          severity: 'error',
-          summary: 'Error',
-          detail: 'Failed to add step.',
-        });
-      },
-    });
+    const targetOrder = this.targetInsertionOrder();
+    this.projectStepService
+      .addStep(pId, form.formCode, form.name, {}, 'in_progress', 0, targetOrder ?? undefined)
+      .subscribe({
+        next: (newStep) => {
+          this.catalogModalVisible.set(false);
+          if (newStep.id) {
+            this.projectStepService.registerStepInsertion(pId, newStep.id, targetOrder);
+          }
+          this.messageService.add({
+            severity: 'success',
+            summary: 'Step Added',
+            detail: `Added ${form.name} to the project.`,
+          });
+          // Navigate to the newly added step
+          this.router.navigate(['/projects', pId, 'step-form', newStep.id || newStep.form_code]);
+        },
+        error: () => {
+          this.messageService.add({
+            severity: 'error',
+            summary: 'Error',
+            detail: 'Failed to add step.',
+          });
+        },
+      });
   }
 }

@@ -2,6 +2,7 @@ import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import { ProjectTimeline } from './project-timeline';
 import { ProjectStep } from '../../../../core/models/project-step.model';
+import { FORM_CATALOG, FORM_POPUP_CATEGORIES } from '../../../../core/constants/form-catalog';
 
 describe('ProjectTimeline getStepDate', () => {
   // Test helper using component prototype
@@ -367,6 +368,224 @@ describe('ProjectTimeline getStepDate', () => {
 
       compInstance.navigateToStep(8);
       expect(navigatedRoutes).toEqual([['/projects', 16, 'forms', 'FORM_14_PURCHASE_ORDER']]);
+    });
+  });
+
+  describe('Attach Form Popup Categorisation', () => {
+    it('should have 36 catalog forms categorized under the 6 popup categories', () => {
+      expect(FORM_CATALOG.length).toBe(36);
+      expect(FORM_POPUP_CATEGORIES).toHaveLength(6);
+    });
+  });
+
+  describe('In-Between Step Placement and Ordering', () => {
+    it('should generate placement options including between Step 1 and Step 2', () => {
+      const comp = Object.create(ProjectTimeline.prototype);
+      const step1: ProjectStep = {
+        id: 101,
+        project_id: 1,
+        step_number: 1,
+        step_order: 1,
+        step_name: 'Customer Query',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        data: null,
+      };
+      const step2: ProjectStep = {
+        id: 102,
+        project_id: 1,
+        step_number: 2,
+        step_order: 2,
+        step_name: 'Purchase Order',
+        description: '',
+        status: 'in_progress',
+        progress_percentage: 50,
+        completed_at: null,
+        data: null,
+      };
+
+      comp.orderedSteps = () => [step1, step2];
+      const options = (comp as any).getPlacementOptions([step1, step2]);
+
+      expect(options).toHaveLength(3);
+      expect(options[0]).toEqual({
+        label: 'At the end of pipeline (Step 03)',
+        value: null,
+      });
+      expect(options[1]).toEqual({
+        label: 'At the beginning (Insert as Step 01 - before Customer Query)',
+        value: 1,
+      });
+      expect(options[2]).toEqual({
+        label: 'Between Step 01 (Customer Query) and Step 02 (Purchase Order)',
+        value: 2,
+      });
+    });
+
+    it('should insert step in-between at position 2 and shift subsequent steps to position 3', () => {
+      const comp = Object.create(ProjectTimeline.prototype);
+      const step1: ProjectStep = {
+        id: 101,
+        project_id: 1,
+        step_number: 1,
+        step_order: 1,
+        step_name: 'Customer Query',
+        form_code: 'FORM_08_CUSTOMER_QUERY',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        data: null,
+      };
+      const step2: ProjectStep = {
+        id: 102,
+        project_id: 1,
+        step_number: 2,
+        step_order: 2,
+        step_name: 'Purchase Order',
+        form_code: 'FORM_14_PURCHASE_ORDER',
+        description: '',
+        status: 'in_progress',
+        progress_percentage: 50,
+        completed_at: null,
+        data: null,
+      };
+
+      let currentSteps = [step1, step2];
+      comp.steps = {
+        update: (fn: (cur: ProjectStep[]) => ProjectStep[]) => {
+          currentSteps = fn(currentSteps);
+        },
+      };
+
+      const newStepInBetween: ProjectStep = {
+        id: 103,
+        project_id: 1,
+        step_number: 2,
+        step_order: 2,
+        step_name: 'Quotation from Supplier',
+        form_code: 'FORM_11_SUPPLIER_QUOTATION',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        data: null,
+      };
+
+      (comp as any).applyLocalStepUpdate(newStepInBetween, 2);
+
+      expect(currentSteps).toHaveLength(3);
+      expect(currentSteps[0].step_name).toBe('Customer Query');
+      expect(currentSteps[0].step_order).toBe(1);
+      expect(currentSteps[0].step_number).toBe(1);
+
+      expect(currentSteps[1].step_name).toBe('Quotation from Supplier');
+      expect(currentSteps[1].step_order).toBe(2);
+      expect(currentSteps[1].step_number).toBe(2);
+
+      expect(currentSteps[2].step_name).toBe('Purchase Order');
+      expect(currentSteps[2].step_order).toBe(3);
+      expect(currentSteps[2].step_number).toBe(3);
+    });
+
+    it('should insert step at the beginning (position 1) and shift all existing steps by 1', () => {
+      const comp = Object.create(ProjectTimeline.prototype);
+      const step1: ProjectStep = {
+        id: 101,
+        project_id: 1,
+        step_number: 1,
+        step_order: 1,
+        step_name: 'Customer Query',
+        form_code: 'FORM_08_CUSTOMER_QUERY',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        data: null,
+      };
+
+      let currentSteps = [step1];
+      comp.steps = {
+        update: (fn: (cur: ProjectStep[]) => ProjectStep[]) => {
+          currentSteps = fn(currentSteps);
+        },
+      };
+
+      const newStepAtStart: ProjectStep = {
+        id: 100,
+        project_id: 1,
+        step_number: 1,
+        step_order: 1,
+        step_name: 'EOI',
+        form_code: 'FORM_07_EOI',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        data: null,
+      };
+
+      (comp as any).applyLocalStepUpdate(newStepAtStart, 1);
+
+      expect(currentSteps).toHaveLength(2);
+      expect(currentSteps[0].step_name).toBe('EOI');
+      expect(currentSteps[0].step_order).toBe(1);
+      expect(currentSteps[0].step_number).toBe(1);
+
+      expect(currentSteps[1].step_name).toBe('Customer Query');
+      expect(currentSteps[1].step_order).toBe(2);
+      expect(currentSteps[1].step_number).toBe(2);
+    });
+
+    it('should sort orderedSteps prioritizing step_order over backend raw step_number', () => {
+      const comp = Object.create(ProjectTimeline.prototype);
+      const stepA: ProjectStep = {
+        id: 10,
+        project_id: 1,
+        step_number: 1,
+        step_order: 1,
+        step_name: 'Step 1',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        data: null,
+      };
+      const stepB: ProjectStep = {
+        id: 11,
+        project_id: 1,
+        step_number: 2,
+        step_order: 3, // shifted to 3
+        step_name: 'Step 3',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        data: null,
+      };
+      const stepC: ProjectStep = {
+        id: 12,
+        project_id: 1,
+        step_number: 3, // newly added step assigned number 3 by backend
+        step_order: 2, // but ordered as 2 (in between)
+        step_name: 'Step 2 (Inserted)',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        data: null,
+      };
+
+      comp.steps = () => [stepA, stepB, stepC];
+      const ordered = (comp as any).getOrderedSteps([stepA, stepB, stepC]);
+
+      expect(ordered.map((s: ProjectStep) => s.step_name)).toEqual([
+        'Step 1',
+        'Step 2 (Inserted)',
+        'Step 3',
+      ]);
     });
   });
 });

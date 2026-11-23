@@ -150,8 +150,7 @@
   <!-- ── 3. High-Density, Perfectly Aligned Vertical Timeline ─────────── -->
   <div class="vertical-timeline-card app-panel">
     <ol class="project-steps-timeline">
-      @for (step of orderedSteps(); track (step.id || step.step_number); let isLastStep = $last; let isFirstStep =
-      $first) {
+      @for (step of orderedSteps(); track (step.id || step.step_number); let i = $index; let isLastStep = $last; let isFirstStep = $first) {
       <li class="timeline-row" [class.timeline-row--completed]="step.status === 'completed'"
         [class.timeline-row--active]="step.status === 'in_progress'"
         [class.timeline-row--pending]="step.status === 'pending' || step.status === 'skipped'"
@@ -166,7 +165,7 @@
             } @else if (step.status === 'in_progress') {
             <i class="pi pi-spin pi-spinner node-ico"></i>
             } @else {
-            <span class="node-num">{{ step.step_number }}</span>
+            <span class="node-num">{{ i + 1 }}</span>
             }
           </div>
           @if (orderedSteps().length > 1) {
@@ -182,7 +181,7 @@
 
         <!-- Col 2: Step Tag + Title + Description -->
         <div class="col-step-info">
-          <span class="row-step-num">Step {{ step.step_number < 10 ? '0' + step.step_number : step.step_number }}</span>
+          <span class="row-step-num">Step {{ (i + 1) < 10 ? '0' + (i + 1) : (i + 1) }}</span>
               <div class="row-text-stack">
                 <strong class="row-step-title" [title]="step.step_name">{{ step.step_name }}</strong>
               </div>
@@ -410,6 +409,24 @@
   </ng-template>
 
   <div class="catalog-modal-content">
+    <!-- Pipeline Placement Selector Strip -->
+    <div class="catalog-placement-strip">
+      <div class="placement-left">
+        <div class="placement-icon-box" aria-hidden="true">
+          <i class="pi pi-sort-alt"></i>
+        </div>
+        <div class="placement-text-group">
+          <label for="pipeline-placement-select" class="placement-label">Pipeline Placement</label>
+          <span class="placement-hint">Select the position where this form will be inserted</span>
+        </div>
+      </div>
+      <div class="placement-control">
+        <p-select id="pipeline-placement-select" [options]="placementOptions()" optionLabel="label" optionValue="value"
+          [ngModel]="targetInsertionOrder()" (ngModelChange)="targetInsertionOrder.set($event)"
+          [fluid]="true" appendTo="body" styleClass="catalog-placement-dropdown" />
+      </div>
+    </div>
+
     <!-- Top Controls Bar: Search & Category Chips -->
     <div class="catalog-controls-bar">
       <!-- Enhanced Search Console -->
@@ -498,6 +515,9 @@
           <div class="catalog-card-body">
             <div class="card-tags-line">
               <span class="card-form-id">{{ form.formCode }}</span>
+              @if (form.popupCategory) {
+              <span class="card-popup-cat-badge">{{ form.popupCategory }}</span>
+              }
             </div>
             <h4 class="card-form-name">{{ form.name }}</h4>
           </div>
@@ -534,6 +554,7 @@
   [projectCode]="projectCode()" [projectTitle]="project()?.project_title || ''"
   [customerName]="customer()?.name || project()?.customer_name || ''"
   [supplierName]="supplier()?.name || project()?.supplier_name || ''" [existingSteps]="steps()"
+  [targetStepOrder]="targetInsertionOrder() ?? undefined"
   (stepSaved)="onStepSaved($event)" (stepDeleted)="onStepDeleted($event)">
 </app-step-form-dialog>
 

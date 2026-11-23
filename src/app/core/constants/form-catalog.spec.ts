@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   FORM_CATALOG,
   FORM_CATALOG_MAP,
+  FORM_POPUP_CATEGORIES,
   getFormDefinition,
+  getFormPopupCategory,
+  getFormPopupOrder,
   LEGACY_STEP_TO_FORM_CODE,
 } from './form-catalog';
 
@@ -621,6 +624,150 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       expect(def.uploads.length).toBeGreaterThan(0);
       expect(def.uploads[0].key).toBe('upload_bid_document');
       expect(def.uploads[0].label).toBe('Upload Bid Document');
+    });
+  });
+
+  describe('Insert Form Popup Six-Tab Categorisation', () => {
+    it('should define the 6 specific popup categories in order', () => {
+      expect(FORM_POPUP_CATEGORIES).toEqual([
+        'ENQUIRY & TENDER',
+        'BID PREPARATION & SUBMISSION',
+        'RFQ & Commercial',
+        'LOGISTICS & SHIPPING',
+        'ORDER MANAGEMENT',
+        'INVOICING & PAYMENTS',
+      ]);
+    });
+
+    it('should categorise all 36 forms under the six tabs with 0 unassigned', () => {
+      expect(FORM_CATALOG.length).toBe(36);
+      for (const form of FORM_CATALOG) {
+        expect(form.popupCategory).toBeDefined();
+        expect(FORM_POPUP_CATEGORIES).toContain(form.popupCategory);
+        expect(form.popupOrder).toBeGreaterThanOrEqual(1);
+      }
+    });
+
+    describe('Tab A: ENQUIRY & TENDER (9 forms in order)', () => {
+      const enquiryTenderForms = FORM_CATALOG.filter(
+        (f) => getFormPopupCategory(f) === 'ENQUIRY & TENDER',
+      ).sort((a, b) => getFormPopupOrder(a) - getFormPopupOrder(b));
+
+      it('should have exactly 9 forms', () => {
+        expect(enquiryTenderForms.length).toBe(9);
+      });
+
+      it('should have forms in exact sequence: 1. Customer Query, 2. LTE, 3. STE, 4. PAC, 5. EOI, 6. ICB, 7. PQB, 8. Techno-Commercial, 9. Corrigendum', () => {
+        expect(enquiryTenderForms[0].formCode).toBe('FORM_08_CUSTOMER_QUERY');
+        expect(enquiryTenderForms[1].formCode).toBe('FORM_04_LTE');
+        expect(enquiryTenderForms[2].formCode).toBe('FORM_33_STE');
+        expect(enquiryTenderForms[3].formCode).toBe('FORM_13_PAC_TENDER');
+        expect(enquiryTenderForms[4].formCode).toBe('FORM_07_EOI');
+        expect(enquiryTenderForms[5].formCode).toBe('FORM_35_ICB');
+        expect(enquiryTenderForms[6].formCode).toBe('FORM_01_PQB');
+        expect(enquiryTenderForms[7].formCode).toBe('FORM_30_TECHNO_COMMERCIAL_TENDER');
+        expect(enquiryTenderForms[8].formCode).toBe('FORM_03_CORRIGENDUM');
+      });
+    });
+
+    describe('Tab B: BID PREPARATION & SUBMISSION (Bid Document forms)', () => {
+      const bidPrepForms = FORM_CATALOG.filter(
+        (f) => getFormPopupCategory(f) === 'BID PREPARATION & SUBMISSION',
+      ).sort((a, b) => getFormPopupOrder(a) - getFormPopupOrder(b));
+
+      it('should contain all bid document forms', () => {
+        expect(bidPrepForms.length).toBeGreaterThanOrEqual(5);
+        const codes = bidPrepForms.map((f) => f.formCode);
+        expect(codes).toContain('FORM_15_BID_DOCUMENT');
+        expect(codes).toContain('FORM_29_BID_DOC_TECHNO_COMMERCIAL');
+        expect(codes).toContain('FORM_31_BID_DOC_LTE');
+        expect(codes).toContain('FORM_34_BID_DOC_STE');
+        expect(codes).toContain('FORM_36_BID_DOC_ICB');
+      });
+    });
+
+    describe('Tab C: RFQ & Commercial (4 forms in order)', () => {
+      const rfqForms = FORM_CATALOG.filter(
+        (f) => getFormPopupCategory(f) === 'RFQ & Commercial',
+      ).sort((a, b) => getFormPopupOrder(a) - getFormPopupOrder(b));
+
+      it('should have exactly 4 forms', () => {
+        expect(rfqForms.length).toBe(4);
+      });
+
+      it('should have forms in sequence: 1. RFQ, 2. Quotation from Supplier, 3. Cost Sheet, 4. Quotation to Customer', () => {
+        expect(rfqForms[0].formCode).toBe('FORM_09_RFQ');
+        expect(rfqForms[1].formCode).toBe('FORM_11_SUPPLIER_QUOTATION');
+        expect(rfqForms[2].formCode).toBe('FORM_10_COST_SHEET');
+        expect(rfqForms[3].formCode).toBe('FORM_12_CUSTOMER_QUOTATION');
+      });
+    });
+
+    describe('Tab D: LOGISTICS & SHIPPING (8 forms in order)', () => {
+      const logisticsForms = FORM_CATALOG.filter(
+        (f) => getFormPopupCategory(f) === 'LOGISTICS & SHIPPING',
+      ).sort((a, b) => getFormPopupOrder(a) - getFormPopupOrder(b));
+
+      it('should have exactly 8 forms', () => {
+        expect(logisticsForms.length).toBe(8);
+      });
+
+      it('should have forms in sequence: 1. Supplier Packing List, 2. Customer Packing List, 3. Transportation, 4. Freight/CHA, 5. Shipping & Clearance, 6. E-Way Bill, 7. Delivery Challan, 8. Warranty Certificate', () => {
+        expect(logisticsForms[0].formCode).toBe('FORM_19_SUPPLIER_PACKING_LIST');
+        expect(logisticsForms[1].formCode).toBe('FORM_25_CUSTOMER_PACKING_LIST');
+        expect(logisticsForms[2].formCode).toBe('FORM_21_TRANSPORTATION_DETAILS');
+        expect(logisticsForms[3].formCode).toBe('FORM_28_FREIGHT_CHA');
+        expect(logisticsForms[4].formCode).toBe('FORM_27_SHIPPING_CLEARANCE');
+        expect(logisticsForms[5].formCode).toBe('FORM_32_EWAY_BILL');
+        expect(logisticsForms[6].formCode).toBe('FORM_24_DELIVERY_CHALLAN');
+        expect(logisticsForms[7].formCode).toBe('FORM_23_WARRANTY_CERTIFICATE');
+      });
+    });
+
+    describe('Tab E: ORDER MANAGEMENT (3 forms in order)', () => {
+      const orderMgmtForms = FORM_CATALOG.filter(
+        (f) => getFormPopupCategory(f) === 'ORDER MANAGEMENT',
+      ).sort((a, b) => getFormPopupOrder(a) - getFormPopupOrder(b));
+
+      it('should have exactly 3 forms', () => {
+        expect(orderMgmtForms.length).toBe(3);
+      });
+
+      it('should have forms in sequence: 1. NAC, 2. Purchase Order, 3. Order Confirmation to Supplier', () => {
+        expect(orderMgmtForms[0].formCode).toBe('FORM_05_NAC');
+        expect(orderMgmtForms[1].formCode).toBe('FORM_14_PURCHASE_ORDER');
+        expect(orderMgmtForms[2].formCode).toBe('FORM_16_ORDER_CONFIRMATION');
+      });
+    });
+
+    describe('Tab F: INVOICING & PAYMENTS (6 forms in order)', () => {
+      const invoicingForms = FORM_CATALOG.filter(
+        (f) => getFormPopupCategory(f) === 'INVOICING & PAYMENTS',
+      ).sort((a, b) => getFormPopupOrder(a) - getFormPopupOrder(b));
+
+      it('should have exactly 6 forms', () => {
+        expect(invoicingForms.length).toBe(6);
+      });
+
+      it('should have forms in sequence: 1. Invoice to Customer, 2. Consultancy Invoice, 3. Payment from Customer, 4. Payment to Supplier, 5. Supplier Proforma Invoice, 6. Supplier Invoice', () => {
+        expect(invoicingForms[0].formCode).toBe('FORM_26_TAX_INVOICE_CUSTOMER');
+        expect(invoicingForms[1].formCode).toBe('FORM_06_CONSULTANCY_INVOICE');
+        expect(invoicingForms[2].formCode).toBe('FORM_22_PAYMENT_FROM_CUSTOMER');
+        expect(invoicingForms[3].formCode).toBe('FORM_20_PAYMENT_TO_SUPPLIER');
+        expect(invoicingForms[4].formCode).toBe('FORM_17_PROFORMA_INVOICE');
+        expect(invoicingForms[5].formCode).toBe('FORM_18_SUPPLIER_INVOICE');
+      });
+    });
+
+    it('should preserve existing core FormCategory for backwards compatibility', () => {
+      // Existing system expects core categories to remain for pipelines & steps
+      const pqb = getFormDefinition('FORM_01_PQB');
+      expect(pqb?.category).toBe('Pre-Bidding & Tenders');
+      expect(pqb?.popupCategory).toBe('ENQUIRY & TENDER');
+
+      const po = getFormDefinition('FORM_14_PURCHASE_ORDER');
+      expect(po?.category).toBe('Supplier Orders & Invoices');
+      expect(po?.popupCategory).toBe('ORDER MANAGEMENT');
     });
   });
 });
