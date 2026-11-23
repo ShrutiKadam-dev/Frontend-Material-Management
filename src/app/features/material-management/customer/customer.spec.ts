@@ -6,7 +6,6 @@ import { MessageService } from 'primeng/api';
 import { of } from 'rxjs';
 
 import { CustomerService } from '../../../core/services/customer';
-import { LocationService } from '../../../core/services/location';
 import { Customer as CustomerModel, CustomerCreateInput } from '../../../core/models/customer.model';
 import { Customer } from './customer';
 
@@ -15,40 +14,6 @@ describe('Customer', () => {
   let fixture: ComponentFixture<Customer>;
 
   let lastPayload: (CustomerCreateInput & Record<string, unknown>) | null = null;
-
-  const mockLocationService = {
-    getCountries: () => of(['India', 'United States', 'United Arab Emirates']),
-    getStates: (country?: string | null) => {
-      if (country === 'United Arab Emirates') {
-        return of(['Dubai', 'Abu Dhabi']);
-      }
-      if (country === 'Spain') {
-        return of(['Guipuzcoa', 'Basque Country']);
-      }
-      return of(['Maharashtra', 'Gujarat']);
-    },
-    getCities: (country?: string | null, state?: string | null) => {
-      if (state === 'Gujarat') {
-        return of(['Ahmedabad', 'Surat', 'Vadodara', 'Vapi']);
-      }
-      if (country === 'United Arab Emirates' || state === 'Dubai') {
-        return of(['Dubai', 'Jebel Ali']);
-      }
-      if (country === 'Spain' || state === 'Guipuzcoa') {
-        return of(['Tolosa', 'San Sebastian']);
-      }
-      return of(['Pune', 'Mumbai']);
-    },
-    lookupCity: (city?: string | null) => {
-      if (city === 'Ahmedabad') {
-        return of({ city: 'Ahmedabad', state: 'Gujarat', country: 'India' });
-      }
-      if (city === 'Tolosa') {
-        return of({ city: 'Tolosa', state: 'Guipuzcoa', country: 'Spain' });
-      }
-      return of({ city: 'Pune', state: 'Maharashtra', country: 'India' });
-    },
-  };
 
   const mockCustomerService = {
     getCustomers: () => of([]),
@@ -91,7 +56,6 @@ describe('Customer', () => {
         provideNoopAnimations(),
         MessageService,
         { provide: CustomerService, useValue: mockCustomerService },
-        { provide: LocationService, useValue: mockLocationService },
       ],
     }).compileComponents();
 
@@ -128,32 +92,19 @@ describe('Customer', () => {
     expect(component.pocControls.length).toBe(1);
   });
 
-  it('should auto-patch state and country when city is entered', () => {
+  it('should allow manual entry of city, state, and country without auto-patching', () => {
     (component as any).openAddDialog();
     const form = (component as any).customerForm;
 
     form.get('city').setValue('Pune');
+    expect(form.get('state').value).toBe('');
+    expect(form.get('country').value).toBe('');
+
+    form.get('state').setValue('Maharashtra');
+    form.get('country').setValue('India');
+    expect(form.get('city').value).toBe('Pune');
     expect(form.get('state').value).toBe('Maharashtra');
     expect(form.get('country').value).toBe('India');
-  });
-
-  it('should auto-patch state and country when Tolosa is entered', () => {
-    (component as any).openAddDialog();
-    const form = (component as any).customerForm;
-
-    form.get('city').setValue('Tolosa');
-    expect(form.get('state').value).toBe('Guipuzcoa');
-    expect(form.get('country').value).toBe('Spain');
-  });
-
-  it('should not overwrite selected country Spain when Tolosa is entered', () => {
-    (component as any).openAddDialog();
-    const form = (component as any).customerForm;
-
-    form.get('country').setValue('Spain');
-    form.get('city').setValue('Tolosa');
-    expect(form.get('country').value).toBe('Spain');
-    expect(form.get('state').value).toBe('Guipuzcoa');
   });
 
   it('should send structured production payload without combined address or email outside pocs', () => {
@@ -215,28 +166,6 @@ describe('Customer', () => {
       address: 'Simple Road, City',
     } as unknown as CustomerModel;
     expect((component as unknown as { getCleanAddr: (c: CustomerModel) => string }).getCleanAddr(customer)).toBe('Simple Road, City');
-  });
-
-  it('should update state and city options when country and state change', () => {
-    (component as any).openAddDialog();
-    (component as any).onCountryChange('United Arab Emirates');
-    expect((component as any).stateOptions()).toContain('Dubai');
-    expect((component as any).stateOptions()).toContain('Abu Dhabi');
-
-    (component as any).onStateChange('Dubai');
-    expect((component as any).cityOptions()).toContain('Dubai');
-    expect((component as any).cityOptions()).toContain('Jebel Ali');
-  });
-
-  it('should filter city options when state is selected for India', () => {
-    (component as any).openAddDialog();
-    (component as any).onCountryChange('India');
-    (component as any).onStateChange('Gujarat');
-    expect((component as any).cityOptions()).toContain('Ahmedabad');
-    expect((component as any).cityOptions()).toContain('Surat');
-    expect((component as any).cityOptions()).toContain('Vadodara');
-    expect((component as any).cityOptions()).toContain('Vapi');
-    expect((component as any).cityOptions()).not.toContain('Mumbai');
   });
 });
 

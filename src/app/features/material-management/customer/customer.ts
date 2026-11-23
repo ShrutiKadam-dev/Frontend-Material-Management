@@ -7,12 +7,10 @@ import { DialogModule } from 'primeng/dialog';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
-import { SelectModule } from 'primeng/select';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { Customer as CustomerModel, CustomerCreateInput } from '../../../core/models/customer.model';
 import { CustomerService } from '../../../core/services/customer';
-import { LocationService } from '../../../core/services/location';
 import {
   getEntityFullAddress,
   parseAddressString,
@@ -35,7 +33,6 @@ export type ViewModeType = 'grid' | 'table';
     IconFieldModule,
     InputIconModule,
     InputTextModule,
-    SelectModule,
     TooltipModule,
     ReactiveFormsModule,
     DialogModule,
@@ -47,7 +44,6 @@ export type ViewModeType = 'grid' | 'table';
 })
 export class Customer implements OnInit {
   private readonly customerService = inject(CustomerService);
-  private readonly locationService = inject(LocationService);
   private readonly fb = inject(FormBuilder);
   private readonly messageService = inject(MessageService);
 
@@ -63,11 +59,6 @@ export class Customer implements OnInit {
   // Search & View controls
   protected readonly searchQuery = signal<string>('');
   protected readonly viewMode = signal<ViewModeType>('grid');
-
-  // Location Selector Signals
-  protected readonly countryOptions = signal<string[]>([]);
-  protected readonly stateOptions = signal<string[]>([]);
-  protected readonly cityOptions = signal<string[]>([]);
 
   // Form definition
   protected readonly customerForm = this.fb.group({
@@ -145,12 +136,6 @@ export class Customer implements OnInit {
 
   ngOnInit(): void {
     this.loadCustomers();
-    this.locationService.getCountries().subscribe((c) => this.countryOptions.set(c));
-    this.locationService.getStates('India').subscribe((s) => this.stateOptions.set(s));
-    this.locationService.getCities('India').subscribe((c) => this.cityOptions.set(c));
-    this.customerForm.get('city')?.valueChanges.subscribe((cityVal) => {
-      this.onCityChanged(cityVal);
-    });
   }
 
   protected loadCustomers(): void {
@@ -223,10 +208,6 @@ export class Customer implements OnInit {
       country: '',
     });
 
-    this.locationService.getCountries().subscribe((c) => this.countryOptions.set(c));
-    this.stateOptions.set([]);
-    this.cityOptions.set([]);
-
     const pocs = this.customerForm.get('pocs') as FormArray;
     pocs.clear();
     pocs.push(this.createPocGroup({ designation: 'Primary Representative' }));
@@ -284,32 +265,6 @@ export class Customer implements OnInit {
         const countryVal = freshCustomer.country || parsedAddr.country || '';
         const stateVal = freshCustomer.state || parsedAddr.state || '';
         const cityVal = freshCustomer.city || parsedAddr.city || '';
-
-        this.locationService.getCountries().subscribe((c) => {
-          let countries = [...c];
-          if (countryVal && !countries.some((x) => x.toLowerCase() === countryVal.toLowerCase())) {
-            countries.push(countryVal);
-          }
-          this.countryOptions.set(countries);
-        });
-
-        if (countryVal) {
-          this.locationService.getStates(countryVal).subscribe((s) => {
-            let states = [...s];
-            if (stateVal && !states.some((x) => x.toLowerCase() === stateVal.toLowerCase())) {
-              states.unshift(stateVal);
-            }
-            this.stateOptions.set(states);
-          });
-          this.locationService.getCities(countryVal, stateVal).subscribe((c) => {
-            let cities = [...c];
-            const cleanCityVal = cityVal?.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim();
-            if (cleanCityVal && !cities.some((x) => x.toLowerCase() === cleanCityVal.toLowerCase())) {
-              cities.unshift(cleanCityVal);
-            }
-            this.cityOptions.set(cities);
-          });
-        }
 
         this.customerForm.patchValue(
           {
@@ -553,111 +508,5 @@ export class Customer implements OnInit {
 
   protected parseAddress(addr: string | null | undefined): StructuredAddress {
     return parseAddressString(addr);
-  }
-
-  protected onCountryChange(countryVal: string | null | undefined): void {
-    const cleanCountry = (countryVal || '').trim();
-    if (!cleanCountry) return;
-
-    this.locationService.getStates(cleanCountry).subscribe((states) => {
-      this.stateOptions.set(states);
-
-      const currentState = (this.customerForm.get('state')?.value || '').trim();
-      if (currentState) {
-        const matched = states.find(
-          (s) =>
-            s.toLowerCase() === currentState.toLowerCase() ||
-            s.toLowerCase().includes(currentState.toLowerCase()) ||
-            currentState.toLowerCase().includes(s.toLowerCase()),
-        );
-
-        if (matched && matched !== currentState) {
-          this.customerForm.patchValue({ state: matched }, { emitEvent: false });
-        } else if (!matched) {
-          this.customerForm.patchValue({ state: '', city: '' }, { emitEvent: false });
-        }
-      }
-
-      const activeState = this.customerForm.get('state')?.value || '';
-      this.locationService.getCities(cleanCountry, activeState).subscribe((cities) => {
-        this.cityOptions.set(cities);
-      });
-    });
-  }
-
-  protected onStateChange(stateVal: string | null | undefined): void {
-    const cleanState = (stateVal || '').trim();
-    if (!cleanState) return;
-
-    const currentCountry = (this.customerForm.get('country')?.value || '').trim() || 'India';
-
-    this.locationService.getCities(currentCountry, cleanState).subscribe((cities) => {
-      this.cityOptions.set(cities);
-    });
-  }
-
-  protected onCitySelect(cityVal: string | null | undefined): void {
-    this.onCityChanged(cityVal);
-  }
-
-  protected onCityChanged(cityInput: string | null | undefined): void {
-    if (!cityInput || typeof cityInput !== 'string') return;
-    const cleanCity = cityInput.trim();
-    if (cleanCity.length < 2) return;
-
-    const currentCountry = (this.customerForm.get('country')?.value || '').trim();
-    const currentState = (this.customerForm.get('state')?.value || '').trim();
-
-    this.locationService.lookupCity(cleanCity, currentCountry, currentState).subscribe((match) => {
-      if (match) {
-        const patchObj: Record<string, string> = {};
-
-        // Only auto-fill country if user hasn't selected a country yet
-        if (!currentCountry && match.country) {
-          patchObj['country'] = match.country;
-        }
-
-        // Only auto-fill state if state is currently empty
-        if (!currentState && match.state) {
-          patchObj['state'] = match.state;
-        }
-
-        if (Object.keys(patchObj).length > 0) {
-          this.customerForm.patchValue(patchObj, { emitEvent: false });
-        }
-
-        const effectiveCountry = this.customerForm.get('country')?.value || match.country || 'India';
-        const effectiveState = this.customerForm.get('state')?.value || match.state || '';
-
-        if (effectiveCountry) {
-          this.locationService.getStates(effectiveCountry).subscribe((states) => {
-            let stateList = [...states];
-            if (effectiveState && !stateList.includes(effectiveState)) {
-              const matched = stateList.find(
-                (s) =>
-                  s.toLowerCase() === effectiveState.toLowerCase() ||
-                  effectiveState.toLowerCase().includes(s.toLowerCase()) ||
-                  s.toLowerCase().includes(effectiveState.toLowerCase()),
-              );
-              if (matched) {
-                this.customerForm.patchValue({ state: matched }, { emitEvent: false });
-              } else {
-                stateList.unshift(effectiveState);
-              }
-            }
-            this.stateOptions.set(stateList);
-          });
-
-          this.locationService.getCities(effectiveCountry, effectiveState).subscribe((cities) => {
-            this.cityOptions.set(cities);
-          });
-        }
-      }
-    });
-  }
-
-  protected onCityInput(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    this.onCityChanged(input?.value);
   }
 }
