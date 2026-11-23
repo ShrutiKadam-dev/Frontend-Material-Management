@@ -512,23 +512,22 @@
       </p-iconfield>
     </div>
 
-    <!-- City & State (Two Columns) -->
+    <!-- Country & State (Two Columns) -->
     <div class="form-grid-2col">
-      <!-- City / District -->
+      <!-- Country -->
       <div class="form-field-group">
-        <label for="supplier-city" class="form-label">
-          City <span class="required-star">*</span>
+        <label for="supplier-country" class="form-label">
+          Country <span class="required-star">*</span>
         </label>
-        <p-iconfield>
-          <p-inputicon class="pi pi-map-marker" />
-          <input pInputText id="supplier-city" formControlName="city" placeholder="Enter city" class="dialog-input"
-            [attr.aria-invalid]="supplierForm.get('city')?.invalid && supplierForm.get('city')?.touched" />
-        </p-iconfield>
-        @if (supplierForm.get('city')?.invalid && (supplierForm.get('city')?.dirty ||
-        supplierForm.get('city')?.touched)) {
+        <p-select id="supplier-country" formControlName="country" [options]="countryOptions()"
+          (onChange)="onCountryChange($event.value)" [filter]="true" filterPlaceholder="Search country..."
+          placeholder="Select country" [fluid]="true" appendTo="body"
+          [attr.aria-invalid]="supplierForm.get('country')?.invalid && supplierForm.get('country')?.touched" />
+        @if (supplierForm.get('country')?.invalid && (supplierForm.get('country')?.dirty ||
+        supplierForm.get('country')?.touched)) {
         <p class="field-error-msg" role="alert">
           <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
-          City is required.
+          Country is required.
         </p>
         }
       </div>
@@ -538,11 +537,10 @@
         <label for="supplier-state" class="form-label">
           State / Province <span class="required-star">*</span>
         </label>
-        <p-iconfield>
-          <p-inputicon class="pi pi-flag" />
-          <input pInputText id="supplier-state" formControlName="state" placeholder="Enter state" class="dialog-input"
-            [attr.aria-invalid]="supplierForm.get('state')?.invalid && supplierForm.get('state')?.touched" />
-        </p-iconfield>
+        <p-select id="supplier-state" formControlName="state" [options]="stateOptions()"
+          (onChange)="onStateChange($event.value)" [filter]="true" filterPlaceholder="Search state..."
+          placeholder="Select state" [fluid]="true" appendTo="body"
+          [attr.aria-invalid]="supplierForm.get('state')?.invalid && supplierForm.get('state')?.touched" />
         @if (supplierForm.get('state')?.invalid && (supplierForm.get('state')?.dirty ||
         supplierForm.get('state')?.touched)) {
         <p class="field-error-msg" role="alert">
@@ -553,8 +551,69 @@
       </div>
     </div>
 
-    <!-- PIN Code & Country (Two Columns) -->
+    <!-- City & PIN Code (Two Columns) -->
     <div class="form-grid-2col">
+      <!-- City / District -->
+      <div class="form-field-group">
+        <div class="field-header-row">
+          <label for="supplier-city" class="form-label">
+            City <span class="required-star">*</span>
+          </label>
+          <button
+            type="button"
+            class="city-mode-toggle-btn"
+            (click)="toggleManualCity()"
+            [attr.aria-label]="isManualCity() ? 'Switch to selecting city from dropdown' : 'Switch to entering city manually'">
+            <i class="pi" [class.pi-pencil]="!isManualCity()" [class.pi-list]="isManualCity()" aria-hidden="true"></i>
+            <span>{{ isManualCity() ? 'Select from list' : 'Enter manually' }}</span>
+          </button>
+        </div>
+
+        @if (!isManualCity()) {
+        <p-select id="supplier-city" formControlName="city" [options]="cityOptions()"
+          (onChange)="onCitySelect($event.value)" (onFilter)="onCityFilter($event)" [filter]="true" filterPlaceholder="Search city..."
+          placeholder="Select city" [editable]="true" [fluid]="true" appendTo="body"
+          [attr.aria-invalid]="supplierForm.get('city')?.invalid && supplierForm.get('city')?.touched">
+          <ng-template #empty>
+            <div class="city-dropdown-empty">
+              <span class="city-empty-text">No cities available in list</span>
+              <button type="button" class="empty-manual-action-btn" (click)="toggleManualCity(true)">
+                <i class="pi pi-pencil" aria-hidden="true"></i> Enter manually
+              </button>
+            </div>
+          </ng-template>
+          <ng-template #emptyfilter>
+            <div class="city-dropdown-empty">
+              <span class="city-empty-text">City not found in list</span>
+              <button type="button" class="empty-manual-action-btn" (click)="toggleManualCity(true)">
+                <i class="pi pi-pencil" aria-hidden="true"></i>
+                @if (lastCityFilter(); as filterText) {
+                <span>Enter "{{ filterText }}" manually</span>
+                } @else {
+                <span>Enter manually</span>
+                }
+              </button>
+            </div>
+          </ng-template>
+        </p-select>
+        } @else {
+        <p-iconfield>
+          <p-inputicon class="pi pi-building" />
+          <input pInputText id="supplier-city" formControlName="city" placeholder="Enter city name"
+            class="dialog-input" (input)="onCityInput($event)"
+            [attr.aria-invalid]="supplierForm.get('city')?.invalid && supplierForm.get('city')?.touched" />
+        </p-iconfield>
+        }
+
+        @if (supplierForm.get('city')?.invalid && (supplierForm.get('city')?.dirty ||
+        supplierForm.get('city')?.touched)) {
+        <p class="field-error-msg" role="alert">
+          <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+          City is required.
+        </p>
+        }
+      </div>
+
       <!-- PIN Code / Postal Code -->
       <div class="form-field-group">
         <label for="supplier-pin" class="form-label">
@@ -574,26 +633,6 @@
         </p>
         }
       </div>
-
-      <!-- Country -->
-      <div class="form-field-group">
-        <label for="supplier-country" class="form-label">
-          Country <span class="required-star">*</span>
-        </label>
-        <p-iconfield>
-          <p-inputicon class="pi pi-globe" />
-          <input pInputText id="supplier-country" formControlName="country" placeholder="Enter country"
-            class="dialog-input"
-            [attr.aria-invalid]="supplierForm.get('country')?.invalid && supplierForm.get('country')?.touched" />
-        </p-iconfield>
-        @if (supplierForm.get('country')?.invalid && (supplierForm.get('country')?.dirty ||
-        supplierForm.get('country')?.touched)) {
-        <p class="field-error-msg" role="alert">
-          <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
-          Country is required.
-        </p>
-        }
-      </div>
     </div>
 
     <!-- Form Footer Actions -->
@@ -604,7 +643,7 @@
       <button pButton type="submit"
         [label]="submitting() ? 'Saving...' : (isEditMode() ? 'Save Changes' : 'Create Supplier')"
         [icon]="submitting() ? 'pi pi-spin pi-spinner' : (isEditMode() ? 'pi pi-check' : 'pi pi-plus')"
-        [disabled]="submitting() || supplierForm.invalid" class="submit-dialog-btn"></button>
+        [disabled]="submitting()" class="submit-dialog-btn"></button>
     </div>
   </form>
 </p-dialog>
