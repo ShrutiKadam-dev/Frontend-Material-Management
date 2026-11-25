@@ -109,24 +109,20 @@ export class TechnoCommercialTenderService {
     const raw = unwrapLatestApiRecord(res);
     if (!raw) return null;
 
-    const title = String(raw['tender_title'] ?? raw['title'] ?? '').trim();
-    const tenderNo = String(raw['tender_no'] ?? raw['number'] ?? '').trim();
-    const issueDate = String(
-      raw['tender_issue_date'] ?? raw['issue_date'] ?? raw['tender_date'] ?? '',
-    ).trim();
-    const pqbNo = String(
-      raw['pqb_no'] ?? raw['pqbNo'] ?? raw['pqb_number'] ?? raw['pqbNumber'] ?? '',
-    ).trim();
+    const title = String(raw['tender_title'] ?? '').trim();
+    const tenderNo = String(raw['tender_no'] ?? '').trim();
+    const issueDate = String(raw['tender_issue_date'] ?? '').trim();
+    const pqbNo = String(raw['pqb_no'] ?? '').trim();
     const dueDateTime = String(raw['bid_submission_due_date_time'] ?? '').trim();
     const openingDateTime = String(raw['bid_opening_date_time'] ?? '').trim();
     const validity = String(raw['tender_validity'] ?? '').trim();
 
-    const rawItems = raw['items'] || raw['table_items'] || raw['requirements'];
+    const rawItems = raw['items'];
     const items = Array.isArray(rawItems)
       ? (rawItems as Array<Record<string, unknown>>).map((it, idx) => ({
           id: typeof it['id'] === 'number' ? it['id'] : undefined,
           sr_no: Number(it['sr_no'] ?? idx + 1),
-          description: String(it['description'] || it['material_name'] || it['name'] || '').trim(),
+          description: String(it['description'] || '').trim(),
           unit: it['unit'] ? String(it['unit']).trim() : undefined,
           quantity: it['quantity'] !== null && it['quantity'] !== undefined ? Number(it['quantity']) : 0,
         }))

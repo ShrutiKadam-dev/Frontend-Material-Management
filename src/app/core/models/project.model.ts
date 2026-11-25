@@ -1,7 +1,11 @@
 export interface MatchedItem {
-  material_name?: string;
-  item_code?: string;
+  id?: number;
+  description?: string;
   quantity?: string | number;
+  unit_price?: string | number;
+  total_amount?: string | number;
+  hsn_sac?: string;
+  step_number?: number;
   step_name?: string;
 }
 
@@ -15,7 +19,7 @@ export interface Project {
   supplier_id: number;
   customer_name?: string;
   supplier_name?: string;
-  status?: string; // 'in_progress' | 'completed' | 'on_hold' | 'cancelled'
+  status?: string;
   current_step_number?: number;
   current_step_name?: string;
   current_form_code?: string;
@@ -63,4 +67,3 @@ export interface ProjectUpdateInput {
   total_margin?: number;
   target_delivery_date?: string;
 }
-

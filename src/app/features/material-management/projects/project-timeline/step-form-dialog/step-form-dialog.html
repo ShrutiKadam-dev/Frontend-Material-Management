@@ -61,13 +61,12 @@
     <!-- ── TAB 1: FORM INPUTS ──────────────────────────────────────── -->
     @if (activeTab() === 'fields') {
     <div class="tab-panel tab-panel--fields">
-      @if ((def.formCode === 'FORM_02_PQB_BID_DOCUMENT' || def.formCode === 'FORM_04_LTE' || def.formCode ===
-      'FORM_33_STE' || def.formCode === 'FORM_30_STE' || def.formCode === 'FORM_STE') && pqbAutoPatched()) {
+      @if ((def.formCode === 'FORM_02_PQB_BID_DOCUMENT' || def.formCode === 'FORM_04_LTE' || def.formCode === 'FORM_33_STE') && pqbAutoPatched()) {
       <div class="pqb-banner-action-bar" role="region" aria-label="PQB Auto-Patch Info">
         <div class="pqb-banner-info">
           <i class="pi pi-link" aria-hidden="true"></i>
           <span>
-            @if (def.formCode === 'FORM_33_STE' || def.formCode === 'FORM_30_STE' || def.formCode === 'FORM_STE') {
+            @if (def.formCode === 'FORM_33_STE') {
             PQB No., Title, and Requirements table are automatically linked and patched from {{ pqbSourceStepName() }}.
             } @else if (def.formCode === 'FORM_04_LTE') {
             PQB No. and Requirements table are automatically linked and patched from {{ pqbSourceStepName() }}.
@@ -79,7 +78,7 @@
         <button pButton type="button" icon="pi pi-sync" [label]="pqbFetchButtonLabel()"
           class="p-button-outlined p-button-secondary p-button-sm fetch-pqb-btn" [loading]="fetchingNationalPqb()"
           (click)="loadFromNationalPreQualificationBid(true)"
-          [pTooltip]="(def.formCode === 'FORM_33_STE' || def.formCode === 'FORM_30_STE' || def.formCode === 'FORM_STE') ? 'Refresh PQB No., Title, and Requirements table from ' + pqbSourceStepName() : def.formCode === 'FORM_04_LTE' ? 'Refresh PQB No. and Requirements table from ' + pqbSourceStepName() : 'Refresh PQB details and Requirements table from ' + pqbSourceStepName()"
+          [pTooltip]="def.formCode === 'FORM_33_STE' ? 'Refresh PQB No., Title, and Requirements table from ' + pqbSourceStepName() : def.formCode === 'FORM_04_LTE' ? 'Refresh PQB No. and Requirements table from ' + pqbSourceStepName() : 'Refresh PQB details and Requirements table from ' + pqbSourceStepName()"
           tooltipPosition="top">
         </button>
       </div>
@@ -195,9 +194,7 @@
             <span class="req-star" aria-hidden="true">*</span>
             }
             @if (pqbAutoPatched() && ((def.formCode === 'FORM_02_PQB_BID_DOCUMENT' && (field.key === 'pqb_title' || field.key === 'pqb_no'))
-            || (def.formCode === 'FORM_04_LTE' && field.key === 'pqb_no') || ((def.formCode === 'FORM_33_STE' ||
-            def.formCode === 'FORM_30_STE' || def.formCode === 'FORM_STE') && (field.key === 'pqb_no' || field.key ===
-            'tender_title')))) {
+            || (def.formCode === 'FORM_04_LTE' && field.key === 'pqb_no') || (def.formCode === 'FORM_33_STE' && (field.key === 'pqb_no' || field.key === 'tender_title')))) {
             <span class="field-sync-pill" title="Patched from latest National Pre-Qualification Bid">
               <i class="pi pi-link" aria-hidden="true"></i> Linked
             </span>
@@ -655,12 +652,11 @@
           }
 
           <div class="table-actions-group">
-            @if (def.formCode === 'FORM_02_PQB_BID_DOCUMENT' || def.formCode === 'FORM_04_LTE' || def.formCode ===
-            'FORM_33_STE' || def.formCode === 'FORM_30_STE' || def.formCode === 'FORM_STE') {
+            @if (def.formCode === 'FORM_02_PQB_BID_DOCUMENT' || def.formCode === 'FORM_04_LTE' || def.formCode === 'FORM_33_STE') {
             <button pButton type="button" icon="pi pi-sync" [label]="pqbFetchButtonLabel()"
               class="p-button-outlined p-button-secondary p-button-sm fetch-quotation-btn"
               [loading]="fetchingNationalPqb()" (click)="loadFromNationalPreQualificationBid(true)"
-              [pTooltip]="(def.formCode === 'FORM_33_STE' || def.formCode === 'FORM_30_STE' || def.formCode === 'FORM_STE') ? 'Import PQB No., Title, and Requirements from ' + pqbSourceStepName() : def.formCode === 'FORM_04_LTE' ? 'Import PQB No. and Requirements from ' + pqbSourceStepName() : 'Import requirement items from ' + pqbSourceStepName()"
+              [pTooltip]="def.formCode === 'FORM_33_STE' ? 'Import PQB No., Title, and Requirements from ' + pqbSourceStepName() : def.formCode === 'FORM_04_LTE' ? 'Import PQB No. and Requirements from ' + pqbSourceStepName() : 'Import requirement items from ' + pqbSourceStepName()"
               tooltipPosition="top">
             </button>
             }
@@ -769,8 +765,7 @@
                   <p class="empty-title">No items added yet</p>
                   <p class="empty-desc">Line items are optional. Click below to add requirement rows.</p>
                   <div class="empty-actions-row">
-                    @if (def.formCode === 'FORM_02_PQB_BID_DOCUMENT' || def.formCode === 'FORM_04_LTE' || def.formCode ===
-                    'FORM_33_STE' || def.formCode === 'FORM_30_STE' || def.formCode === 'FORM_STE') {
+                    @if (def.formCode === 'FORM_02_PQB_BID_DOCUMENT' || def.formCode === 'FORM_04_LTE' || def.formCode === 'FORM_33_STE') {
                     <button pButton type="button" icon="pi pi-sync" [label]="pqbFetchButtonLabel()"
                       class="empty-add-row-btn p-button-outlined p-button-secondary"
                       [loading]="fetchingNationalPqb()" (click)="loadFromNationalPreQualificationBid(true)">

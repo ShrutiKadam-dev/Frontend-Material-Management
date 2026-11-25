@@ -2,25 +2,26 @@ import { Attachment } from './attachment.model';
 
 export interface DeliveryItem {
   id?: number;
-  material_name: string;
-  hsn_code: string;
-  quantity: number;
+  sr_no?: number;
+  description: string;
+  hsn_sac?: string;
+  quantity?: number;
   unit_price?: number;
-  net_amount?: number;
-  package_no?: string;
-  weight?: number;
+  total_amount?: number;
+  unit_weight?: number;
+  total_weight?: number;
 }
 
-// 1. Tax Invoice
+// 1. Tax Invoice (FORM_26_TAX_INVOICE_CUSTOMER)
 export interface CustomerTaxInvoice {
   id: number;
   project_id: number;
+  customer_name?: string;
   invoice_no: string;
   invoice_date: string;
-  gst_rate: number;
+  gst_pct: number;
   gst_amount: number;
   round_off: number;
-  net_total: number;
   total_net_amount?: number;
   total_gross_amount?: number;
   remark?: string | null;
@@ -33,12 +34,12 @@ export interface CustomerTaxInvoice {
 
 export interface CustomerTaxInvoiceCreateInput {
   project_id: number;
+  customer_name?: string;
   invoice_no: string;
   invoice_date: string;
-  gst_rate: number;
+  gst_pct: number;
   gst_amount: number;
   round_off: number;
-  net_total: number;
   total_net_amount?: number;
   total_gross_amount?: number;
   remark?: string;
@@ -46,16 +47,16 @@ export interface CustomerTaxInvoiceCreateInput {
   items: DeliveryItem[];
 }
 
-export interface CustomerTaxInvoiceUpdateInput extends Partial<CustomerTaxInvoiceCreateInput> {}
+export type CustomerTaxInvoiceUpdateInput = Partial<CustomerTaxInvoiceCreateInput>;
 
-// 2. Customer Packing List
+// 2. Customer Packing List (FORM_25_CUSTOMER_PACKING_LIST)
 export interface CustomerPackingList {
   id: number;
   project_id: number;
   packing_list_no: string;
   packing_list_date: string;
-  total_no_of_packs: number;
-  packing_condition: string;
+  total_no_packages: number;
+  packing_condition?: string;
   net_weight: number | string;
   gross_weight: number | string;
   remark?: string | null;
@@ -70,8 +71,8 @@ export interface CustomerPackingListCreateInput {
   project_id: number;
   packing_list_no: string;
   packing_list_date: string;
-  total_no_of_packs: number;
-  packing_condition: string;
+  total_no_packages: number;
+  packing_condition?: string;
   net_weight: number | string;
   gross_weight: number | string;
   remark?: string;
@@ -79,18 +80,19 @@ export interface CustomerPackingListCreateInput {
   items: DeliveryItem[];
 }
 
-export interface CustomerPackingListUpdateInput extends Partial<CustomerPackingListCreateInput> {}
+export type CustomerPackingListUpdateInput = Partial<CustomerPackingListCreateInput>;
 
-// 3. Delivery Challan
+// 3. Delivery Challan (FORM_24_DELIVERY_CHALLAN)
 export interface CustomerDeliveryChallan {
   id: number;
   project_id: number;
   delivery_challan_no: string;
   delivery_challan_date: string;
-  gst_rate?: number;
+  gst_pct?: number;
   gst_amount?: number;
   round_off?: number;
-  net_total?: number;
+  total_net_amount?: number;
+  total_gross_amount?: number;
   remark?: string | null;
   remarks?: Array<{ remark: string }> | string[];
   items: DeliveryItem[];
@@ -103,18 +105,19 @@ export interface CustomerDeliveryChallanCreateInput {
   project_id: number;
   delivery_challan_no: string;
   delivery_challan_date: string;
-  gst_rate?: number;
+  gst_pct?: number;
   gst_amount?: number;
   round_off?: number;
-  net_total?: number;
+  total_net_amount?: number;
+  total_gross_amount?: number;
   remark?: string;
   remarks?: Array<{ remark: string }> | string[];
   items: DeliveryItem[];
 }
 
-export interface CustomerDeliveryChallanUpdateInput extends Partial<CustomerDeliveryChallanCreateInput> {}
+export type CustomerDeliveryChallanUpdateInput = Partial<CustomerDeliveryChallanCreateInput>;
 
-// 4. Warranty Certificate
+// 4. Warranty Certificate (FORM_23_WARRANTY_CERTIFICATE)
 export interface CustomerWarrantyCertificate {
   id: number;
   project_id: number;
@@ -143,22 +146,18 @@ export interface CustomerWarrantyCertificateCreateInput {
   remarks?: Array<{ remark: string }> | string[];
 }
 
-export interface CustomerWarrantyCertificateUpdateInput extends Partial<CustomerWarrantyCertificateCreateInput> {}
+export type CustomerWarrantyCertificateUpdateInput = Partial<CustomerWarrantyCertificateCreateInput>;
 
-// 5. Transport Details
-export type TransportMode = 'road' | 'train' | 'air';
-
+// 5. Transport Details (FORM_21_TRANSPORTATION_DETAILS)
 export interface CustomerTransportDetail {
   id: number;
   project_id: number;
-  transport_mode: TransportMode;
-  lr_no?: string | null;
-  rr_no?: string | null;
-  awb_no?: string | null;
-  date: string;
+  transportation_mode: string;
+  lr_rr_awb_no?: string | null;
+  lr_rr_awb_date: string;
   from_location: string;
   to_location: string;
-  transport_charges: number;
+  total_transportation_charges: number;
   remark?: string | null;
   remarks?: Array<{ remark: string }> | string[];
   attachments?: Attachment[];
@@ -168,36 +167,36 @@ export interface CustomerTransportDetail {
 
 export interface CustomerTransportDetailCreateInput {
   project_id: number;
-  transport_mode: TransportMode;
-  lr_no?: string;
-  rr_no?: string;
-  awb_no?: string;
-  date: string;
+  transportation_mode: string;
+  lr_rr_awb_no?: string;
+  lr_rr_awb_date: string;
   from_location: string;
   to_location: string;
-  transport_charges: number;
+  total_transportation_charges: number;
   remark?: string;
   remarks?: Array<{ remark: string }> | string[];
 }
 
-export interface CustomerTransportDetailUpdateInput extends Partial<CustomerTransportDetailCreateInput> {}
+export type CustomerTransportDetailUpdateInput = Partial<CustomerTransportDetailCreateInput>;
 
 // PO Latest Template for auto-patching
 export interface LatestPurchaseOrderTemplate {
-  po_number?: string;
   po_no?: string;
   po_date?: string;
   warranty_period?: string;
-  gst_rate?: number;
+  gst_rate_pct?: number;
   gst_amount?: number;
   total_net_amount?: number;
   total_gross_amount?: number;
   items?: Array<{
-    material_name: string;
-    hsn_code: string;
+    sr_no?: number;
+    description: string;
+    hsn_sac: string;
+    unit?: string;
     quantity: number;
     unit_price: number;
-    net_amount: number;
+    total_price: number;
+    delivery_date?: string;
   }>;
 }
 
@@ -205,10 +204,9 @@ export interface LatestPurchaseOrderTemplate {
 export interface LatestCustomerTaxInvoiceTemplate {
   invoice_no?: string;
   invoice_date?: string;
-  net_total?: number;
   total_net_amount?: number;
   total_gross_amount?: number;
-  gst_rate?: number;
+  gst_pct?: number;
   gst_amount?: number;
   round_off?: number;
   items?: DeliveryItem[];
@@ -220,24 +218,17 @@ export interface LatestSupplierPackingListTemplate {
   project_id?: number;
   packing_list_no?: string;
   packing_list_date?: string;
-  date?: string;
   packing_condition?: string;
-  total_weight?: number | string;
   net_weight?: number | string;
-  weight?: number | string;
-  total_gross_weight_kg?: number | string;
   gross_weight?: number | string;
-  total_gross_weight?: number | string;
-  total_no_of_packs?: number | string;
+  total_no_packages?: number | string;
   items?: Array<{
-    material_name?: string;
+    sr_no?: number;
     description?: string;
-    hsn_code?: string;
+    hsn_sac?: string;
     quantity?: number | string;
-    weight?: number | string;
     unit_weight?: number | string;
     total_weight?: number | string;
-    package_no?: string;
   }>;
   [key: string]: unknown;
 }

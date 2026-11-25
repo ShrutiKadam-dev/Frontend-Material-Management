@@ -108,59 +108,20 @@ export class PreQualificationBidService {
       unwrapped = { ...raw, ...(raw['data'] as Record<string, unknown>) };
     }
 
-    const title = String(
-      unwrapped['pqb_title'] ??
-        unwrapped['pqbTitle'] ??
-        unwrapped['title'] ??
-        unwrapped['bid_title'] ??
-        unwrapped['name'] ??
-        '',
-    ).trim();
+    const title = String(unwrapped['pqb_title'] ?? '').trim();
+    const no = String(unwrapped['pqb_no'] ?? '').trim();
+    const issueDate = String(unwrapped['pqb_issuing_date'] ?? unwrapped['pqb_issue_date'] ?? '').trim();
+    const closingDate = String(unwrapped['pqb_closing_date_time'] ?? '').trim();
+    const openingDate = String(unwrapped['pqb_opening_date_time'] ?? '').trim();
 
-    const no = String(
-      unwrapped['pqb_no'] ??
-        unwrapped['pqbNo'] ??
-        unwrapped['pqb_number'] ??
-        unwrapped['pqbNumber'] ??
-        unwrapped['bid_no'] ??
-        unwrapped['bid_number'] ??
-        unwrapped['number'] ??
-        '',
-    ).trim();
-
-    const issueDate = String(
-      unwrapped['pqb_issuing_date'] ??
-        unwrapped['pqb_issue_date'] ??
-        unwrapped['issue_date'] ??
-        unwrapped['issuing_date'] ??
-        '',
-    ).trim();
-
-    const closingDate = String(
-      unwrapped['pqb_closing_date_time'] ?? unwrapped['closing_date_time'] ?? '',
-    ).trim();
-
-    const openingDate = String(
-      unwrapped['pqb_opening_date_time'] ?? unwrapped['opening_date_time'] ?? '',
-    ).trim();
-
-    const rawItems =
-      (Array.isArray(unwrapped['items']) && unwrapped['items'].length > 0 ? unwrapped['items'] : null) ||
-      (Array.isArray(unwrapped['table_items']) && unwrapped['table_items'].length > 0 ? unwrapped['table_items'] : null) ||
-      (Array.isArray(unwrapped['requirements']) && unwrapped['requirements'].length > 0 ? unwrapped['requirements'] : null) ||
-      (Array.isArray(unwrapped['materials']) && unwrapped['materials'].length > 0 ? unwrapped['materials'] : null) ||
-      unwrapped['items'] ||
-      unwrapped['table_items'] ||
-      unwrapped['requirements'];
-    const items = Array.isArray(rawItems)
-      ? rawItems.map((it: Record<string, unknown>, idx: number) => ({
-          id: typeof it['id'] === 'number' ? it['id'] : undefined,
-          sr_no: Number(it['sr_no'] ?? idx + 1),
-          description: String(it['description'] || it['material_name'] || it['name'] || '').trim(),
-          unit: it['unit'] ? String(it['unit']).trim() : undefined,
-          quantity: it['quantity'] !== null && it['quantity'] !== undefined ? Number(it['quantity']) : 0,
-        }))
-      : undefined;
+    const rawItems = Array.isArray(unwrapped['items']) ? unwrapped['items'] : [];
+    const items = rawItems.map((it: Record<string, unknown>, idx: number) => ({
+      id: typeof it['id'] === 'number' ? it['id'] : undefined,
+      sr_no: Number(it['sr_no'] ?? idx + 1),
+      description: String(it['description'] || '').trim(),
+      unit: it['unit'] ? String(it['unit']).trim() : undefined,
+      quantity: it['quantity'] !== null && it['quantity'] !== undefined ? Number(it['quantity']) : 0,
+    }));
 
     return {
       id: Number(unwrapped['id']) || undefined,

@@ -41,18 +41,17 @@ export class PurchaseOrderService {
           if (!data) return null;
           const rawItems = Array.isArray(data['items']) ? (data['items'] as Array<Record<string, unknown>>) : [];
           return {
-            gst_rate: data['gst_rate'] as number | undefined,
-            delivery_term: (data['delivery_term'] || data['delivery_terms']) as string | undefined,
-            delivery_terms: (data['delivery_term'] || data['delivery_terms']) as string | undefined,
+            gst_pct: data['gst_pct'] as number | undefined,
+            delivery_terms: data['delivery_terms'] as string | undefined,
             payment_terms: data['payment_terms'] as string | undefined,
             warranty_period: data['warranty_period'] as string | undefined,
-            items: rawItems.map((it: Record<string, unknown>) => ({
-              description: String(it['description'] || it['material_name'] || ''),
-              material_name: String(it['material_name'] || it['description'] || ''),
+            items: rawItems.map((it: Record<string, unknown>, idx: number) => ({
+              sr_no: Number(it['sr_no'] ?? idx + 1),
+              description: String(it['description'] || ''),
+              hsn_sac: String(it['hsn_sac'] || ''),
               quantity: Number(it['quantity']) || 0,
               unit_price: Number(it['unit_price']) || 0,
-              hsn_code: String(it['hsn_code'] || it['hsn_sac'] || ''),
-              hsn_sac: String(it['hsn_sac'] || it['hsn_code'] || ''),
+              total_amount: it['total_amount'] != null ? Number(it['total_amount']) : undefined,
             })),
           };
         }),

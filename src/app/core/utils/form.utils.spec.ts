@@ -11,7 +11,6 @@ import {
   isProjectTitleField,
   isSupplierField,
   isTableRowEmpty,
-  normalizeTableRow,
   toValidDate,
   validateDateSequence,
 } from './form.utils';
@@ -52,16 +51,6 @@ describe('form.utils', () => {
       ).toBe(false);
     });
 
-    it('should return false when material_name is filled instead of description', () => {
-      expect(
-        isTableRowEmpty({
-          sr_no: 1,
-          material_name: 'Seamless Steel Pipes',
-          quantity: null,
-        }),
-      ).toBe(false);
-    });
-
     it('should return false when quantity is greater than 0', () => {
       expect(
         isTableRowEmpty({
@@ -75,25 +64,10 @@ describe('form.utils', () => {
   });
 
   describe('getTableRowCellValue', () => {
-    it('should retrieve direct key value if present', () => {
-      const row = { description: 'Direct Desc', material_name: 'Mat Name' };
+    it('should retrieve canonical key value if present', () => {
+      const row = { description: 'Direct Desc', quantity: 45 };
       expect(getTableRowCellValue(row, 'description')).toBe('Direct Desc');
-    });
-
-    it('should retrieve material_name alias when description is empty or missing', () => {
-      const row1 = { material_name: 'Stainless Steel Rods' };
-      expect(getTableRowCellValue(row1, 'description')).toBe('Stainless Steel Rods');
-
-      const row2 = { description: '', material_name: 'Carbon Steel Flanges' };
-      expect(getTableRowCellValue(row2, 'description')).toBe('Carbon Steel Flanges');
-
-      const row3 = { item_description: 'Turbine Blades' };
-      expect(getTableRowCellValue(row3, 'description')).toBe('Turbine Blades');
-    });
-
-    it('should retrieve quantity aliases (qty, count)', () => {
-      expect(getTableRowCellValue({ qty: 45 }, 'quantity')).toBe(45);
-      expect(getTableRowCellValue({ count: 12 }, 'quantity')).toBe(12);
+      expect(getTableRowCellValue(row, 'quantity')).toBe(45);
     });
 
     it('should return undefined when row is null or key does not exist', () => {
@@ -102,29 +76,11 @@ describe('form.utils', () => {
     });
   });
 
-  describe('normalizeTableRow', () => {
-    it('should populate description from material_name if description is missing', () => {
-      const row = { id: 5, material_name: 'Copper Wire 2.5mm', quantity: 200 };
-      const normalized = normalizeTableRow(row);
-
-      expect(normalized['description']).toBe('Copper Wire 2.5mm');
-      expect(normalized['material_name']).toBe('Copper Wire 2.5mm');
-    });
-
-    it('should populate material_name from description if material_name is missing', () => {
-      const row = { description: 'Mild Steel Channel', quantity: 15 };
-      const normalized = normalizeTableRow(row);
-
-      expect(normalized['description']).toBe('Mild Steel Channel');
-      expect(normalized['material_name']).toBe('Mild Steel Channel');
-    });
-  });
-
   describe('cleanTableItems', () => {
-    it('should filter out empty placeholder rows and keep filled rows with sequential sr_no and normalized descriptions', () => {
+    it('should filter out empty placeholder rows and keep filled rows with sequential sr_no', () => {
       const input = [
         { sr_no: 1, description: '', unit: '', quantity: null },
-        { sr_no: 2, material_name: 'Mild Steel Plates', unit: 'MT', quantity: 25 },
+        { sr_no: 2, description: 'Mild Steel Plates', unit: 'MT', quantity: 25 },
         { sr_no: 3, description: '', unit: '', quantity: '' },
       ];
 
@@ -132,7 +88,6 @@ describe('form.utils', () => {
       expect(cleaned).toHaveLength(1);
       expect(cleaned[0]!['sr_no']).toBe(1);
       expect(cleaned[0]!['description']).toBe('Mild Steel Plates');
-      expect(cleaned[0]!['material_name']).toBe('Mild Steel Plates');
     });
 
     it('should return empty array if all rows are blank', () => {
@@ -146,11 +101,10 @@ describe('form.utils', () => {
   });
 
   describe('extractGstRate and calculateTableTotalsWithGst', () => {
-    it('should extract gst rate from gst_rate_pct, gst_pct, or gst_rate', () => {
+    it('should extract gst rate from gst_rate_pct or gst_pct', () => {
       expect(extractGstRate({ gst_rate_pct: 18 })).toBe(18);
       expect(extractGstRate({ gst_pct: 12 })).toBe(12);
-      expect(extractGstRate({ gst_rate: 5 })).toBe(5);
-      expect(extractGstRate({ igst_pct: 18 })).toBe(18);
+      expect(extractGstRate({ igst_pct: 18 })).toBeNull();
       expect(extractGstRate({})).toBeNull();
     });
 

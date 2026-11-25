@@ -170,10 +170,10 @@ export class Projects implements OnInit {
         // Check matched_items (from backend search) or items list
         const allItems = [...(p.matched_items || []), ...(p.items || [])];
         const itemMatch = allItems.some((item) => {
-          const matName = (item.material_name || '').toLowerCase();
-          const itCode = (item.item_code || '').toLowerCase();
+          const desc = (item.description || '').toLowerCase();
+          const hsn = (item.hsn_sac || '').toLowerCase();
           const step = (item.step_name || '').toLowerCase();
-          return matName.includes(query) || itCode.includes(query) || step.includes(query);
+          return desc.includes(query) || hsn.includes(query) || step.includes(query);
         });
 
         return (
@@ -312,32 +312,24 @@ export class Projects implements OnInit {
       ['invoice_date', 'Invoice Date'],
       ['due_date', 'Due Date'],
       ['delivery_challan_date', 'Challan Date'],
-      ['challan_date', 'Challan Date'],
+      ['delivery_challan_date', 'Challan Date'],
       ['packing_list_date', 'Packing List Date'],
       ['payment_date', 'Payment Date'],
+      ['payment_received_date', 'Payment Date'],
       ['certificate_date', 'Warranty Date'],
-      ['boe_date', 'BOE Date'],
-      ['bill_of_entry_date', 'BOE Date'],
+      ['boe_filing_date', 'BOE Date'],
       ['duty_paid_date', 'Duty Paid Date'],
       ['dispatch_date', 'Dispatch Date'],
       ['eway_bill_date', 'E-Way Date'],
       ['bid_submission_date', 'Submission Date'],
-      ['submission_date', 'Submission Date'],
       ['closing_date_time', 'Closing Date'],
-      ['closing_date', 'Closing Date'],
-      ['submission_deadline', 'Due Date'],
       ['pqb_closing_date_time', 'PQB Closed'],
-      ['pqb_closing_date', 'PQB Closed'],
-      ['tender_date', 'Tender Date'],
       ['tender_issue_date', 'Tender Date'],
       ['pqb_issuing_date', 'PQB Issue Date'],
       ['quotation_date', 'Quotation Date'],
-      ['quote_date', 'Quotation Date'],
       ['cost_sheet_date', 'Cost Sheet Date'],
       ['effective_date', 'Cost Sheet Date'],
-      ['quotation_requested_date', 'RFQ Date'],
-      ['rfq_date', 'RFQ Date'],
-      ['qo_date', 'Query Date'],
+      ['request_date', 'RFQ Date'],
       ['query_date', 'Query Date'],
       ['date', 'Step Date'],
     ];
@@ -798,7 +790,7 @@ export class Projects implements OnInit {
     return items
       .map(
         (i) =>
-          `${i.material_name || i.item_code || 'Item'}${i.quantity ? ` (Qty: ${i.quantity})` : ''}${
+          `${i.description || i.hsn_sac || 'Item'}${i.quantity ? ` (Qty: ${i.quantity})` : ''}${
             i.step_name ? ` [${i.step_name}]` : ''
           }`,
       )

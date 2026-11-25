@@ -36,11 +36,11 @@ export class CustomerPaymentService {
           return {
             invoice_no: String(data['invoice_no'] ?? ''),
             invoice_date: String(data['invoice_date'] ?? ''),
-            net_total: Number(data['net_total'] ?? data['total_amount'] ?? data['invoice_value'] ?? 0),
+            total_gross_amount: Number(data['total_gross_amount'] ?? data['total_net_amount'] ?? 0),
+            total_net_amount: Number(data['total_net_amount'] ?? 0),
           };
         }),
         catchError(() => {
-          // Fallback: try fetching all customer tax invoices and pick the latest one
           return this.http
             .get<unknown[] | { data: unknown[] }>(
               `${this.apiBaseUrl}/api/v1/customer-tax-invoices?project_id=${projectId}`,
@@ -56,7 +56,8 @@ export class CustomerPaymentService {
                 return {
                   invoice_no: String(data['invoice_no'] ?? ''),
                   invoice_date: String(data['invoice_date'] ?? ''),
-                  net_total: Number(data['net_total'] ?? data['total_amount'] ?? data['invoice_value'] ?? 0),
+                  total_gross_amount: Number(data['total_gross_amount'] ?? data['total_net_amount'] ?? 0),
+                  total_net_amount: Number(data['total_net_amount'] ?? 0),
                 };
               }),
               catchError(() => of(null)),
@@ -78,76 +79,41 @@ export class CustomerPaymentService {
           const list = Array.isArray(res) ? res : res?.data || [];
           return list.map((item) => {
             const raw = item as unknown as Record<string, unknown>;
-            const invVal = Number(raw['invoice_value'] ?? raw['invoice_amount'] ?? raw['net_total'] ?? 0);
-            const payAmt = Number(raw['payment_amount'] ?? raw['amount_paid'] ?? raw['amount'] ?? 0);
-            const ldAmt = Number(raw['ld'] ?? raw['liquidated_damages'] ?? 0);
-            const tdsAmt = Number(raw['tds'] ?? 0);
+            const invVal = Number(raw['invoice_value'] ?? 0);
+            const payAmt = Number(raw['payment_received'] ?? 0);
+            const ldAmt = Number(raw['ld_deducted'] ?? 0);
+            const tdsAmt = Number(raw['tds_deducted'] ?? 0);
             const totalDed = ldAmt + tdsAmt;
-
-            const pendingAmt = raw['pending_amount'] != null && !isNaN(Number(raw['pending_amount']))
-              ? Number(raw['pending_amount'])
-              : (raw['balance_amount'] !== undefined && !isNaN(Number(raw['balance_amount']))
+            const balanceAmt =
+              raw['balance_amount'] !== undefined && !isNaN(Number(raw['balance_amount']))
                 ? Number(raw['balance_amount'])
-                : Math.max(0, invVal - payAmt - totalDed));
-
-            const totalPaid = raw['total_paid_amount'] != null && !isNaN(Number(raw['total_paid_amount']))
-              ? Number(raw['total_paid_amount'])
-              : payAmt;
-
-            const cumPercent = raw['cumulative_payment_percentage'] != null && !isNaN(Number(raw['cumulative_payment_percentage']))
-              ? Number(raw['cumulative_payment_percentage'])
-              : undefined;
-
-            const payPercent = raw['payment_percentage'] != null && !isNaN(Number(raw['payment_percentage']))
-              ? Number(raw['payment_percentage'])
-              : undefined;
-
-            const pendPercent = raw['pending_percentage'] != null && !isNaN(Number(raw['pending_percentage']))
-              ? Number(raw['pending_percentage'])
-              : undefined;
-
-            const isCompleted = raw['is_payment_completed'] !== undefined
-              ? Boolean(raw['is_payment_completed'])
-              : (raw['payment_status'] === 'completed' || pendingAmt <= 0.01);
-
-            const status = String(raw['payment_status'] || (isCompleted ? 'completed' : 'partial'));
-            const statusMsg = raw['payment_status_message'] ? String(raw['payment_status_message']) : undefined;
-
-            const invoiceNo = String(raw['invoice_no'] ?? raw['invoice_number'] ?? '');
+                : Math.max(0, invVal - payAmt - totalDed);
+            const totalPaid =
+              raw['total_paid_amount'] != null && !isNaN(Number(raw['total_paid_amount']))
+                ? Number(raw['total_paid_amount'])
+                : payAmt;
+            const isCompleted =
+              raw['is_payment_completed'] !== undefined
+                ? Boolean(raw['is_payment_completed'])
+                : raw['payment_status'] === 'completed' || balanceAmt <= 0.01;
 
             return {
               ...item,
-              invoice_no: invoiceNo,
-              invoice_number: invoiceNo,
+              payment_against_invoice_no: String(raw['payment_against_invoice_no'] ?? ''),
               invoice_value: invVal,
-              payment_amount: payAmt,
-              amount_paid: payAmt,
-              ld: ldAmt,
-              liquidated_damages: ldAmt,
-              tds: tdsAmt,
+              payment_received: payAmt,
+              ld_deducted: ldAmt,
+              tds_deducted: tdsAmt,
               total_deductions: totalDed,
-              balance_amount: pendingAmt,
-              pending_amount: pendingAmt,
+              balance_amount: balanceAmt,
+              pending_amount: balanceAmt,
               total_paid_amount: totalPaid,
-              cumulative_payment_percentage: cumPercent,
-              payment_percentage: payPercent,
-              pending_percentage: pendPercent,
               is_payment_completed: isCompleted,
-              payment_status: status,
-              payment_status_message: statusMsg,
+              payment_status: String(raw['payment_status'] || (isCompleted ? 'completed' : 'partial')),
             };
           });
         }),
-        catchError(() =>
-          this.http
-            .get<CustomerPayment[] | { data: CustomerPayment[] }>(
-              `${this.apiBaseUrl}/api/v1/payments?project_id=${projectId}&payment_type=customer`,
-            )
-            .pipe(
-              map((r) => (Array.isArray(r) ? r : r?.data || [])),
-              catchError(() => of([])),
-            ),
-        ),
+        catchError(() => of([])),
       );
   }
 
@@ -159,13 +125,7 @@ export class CustomerPaymentService {
     files: File[] = [],
   ): Observable<CustomerPayment> {
     const fd = new FormData();
-    const cleanPayload: Record<string, unknown> = {
-      ...payload,
-      invoice_number: payload.invoice_number || payload.invoice_no,
-      amount_paid: payload.amount_paid ?? payload.payment_amount,
-      liquidated_damages: payload.liquidated_damages ?? payload.ld,
-    };
-    fd.append('data', JSON.stringify(cleanPayload));
+    fd.append('data', JSON.stringify(payload));
     files.forEach((f) => fd.append('file', f, f.name));
     return this.http.post<CustomerPayment>(
       `${this.apiBaseUrl}/api/v1/customer-payments`,
@@ -182,13 +142,7 @@ export class CustomerPaymentService {
     files: File[] = [],
   ): Observable<CustomerPayment> {
     const fd = new FormData();
-    const cleanPayload: Record<string, unknown> = {
-      ...payload,
-      ...(payload.invoice_no ? { invoice_number: payload.invoice_no } : {}),
-      ...(payload.payment_amount !== undefined ? { amount_paid: payload.payment_amount } : {}),
-      ...(payload.ld !== undefined ? { liquidated_damages: payload.ld } : {}),
-    };
-    fd.append('data', JSON.stringify(cleanPayload));
+    fd.append('data', JSON.stringify(payload));
     files.forEach((f) => fd.append('file', f, f.name));
     return this.http.patch<CustomerPayment>(
       `${this.apiBaseUrl}/api/v1/customer-payments/${id}`,

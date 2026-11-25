@@ -2,7 +2,8 @@ import { Attachment } from './attachment.model';
 
 export interface CustomerQueryItem {
   id?: number;
-  material_name: string;
+  sr_no?: number;
+  description: string;
   quantity: string | number;
 }
 
@@ -34,9 +35,8 @@ export interface CustomerQuery {
   id: number;
   project_id: number;
   customer_id: number;
-  qo_date: string;
-  qo_amount?: string;
-  qo_validity?: string;
+  customer_name?: string;
+  query_date: string;
   remarks?: string[] | string | unknown;
   remark?: string;
   attachments: Attachment[];
@@ -47,10 +47,9 @@ export interface CustomerQuery {
 
 export interface CustomerQueryCreateInput {
   project_id: number;
-  customer_id: number;
-  qo_date: string;
-  qo_amount?: string;
-  qo_validity?: string;
+  customer_id?: number;
+  customer_name?: string;
+  query_date: string;
   attachments?: string[];
   remarks: RemarkPayloadItem[] | string[];
   remark?: string;
@@ -60,12 +59,10 @@ export interface CustomerQueryCreateInput {
 export interface CustomerQueryUpdateInput {
   project_id?: number;
   customer_id?: number;
-  qo_date?: string;
-  qo_amount?: string;
-  qo_validity?: string;
+  customer_name?: string;
+  query_date?: string;
   attachments?: string[];
   remarks?: RemarkPayloadItem[] | string[];
   remark?: string;
   items?: CustomerQueryItem[];
 }
-

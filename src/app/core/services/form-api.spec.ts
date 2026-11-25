@@ -57,9 +57,8 @@ describe('FormApiService', () => {
     expect(step.status).toBe('in_progress');
     expect(step.data).toBeDefined();
     expect(step.data?.['items']).toEqual([
-      expect.objectContaining({ description: 'High-tensile Bolt', quantity: 100, material_name: 'High-tensile Bolt' }),
+      expect.objectContaining({ description: 'High-tensile Bolt', quantity: 100 }),
     ]);
-    expect(step.data?.['table_items']).toBeUndefined();
     expect(step.data?.['supplier_name']).toBe('Acme Steel Corp');
   });
 
@@ -281,7 +280,7 @@ describe('FormApiService', () => {
     const payload = {
       supplier_name: 'Tata Steel',
       request_date: '2026-10-18',
-      table_items: [{ item_name: 'Pipe', qty: 10 }],
+      items: [{ description: 'Pipe', quantity: 10 }],
     };
 
     const created = await new Promise<ProjectStep>((resolve) => {
@@ -294,9 +293,8 @@ describe('FormApiService', () => {
     expect(fd instanceof FormData).toBe(true);
     const sentData = JSON.parse(fd.get('data') as string);
     expect(sentData.items).toEqual([
-      expect.objectContaining({ item_name: 'Pipe', description: 'Pipe', material_name: 'Pipe', qty: 10, quantity: 10 }),
+      expect.objectContaining({ description: 'Pipe', quantity: 10 }),
     ]);
-    expect(sentData.table_items).toBeUndefined();
     expect(created.id).toBe(55);
     expect(created.form_code).toBe('FORM_09_RFQ');
   });
@@ -477,7 +475,7 @@ describe('FormApiService', () => {
         tender_title: 'Turbine Overhaul',
         closing_date: '2026-11-20',
         items: [
-          { item_no: 1, item_description: 'Turbine Blade', quantity: 10, unit: 'Nos' },
+          { sr_no: 1, description: 'Turbine Blade', quantity: 10, unit: 'Nos' },
         ],
       };
 
@@ -614,7 +612,6 @@ describe('FormApiService', () => {
       expect(mockHttp.get).toHaveBeenCalledWith('http://localhost:5000/api/v1/pac-tenders?project_id=16');
       expect(entries.length).toBe(1);
       expect(entries[0].data?.['tender_no']).toBe('PAC-2026-001');
-      expect(entries[0].data?.['tender_number']).toBe('PAC-2026-001');
     });
 
     it('createEntry should send POST to /api/v1/pac-tenders', async () => {

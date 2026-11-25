@@ -11,7 +11,6 @@ import {
   cleanTableItems,
   extractGstRate,
   isTableRowEmpty,
-  normalizeTableRow,
 } from '../utils/form.utils';
 import { unwrapLatestApiRecord } from '../utils/api-response.utils';
 
@@ -49,9 +48,9 @@ export function normalizeBackendEntityToStep(
         ...match,
         ...outIt,
         sr_no: idx + 1,
-        description: outIt['itemDescription'] || outIt['description'] || match['itemDescription'] || match['description'] || match['material_name'] || '',
-        item_code: outIt['itemCode'] || outIt['item_code'] || match['itemCode'] || match['item_code'] || '',
-        price_per_unit_eur: outIt['pricePerUnitEur'] ?? outIt['price_per_unit_eur'] ?? match['pricePerUnitEur'] ?? match['price_per_unit_eur'],
+        description: outIt['itemDescription'] || outIt['description'] || match['description'] || '',
+        item_code: outIt['itemCode'] || outIt['item_code'] || match['item_code'] || '',
+        price_per_unit_eur: outIt['pricePerUnitEur'] ?? outIt['price_per_unit_eur'] ?? match['price_per_unit_eur'],
         quantity: outIt['quantity'] ?? match['quantity'],
         total_price_eur: outIt['totalPriceEur'] ?? outIt['total_price_eur'],
         insurance_freight_eur: outIt['insuranceFreightEur'] ?? outIt['insurance_freight_eur'],
@@ -68,35 +67,20 @@ export function normalizeBackendEntityToStep(
         selling_price_incl_gst: outIt['sellingPriceInclGst'] ?? outIt['selling_price_incl_gst'],
       };
     });
-  } else if (Array.isArray(item['items']) && (item['items'] as unknown[]).length > 0) {
+  } else if (Array.isArray(item['items'])) {
     rawTableItems = item['items'] as unknown[];
   } else if (
     item['output'] &&
     typeof item['output'] === 'object' &&
-    Array.isArray((item['output'] as Record<string, unknown>)['items']) &&
-    ((item['output'] as Record<string, unknown>)['items'] as unknown[]).length > 0
+    Array.isArray((item['output'] as Record<string, unknown>)['items'])
   ) {
     rawTableItems = (item['output'] as Record<string, unknown>)['items'] as unknown[];
-  } else if (Array.isArray(item['table_items']) && (item['table_items'] as unknown[]).length > 0) {
-    rawTableItems = item['table_items'] as unknown[];
-  } else if (Array.isArray(item['requirements']) && (item['requirements'] as unknown[]).length > 0) {
-    rawTableItems = item['requirements'] as unknown[];
-  } else if (Array.isArray(item['requirement_items']) && (item['requirement_items'] as unknown[]).length > 0) {
-    rawTableItems = item['requirement_items'] as unknown[];
-  } else if (Array.isArray(item['pqb_items']) && (item['pqb_items'] as unknown[]).length > 0) {
-    rawTableItems = item['pqb_items'] as unknown[];
-  } else if (Array.isArray(item['bid_items']) && (item['bid_items'] as unknown[]).length > 0) {
-    rawTableItems = item['bid_items'] as unknown[];
-  } else if (Array.isArray(item['line_items']) && (item['line_items'] as unknown[]).length > 0) {
-    rawTableItems = item['line_items'] as unknown[];
-  } else if (Array.isArray(item['materials']) && (item['materials'] as unknown[]).length > 0) {
-    rawTableItems = item['materials'] as unknown[];
   }
 
-  const normalizedTableItems = Array.isArray(rawTableItems)
+  const normalizedTableItems: Array<Record<string, unknown>> = Array.isArray(rawTableItems)
     ? (rawTableItems as Array<Record<string, unknown>>)
         .filter((r) => !isTableRowEmpty(r))
-        .map(normalizeTableRow)
+        .map((r, idx): Record<string, unknown> => ({ ...r, sr_no: r['sr_no'] ?? idx + 1 }))
     : [];
   const rawAttachments = (item['attachments'] || []) as unknown[];
   const rawRemarks = (item['remarks'] || []) as unknown[];
@@ -107,17 +91,15 @@ export function normalizeBackendEntityToStep(
     attachments: rawAttachments,
     remarks: rawRemarks,
   };
-  delete combinedData['table_items'];
 
-  // Bridge FORM_10_COST_SHEET globalParams and output columnTotals for seamless UI and editing
+  // Bridge FORM_10_COST_SHEET globalParams and output columnTotals for Cost Sheet calculator
   if (formDef.formCode === 'FORM_10_COST_SHEET') {
     const gp = (item['globalParams'] || {}) as Record<string, unknown>;
     const out = (item['output'] || {}) as Record<string, unknown>;
     const ct = (out['columnTotals'] || item['columnTotals'] || {}) as Record<string, unknown>;
 
-    const sheetTitle = item['title'] || item['project_title'] || '';
+    const sheetTitle = item['project_title'] || item['title'] || '';
     if (sheetTitle) {
-      combinedData['title'] = sheetTitle;
       combinedData['project_title'] = sheetTitle;
     }
 
@@ -147,181 +129,14 @@ export function normalizeBackendEntityToStep(
     if (item['hasRateIncrease'] !== undefined) combinedData['hasRateIncrease'] = item['hasRateIncrease'];
   }
 
-  // Bridge FORM_09_RFQ date fields (quotation_requested_date, request_date, rfq_date)
-  if (formDef.formCode === 'FORM_09_RFQ') {
-    const rDate =
-      formatLocalDate(item['quotation_requested_date'] as string | Date) ||
-      formatLocalDate(item['rfq_date'] as string | Date) ||
-      formatLocalDate(item['request_date'] as string | Date);
-    if (rDate) {
-      combinedData['quotation_requested_date'] = rDate;
-      combinedData['request_date'] = rDate;
-      combinedData['rfq_date'] = rDate;
-    }
-  }
-
-  // Bridge FORM_26_TAX_INVOICE_CUSTOMER and FORM_05_NAC gst_pct and gst_rate_pct
-  if (formDef.formCode === 'FORM_26_TAX_INVOICE_CUSTOMER' || formDef.formCode === 'FORM_05_NAC') {
-    const rate = extractGstRate(item, formDef.fields);
-    if (rate !== null && rate !== undefined) {
-      combinedData['gst_pct'] = rate;
-      combinedData['gst_rate_pct'] = rate;
-      combinedData['gst_rate'] = rate;
-    }
-  }
-
-  // Bridge FORM_02_PQB_BID_DOCUMENT title and number fallbacks
-  if (formDef.formCode === 'FORM_02_PQB_BID_DOCUMENT') {
-    const t = item['pqb_title'] || item['pqbTitle'] || item['title'] || item['bid_title'] || '';
-    const n = item['pqb_no'] || item['pqbNo'] || item['pqb_number'] || item['pqbNumber'] || item['bid_no'] || item['number'] || '';
-    if (t && !combinedData['pqb_title']) {
-      combinedData['pqb_title'] = t;
-    }
-    if (n && !combinedData['pqb_no']) {
-      combinedData['pqb_no'] = n;
-    }
-  }
-
-  // Bridge FORM_03_CORRIGENDUM title and number fallbacks
-  if (formDef.formCode === 'FORM_03_CORRIGENDUM') {
-    const t =
-      item['ref_title'] ||
-      item['tender_title'] ||
-      item['pqb_title'] ||
-      item['eoi_title'] ||
-      item['icb_title'] ||
-      item['title'] ||
-      '';
-    const n =
-      item['against_ref_no'] ||
-      item['against_tender_no'] ||
-      item['tender_enquiry_no'] ||
-      item['tender_no'] ||
-      item['pqb_no'] ||
-      item['eoi_no'] ||
-      item['ste_no'] ||
-      item['lte_no'] ||
-      item['icb_no'] ||
-      item['pac_no'] ||
-      '';
-    if (t && !combinedData['ref_title']) {
-      combinedData['ref_title'] = t;
-    }
-    if (n && !combinedData['against_ref_no']) {
-      combinedData['against_ref_no'] = n;
-    }
-    if (item['corrigendum_no'] !== undefined && !combinedData['corrigendum_no']) {
-      combinedData['corrigendum_no'] = String(item['corrigendum_no']);
-    }
-  }
-
-  // Bridge FORM_29_BID_DOC_TECHNO_COMMERCIAL title, number, and issue date fallbacks
-  if (formDef.formCode === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL') {
-    const t = item['tender_title'] || item['title'] || '';
-    const n = item['tender_no'] || item['number'] || '';
-    const d = item['tender_issue_date'] || item['issue_date'] || item['tender_date'] || '';
-    if (t && !combinedData['tender_title']) {
-      combinedData['tender_title'] = t;
-    }
-    if (n && !combinedData['tender_no']) {
-      combinedData['tender_no'] = n;
-    }
-    if (d && !combinedData['tender_issue_date']) {
-      combinedData['tender_issue_date'] = d;
-    }
-  }
-
-  // Bridge FORM_30_TECHNO_COMMERCIAL_TENDER title, tender_no, issue date, and pqb_no fallbacks
-  if (formDef.formCode === 'FORM_30_TECHNO_COMMERCIAL_TENDER') {
-    const t = item['tender_title'] || item['title'] || '';
-    const n = item['tender_no'] || item['number'] || '';
-    const d = item['tender_issue_date'] || item['issue_date'] || item['tender_date'] || '';
-    const pqbNo = item['pqb_no'] || item['pqbNo'] || item['pqb_number'] || item['pqbNumber'] || '';
-    if (t && !combinedData['tender_title']) {
-      combinedData['tender_title'] = t;
-    }
-    if (n && !combinedData['tender_no']) {
-      combinedData['tender_no'] = n;
-    }
-    if (d && !combinedData['tender_issue_date']) {
-      combinedData['tender_issue_date'] = d;
-    }
-    if (pqbNo && !combinedData['pqb_no']) {
-      combinedData['pqb_no'] = pqbNo;
-    }
-  }
-
-  // Bridge FORM_31_BID_DOC_LTE title and number fallbacks
-  if (formDef.formCode === 'FORM_31_BID_DOC_LTE') {
-    const t = item['tender_title'] || item['title'] || '';
-    const n = item['tender_no'] || item['lte_no'] || item['number'] || '';
-    if (t && !combinedData['tender_title']) {
-      combinedData['tender_title'] = t;
-    }
-    if (n && !combinedData['tender_no']) {
-      combinedData['tender_no'] = n;
-    }
-  }
-
-  // Bridge FORM_34_BID_DOC_STE title and number fallbacks
-  if (formDef.formCode === 'FORM_34_BID_DOC_STE') {
-    const t = item['tender_title'] || item['title'] || '';
-    const n = item['tender_no'] || item['ste_no'] || item['number'] || '';
-    if (t && !combinedData['tender_title']) {
-      combinedData['tender_title'] = t;
-    }
-    if (n && !combinedData['tender_no']) {
-      combinedData['tender_no'] = n;
-    }
-  }
-
-  // Bridge FORM_36_BID_DOC_ICB title and number fallbacks
-  if (formDef.formCode === 'FORM_36_BID_DOC_ICB') {
-    const t = item['tender_title'] || item['title'] || '';
-    const n = item['tender_no'] || item['number'] || '';
-    if (t && !combinedData['tender_title']) {
-      combinedData['tender_title'] = t;
-    }
-    if (n && !combinedData['tender_no']) {
-      combinedData['tender_no'] = n;
-    }
-  }
-
-  // Canonical title, number, and issue date fields for PAC Tender (FORM_13_PAC_TENDER)
-  if (formDef.formCode === 'FORM_13_PAC_TENDER') {
-    const t = (item['tender_title'] ?? item['title'] ?? item['pac_title'] ?? '') as string;
-    const n = (item['tender_no'] ?? item['tender_number'] ?? item['pac_no'] ?? item['number'] ?? '') as string;
-    const d = (item['tender_issue_date'] ?? item['tender_date'] ?? item['issue_date'] ?? '') as string;
-    if (t && !combinedData['tender_title']) combinedData['tender_title'] = t;
-    if (n) {
-      if (!combinedData['tender_no']) combinedData['tender_no'] = n;
-      if (!combinedData['tender_number']) combinedData['tender_number'] = n;
-    }
-    if (d) {
-      if (!combinedData['tender_issue_date']) combinedData['tender_issue_date'] = d;
-      if (!combinedData['tender_date']) combinedData['tender_date'] = d;
-    }
-  }
-
-  // Bridge FORM_14_PURCHASE_ORDER po_no and po_number
-  if (formDef.formCode === 'FORM_14_PURCHASE_ORDER') {
-    const pNo = (item['po_no'] ?? item['po_number'] ?? '') as string;
-    if (pNo) {
-      if (!combinedData['po_no']) combinedData['po_no'] = pNo;
-      if (!combinedData['po_number']) combinedData['po_number'] = pNo;
-    }
-  }
-
-  // Calculate and bridge total_net_amount and total_gross_amount for tables with autoCalculateTotal
+  // Calculate total_net_amount and total_gross_amount for tables with autoCalculateTotal
   if (formDef.tableConfig?.autoCalculateTotal) {
     const tKey = formDef.tableConfig.totalKey || 'total_amount';
     const computedNet = normalizedTableItems.reduce((sum, row) => sum + (Number(row[tKey]) || 0), 0);
     const existingNet =
       combinedData['total_net_amount'] !== undefined && combinedData['total_net_amount'] !== null && combinedData['total_net_amount'] !== ''
         ? Number(combinedData['total_net_amount'])
-        : combinedData['net_total'] !== undefined && combinedData['net_total'] !== null && combinedData['net_total'] !== ''
-          ? Number(combinedData['net_total'])
-          : undefined;
+        : undefined;
     const netTotal = existingNet !== undefined && !isNaN(existingNet) ? existingNet : computedNet;
     combinedData['total_net_amount'] = netTotal;
 
@@ -544,30 +359,22 @@ export class FormApiService {
     }
 
     const endpointUrl = `${this.apiBaseUrl}${formDef.apiEndpoint}`;
-    const { table_items, ...restPayload } = payload;
-    const rawItems = (payload['items'] ?? table_items ?? []) as Array<Record<string, unknown>>;
+    const rawItems = (payload['items'] ?? []) as Array<Record<string, unknown>>;
     const cleanedItems = cleanTableItems(rawItems);
     const bodyPayload: Record<string, unknown> = {
       project_id: projectId,
-      ...restPayload,
+      ...payload,
       items: cleanedItems,
     };
 
-    if (formDef.formCode === 'FORM_09_RFQ') {
-      const rDate =
-        formatLocalDate(bodyPayload['request_date'] as string | Date) ||
-        formatLocalDate(bodyPayload['quotation_requested_date'] as string | Date) ||
-        formatLocalDate(bodyPayload['rfq_date'] as string | Date);
-      if (rDate) {
-        bodyPayload['quotation_requested_date'] = rDate;
-        bodyPayload['request_date'] = rDate;
-        bodyPayload['rfq_date'] = rDate;
-      }
+    if (formDef.formCode === 'FORM_09_RFQ' && bodyPayload['request_date']) {
+      const rDate = formatLocalDate(bodyPayload['request_date'] as string | Date);
+      if (rDate) bodyPayload['request_date'] = rDate;
     }
 
     if (formDef.formCode === 'FORM_10_COST_SHEET') {
       const existingGp = (payload['globalParams'] || {}) as Record<string, unknown>;
-      bodyPayload['title'] = payload['title'] || payload['project_title'] || 'Cost Sheet';
+      bodyPayload['title'] = payload['project_title'] || payload['title'] || 'Cost Sheet';
       bodyPayload['globalParams'] = {
         eurToInr: Number(payload['eur_to_inr_rate_prep'] ?? existingGp['eurToInr'] ?? 1),
         insuranceFreightRate: Number(payload['freight_insurance_pct'] ?? existingGp['insuranceFreightRate'] ?? 0),
@@ -578,36 +385,6 @@ export class FormApiService {
         marginRate: Number(payload['margin_pct'] ?? existingGp['marginRate'] ?? 0),
         gstRate: Number(payload['gst_pct'] ?? existingGp['gstRate'] ?? 0),
       };
-    }
-
-    if (formDef.formCode === 'FORM_26_TAX_INVOICE_CUSTOMER') {
-      const rate = extractGstRate(bodyPayload, formDef.fields);
-      if (rate !== null && rate !== undefined) {
-        bodyPayload['gst_pct'] = rate;
-        bodyPayload['gst_rate_pct'] = rate;
-        bodyPayload['gst_rate'] = rate;
-      }
-    }
-
-    if (formDef.formCode === 'FORM_13_PAC_TENDER') {
-      if (bodyPayload['tender_no'] && !bodyPayload['tender_number']) {
-        bodyPayload['tender_number'] = bodyPayload['tender_no'];
-      } else if (bodyPayload['tender_number'] && !bodyPayload['tender_no']) {
-        bodyPayload['tender_no'] = bodyPayload['tender_number'];
-      }
-      if (bodyPayload['tender_issue_date'] && !bodyPayload['tender_date']) {
-        bodyPayload['tender_date'] = bodyPayload['tender_issue_date'];
-      } else if (bodyPayload['tender_date'] && !bodyPayload['tender_issue_date']) {
-        bodyPayload['tender_issue_date'] = bodyPayload['tender_date'];
-      }
-    }
-
-    if (formDef.formCode === 'FORM_14_PURCHASE_ORDER') {
-      if (bodyPayload['po_no'] && !bodyPayload['po_number']) {
-        bodyPayload['po_number'] = bodyPayload['po_no'];
-      } else if (bodyPayload['po_number'] && !bodyPayload['po_no']) {
-        bodyPayload['po_no'] = bodyPayload['po_number'];
-      }
     }
 
     if (formDef.tableConfig?.autoCalculateTotal) {
@@ -675,30 +452,22 @@ export class FormApiService {
     }
 
     const endpointUrl = `${this.apiBaseUrl}${formDef.apiEndpoint}/${stepId}`;
-    const { table_items, ...restPayload } = payload;
-    const rawItems = (payload['items'] ?? table_items ?? []) as Array<Record<string, unknown>>;
+    const rawItems = (payload['items'] ?? []) as Array<Record<string, unknown>>;
     const cleanedItems = cleanTableItems(rawItems);
     const bodyPayload: Record<string, unknown> = {
       project_id: projectId,
-      ...restPayload,
+      ...payload,
       items: cleanedItems,
     };
 
-    if (formDef.formCode === 'FORM_09_RFQ') {
-      const rDate =
-        formatLocalDate(bodyPayload['request_date'] as string | Date) ||
-        formatLocalDate(bodyPayload['quotation_requested_date'] as string | Date) ||
-        formatLocalDate(bodyPayload['rfq_date'] as string | Date);
-      if (rDate) {
-        bodyPayload['quotation_requested_date'] = rDate;
-        bodyPayload['request_date'] = rDate;
-        bodyPayload['rfq_date'] = rDate;
-      }
+    if (formDef.formCode === 'FORM_09_RFQ' && bodyPayload['request_date']) {
+      const rDate = formatLocalDate(bodyPayload['request_date'] as string | Date);
+      if (rDate) bodyPayload['request_date'] = rDate;
     }
 
     if (formDef.formCode === 'FORM_10_COST_SHEET') {
       const existingGp = (payload['globalParams'] || {}) as Record<string, unknown>;
-      bodyPayload['title'] = payload['title'] || payload['project_title'] || 'Cost Sheet';
+      bodyPayload['title'] = payload['project_title'] || payload['title'] || 'Cost Sheet';
       bodyPayload['globalParams'] = {
         eurToInr: Number(payload['eur_to_inr_rate_prep'] ?? existingGp['eurToInr'] ?? 1),
         insuranceFreightRate: Number(payload['freight_insurance_pct'] ?? existingGp['insuranceFreightRate'] ?? 0),
@@ -709,36 +478,6 @@ export class FormApiService {
         marginRate: Number(payload['margin_pct'] ?? existingGp['marginRate'] ?? 0),
         gstRate: Number(payload['gst_pct'] ?? existingGp['gstRate'] ?? 0),
       };
-    }
-
-    if (formDef.formCode === 'FORM_26_TAX_INVOICE_CUSTOMER') {
-      const rate = extractGstRate(bodyPayload, formDef.fields);
-      if (rate !== null && rate !== undefined) {
-        bodyPayload['gst_pct'] = rate;
-        bodyPayload['gst_rate_pct'] = rate;
-        bodyPayload['gst_rate'] = rate;
-      }
-    }
-
-    if (formDef.formCode === 'FORM_13_PAC_TENDER') {
-      if (bodyPayload['tender_no'] && !bodyPayload['tender_number']) {
-        bodyPayload['tender_number'] = bodyPayload['tender_no'];
-      } else if (bodyPayload['tender_number'] && !bodyPayload['tender_no']) {
-        bodyPayload['tender_no'] = bodyPayload['tender_number'];
-      }
-      if (bodyPayload['tender_issue_date'] && !bodyPayload['tender_date']) {
-        bodyPayload['tender_date'] = bodyPayload['tender_issue_date'];
-      } else if (bodyPayload['tender_date'] && !bodyPayload['tender_issue_date']) {
-        bodyPayload['tender_issue_date'] = bodyPayload['tender_date'];
-      }
-    }
-
-    if (formDef.formCode === 'FORM_14_PURCHASE_ORDER') {
-      if (bodyPayload['po_no'] && !bodyPayload['po_number']) {
-        bodyPayload['po_number'] = bodyPayload['po_no'];
-      } else if (bodyPayload['po_number'] && !bodyPayload['po_no']) {
-        bodyPayload['po_no'] = bodyPayload['po_number'];
-      }
     }
 
     if (formDef.tableConfig?.autoCalculateTotal) {

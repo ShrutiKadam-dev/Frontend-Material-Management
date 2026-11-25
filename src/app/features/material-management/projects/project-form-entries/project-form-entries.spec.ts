@@ -24,7 +24,7 @@ describe('ProjectFormEntries Component', () => {
       data: {
         pqb_title: 'Turbine Overhaul',
         pqb_no: 'PQB-2026-01',
-        table_items: [{ sr_no: 1, description: 'Parts', quantity: 5, total_amount: 5000 }],
+        items: [{ sr_no: 1, description: 'Parts', quantity: 5, total_amount: 5000 }],
         attachments: [{ file_name: 'pqb_specs.pdf', size: '2.4 MB' }],
         remarks: ['QA check passed'],
       },
@@ -707,7 +707,7 @@ describe('ProjectFormEntries Component', () => {
         form_code: 'FORM_26_TAX_INVOICE_CUSTOMER',
         data: {
           gst_rate_pct: 18,
-          table_items: [
+          items: [
             { sr_no: 1, description: 'Service Item 1', quantity: 2, unit_price: 5000, total_amount: 10000 },
             { sr_no: 2, description: 'Service Item 2', quantity: 1, unit_price: 10000, total_amount: 10000 },
           ],
@@ -746,7 +746,7 @@ describe('ProjectFormEntries Component', () => {
         completed_at: null,
         form_code: 'FORM_01_PQB',
         data: {
-          table_items: [
+          items: [
             { sr_no: 1, description: 'Item A', quantity: 10, total_amount: 5000 },
           ],
         },
@@ -807,7 +807,7 @@ describe('ProjectFormEntries Component', () => {
           currency_unit: 'USD',
           currency_symbol: '$',
           items: [
-            { sr_no: 1, item_name: 'Turbine Blade', unit: 'Pcs', quantity: 2, unit_price: 16217, total_amount: 32434 },
+            { sr_no: 1, description: 'Turbine Blade', unit: 'Pcs', quantity: 2, unit_price: 16217, total_amount: 32434 },
           ],
         },
         remarks: [],
@@ -871,7 +871,7 @@ describe('ProjectFormEntries Component', () => {
         data: {
           currency_unit: 'EUR',
           items: [
-            { sr_no: 1, item_name: 'Inverter', unit: 'Sets', quantity: 2, unit_price: 5000, total_amount: 10000 },
+            { sr_no: 1, description: 'Inverter', unit: 'Sets', quantity: 2, unit_price: 5000, total_amount: 10000 },
           ],
         },
         remarks: [],

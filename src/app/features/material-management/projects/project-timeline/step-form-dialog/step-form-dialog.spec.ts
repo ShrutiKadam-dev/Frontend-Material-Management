@@ -67,7 +67,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       pqb_title: 'Turbine Overhaul Tender',
       pqb_no: 'PQB-2026-001',
       budget: 1500000,
-      table_items: [{ sr_no: 1, quantity: 10, unit_price: 500, total_amount: 5000 }],
+      items: [{ sr_no: 1, quantity: 10, unit_price: 500, total_amount: 5000 }],
     };
 
     (comp as any).populateForm(mockFormDef, savedData, []);
@@ -560,7 +560,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       expect(formArray.length).toBe(0);
     });
 
-    it('should patch Description from material_name when editing Query from Customer', () => {
+    it('should patch Description from description when editing Query from Customer', () => {
       const comp = Object.create(StepFormDialog.prototype);
       comp.formGroup = { set: vi.fn() };
       comp.tableFormArray = Object.assign(() => new FormArray([]), { set: vi.fn() });
@@ -592,12 +592,11 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
         uploads: [],
       };
 
-      // Backend returns items using `material_name` instead of `description`
       const savedData = {
         customer_name: 'Bharat Heavy Electricals',
         query_date: '2026-10-15',
         items: [
-          { id: 42, material_name: 'High Precision Turbine Blades', quantity: 20 },
+          { id: 42, description: 'High Precision Turbine Blades', quantity: 20 },
         ],
       };
 
@@ -1240,7 +1239,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
             project_id: 42,
             corrigendum_no: 'CORR-01',
             tender_title: 'Turbine Procurement PQB',
-            against_tender_no: 'TP-PQB-2026',
+            against_ref_no: 'TP-PQB-2026',
             corrigendum_quantity_items: [
               { corrigendum_description: 'Turbine Rotor Upgraded', corrigendum_quantity: 12, corrigendum_unit: 'Nos' },
               { corrigendum_description: 'Shaft Seal', corrigendum_quantity: 24, corrigendum_unit: 'Sets' },
@@ -1417,7 +1416,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
             project_id: 42,
             corrigendum_no: 'CORR-01',
             tender_title: 'Updated Corrigendum Title',
-            against_tender_no: 'CORR-REF-01',
+            against_ref_no: 'CORR-REF-01',
             closing_date_time: '2026-12-15T15:00:00',
             opening_date_time: '2026-12-16T11:00:00',
             items: [],
@@ -2015,8 +2014,8 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
           delivery_schedule: '60 days from PO issuance',
           technical_specifications: 'Standard 400kV Power Transformer Specs v2',
           items: [
-            { material_name: '400kV Step-up Transformer', quantity: 2, unit: 'Nos.' },
-            { material_name: 'Surge Arrester Set', quantity: 6, unit: 'Sets' },
+            { description: '400kV Step-up Transformer', quantity: 2, unit: 'Nos.' },
+            { description: 'Surge Arrester Set', quantity: 6, unit: 'Sets' },
           ],
         },
       };
@@ -2520,7 +2519,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
           project_id: 10,
           step_number: 1,
           step_name: 'National PQB',
-          form_code: 'FORM_01',
+          form_code: 'FORM_01_PQB',
           status: 'completed',
           data: {
             pqb_title: 'National Grid Infrastructure Bid',
@@ -5042,14 +5041,14 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       expect(comp.resolveLinkedPqbStepForTechnoCommercial).toHaveBeenCalled();
     });
 
-    it('should classify PQB Bid Document aliases including PQB_BID_DOCUMENT and compute source labels properly', () => {
+    it('should classify PQB Bid Document canonical form code and compute source labels properly', () => {
       const { comp, linkedStepSignal } = setupTechnoComp();
 
       expect(comp.isPqbBidDocStep({ form_code: 'FORM_02_PQB_BID_DOCUMENT', step_name: 'Bid Document for PQB' })).toBe(true);
-      expect(comp.isPqbBidDocStep({ form_code: 'PQB_BID_DOCUMENT', step_name: '' })).toBe(true);
+      expect(comp.isPqbBidDocStep({ form_code: 'FORM_02_PQB_BID_DOCUMENT', step_name: '' })).toBe(true);
       expect(comp.isPqbBidDocStep({ form_code: 'FORM_01_PQB', step_name: 'National Pre-Qualification Bid (PQB)' })).toBe(false);
       expect(comp.isPqbOrPqbBidDocStep({ form_code: 'FORM_01_PQB', step_name: 'National Pre-Qualification Bid (PQB)' })).toBe(true);
-      expect(comp.isPqbOrPqbBidDocStep({ form_code: 'PQB_BID_DOCUMENT', step_name: 'Bid Document for PQB' })).toBe(true);
+      expect(comp.isPqbOrPqbBidDocStep({ form_code: 'FORM_02_PQB_BID_DOCUMENT', step_name: 'Bid Document for PQB' })).toBe(true);
 
       expect(comp.getTechnoCommercialPqbSourceStepName()).toBe('latest National Pre-Qualification Bid (PQB)');
       expect(comp.getTechnoCommercialPqbFetchButtonLabel()).toBe('Fetch from National PQB');

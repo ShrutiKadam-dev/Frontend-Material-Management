@@ -93,12 +93,12 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       expect(getFormDefinition('/api/v1/pac-tenders')?.formCode).toBe('FORM_13_PAC_TENDER');
     });
 
-    it('should resolve aliases like pac-tender and FORM_13 to FORM_13_PAC_TENDER', () => {
-      expect(getFormDefinition('pac-tender')?.id).toBe(13);
-      expect(getFormDefinition('pac_tender')?.id).toBe(13);
-      expect(getFormDefinition('FORM_13')?.id).toBe(13);
-      expect(getFormDefinition('customer-tender')?.id).toBe(13);
-      expect(getFormDefinition('customer-tenders')?.id).toBe(13);
+    it('should resolve strictly by canonical code, id, name, or apiEndpoint (not legacy aliases)', () => {
+      expect(getFormDefinition('FORM_13_PAC_TENDER')?.id).toBe(13);
+      expect(getFormDefinition(13)?.formCode).toBe('FORM_13_PAC_TENDER');
+      expect(getFormDefinition('pac-tender')).toBeUndefined();
+      expect(getFormDefinition('FORM_13')).toBeUndefined();
+      expect(getFormDefinition('customer-tenders')).toBeUndefined();
     });
 
     it('should map legacy step 6 to FORM_13_PAC_TENDER', () => {
@@ -123,13 +123,13 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       expect(getFormDefinition('/api/v1/purchase-orders')?.formCode).toBe('FORM_14_PURCHASE_ORDER');
     });
 
-    it('should resolve aliases like purchase-order, FORM_PO, FORM_14, and po to FORM_14_PURCHASE_ORDER', () => {
-      expect(getFormDefinition('purchase-order')?.id).toBe(14);
-      expect(getFormDefinition('purchase_order')?.id).toBe(14);
-      expect(getFormDefinition('purchase-orders')?.id).toBe(14);
-      expect(getFormDefinition('FORM_14')?.id).toBe(14);
-      expect(getFormDefinition('FORM_PO')?.id).toBe(14);
-      expect(getFormDefinition('po')?.id).toBe(14);
+    it('should resolve strictly by canonical code, id, name, or apiEndpoint (not legacy aliases)', () => {
+      expect(getFormDefinition('FORM_14_PURCHASE_ORDER')?.id).toBe(14);
+      expect(getFormDefinition(14)?.formCode).toBe('FORM_14_PURCHASE_ORDER');
+      expect(getFormDefinition('purchase-order')).toBeUndefined();
+      expect(getFormDefinition('FORM_14')).toBeUndefined();
+      expect(getFormDefinition('FORM_PO')).toBeUndefined();
+      expect(getFormDefinition('po')).toBeUndefined();
     });
 
     it('should map legacy step 8 to FORM_14_PURCHASE_ORDER', () => {
@@ -319,9 +319,10 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       expect(getFormDefinition(33)).toEqual(def);
     });
 
-    it('should resolve via alias FORM_30_STE and FORM_STE', () => {
-      expect(getFormDefinition('FORM_30_STE')?.id).toBe(33);
-      expect(getFormDefinition('FORM_STE')?.id).toBe(33);
+    it('should not resolve legacy aliases FORM_30_STE or FORM_STE', () => {
+      expect(getFormDefinition('FORM_33_STE')?.id).toBe(33);
+      expect(getFormDefinition('FORM_30_STE')).toBeUndefined();
+      expect(getFormDefinition('FORM_STE')).toBeUndefined();
     });
 
     it('should have all 9 fields matching specification', () => {
@@ -376,13 +377,12 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       expect(getFormDefinition(34)).toEqual(def);
     });
 
-    it('should resolve via alias FORM_31_BID_DOC_STE and FORM_BID_DOC_STE', () => {
-      expect(getFormDefinition('FORM_31_BID_DOC_STE')?.id).toBe(34);
-      expect(getFormDefinition('FORM_BID_DOC_STE')?.id).toBe(34);
-      expect(getFormDefinition('FORM_34')?.id).toBe(34);
-      expect(getFormDefinition('bid-document-ste')?.id).toBe(34);
+    it('should resolve strictly by canonical code, name, or id', () => {
+      expect(getFormDefinition('FORM_34_BID_DOC_STE')?.id).toBe(34);
       expect(getFormDefinition('Bid Document - Single Tender Enquiry (STE)')?.id).toBe(34);
       expect(getFormDefinition('34')?.id).toBe(34);
+      expect(getFormDefinition('FORM_31_BID_DOC_STE')).toBeUndefined();
+      expect(getFormDefinition('FORM_BID_DOC_STE')).toBeUndefined();
     });
 
     it('should have all 12 fields matching specification', () => {
@@ -517,10 +517,10 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       expect(getFormDefinition(35)).toEqual(def);
     });
 
-    it('should resolve via alias FORM_ICB and FORM_35_INTERNATIONAL_COMPETITIVE_BIDDING', () => {
-      expect(getFormDefinition('FORM_ICB')?.id).toBe(35);
-      expect(getFormDefinition('FORM_35_INTERNATIONAL_COMPETITIVE_BIDDING')?.id).toBe(35);
-      expect(getFormDefinition('FORM_INTERNATIONAL_COMPETITIVE_BIDDING')?.id).toBe(35);
+    it('should not resolve legacy aliases FORM_ICB or FORM_35_INTERNATIONAL_COMPETITIVE_BIDDING', () => {
+      expect(getFormDefinition('FORM_35_ICB')?.id).toBe(35);
+      expect(getFormDefinition('FORM_ICB')).toBeUndefined();
+      expect(getFormDefinition('FORM_35_INTERNATIONAL_COMPETITIVE_BIDDING')).toBeUndefined();
     });
 
     it('should have all 9 fields matching specification', () => {
@@ -575,10 +575,10 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       expect(getFormDefinition(36)).toEqual(def);
     });
 
-    it('should resolve via alias FORM_BID_DOC_ICB and FORM_36_BID_DOCUMENT_ICB', () => {
-      expect(getFormDefinition('FORM_BID_DOC_ICB')?.id).toBe(36);
-      expect(getFormDefinition('FORM_36_BID_DOCUMENT_ICB')?.id).toBe(36);
-      expect(getFormDefinition('FORM_BID_DOCUMENT_ICB')?.id).toBe(36);
+    it('should not resolve legacy aliases FORM_BID_DOC_ICB or FORM_36_BID_DOCUMENT_ICB', () => {
+      expect(getFormDefinition('FORM_36_BID_DOC_ICB')?.id).toBe(36);
+      expect(getFormDefinition('FORM_BID_DOC_ICB')).toBeUndefined();
+      expect(getFormDefinition('FORM_36_BID_DOCUMENT_ICB')).toBeUndefined();
     });
 
     it('should have all 12 fields matching specification', () => {

@@ -104,7 +104,7 @@ describe('ProjectTimeline getStepDate', () => {
       progress_percentage: 100,
       completed_at: '2026-09-24T23:06:01.142561',
       data: {
-        quotation_requested_date: '2026-09-23',
+        request_date: '2026-09-23',
         remarks: ['data-remark-1'],
         supplier_contacted: true,
       },
@@ -149,16 +149,16 @@ describe('ProjectTimeline getStepDate', () => {
       progress_percentage: 100,
       completed_at: '2026-09-24T23:06:01.142561',
       data: {
-        quotation_requested_date: '2026-09-23',
+        request_date: '2026-09-23',
         supplier_contacted: true,
-        rfq_no: 'RFQ-2026-001',
+        quotation_no: 'QT-2026-001',
       },
     };
 
     const badges = (component as any).getStepDataBadges(step);
     expect(badges).toHaveLength(2);
     expect(badges[0]).toEqual({ icon: 'pi pi-check-circle', label: 'Supplier Contacted', type: 'rfq' });
-    expect(badges[1]).toEqual({ icon: 'pi pi-tag', label: 'RFQ #RFQ-2026-001', type: 'rfq' });
+    expect(badges[1]).toEqual({ icon: 'pi pi-tag', label: 'Quote #QT-2026-001', type: 'rfq' });
 
     // Date is handled by getStepDate rather than duplicated as an RFQ date badge
     const dateRes = (component as any).getStepDate(step);
@@ -245,7 +245,7 @@ describe('ProjectTimeline getStepDate', () => {
       status: 'completed',
       progress_percentage: 100,
       completed_at: '2026-10-28T17:43:21.900753+05:30',
-      qo_date: '2026-10-28',
+      query_date: '2026-10-28',
       data: null,
     };
 
@@ -257,7 +257,7 @@ describe('ProjectTimeline getStepDate', () => {
     expect(badges).toHaveLength(0);
   });
 
-  it('should extract customer query date from step data qo_date if not completed', () => {
+  it('should extract customer query date from step data query_date if not completed', () => {
     const step: ProjectStep = {
       id: 1,
       project_id: 22,
@@ -269,7 +269,7 @@ describe('ProjectTimeline getStepDate', () => {
       progress_percentage: 50,
       completed_at: null,
       data: {
-        qo_date: '2026-10-31',
+        query_date: '2026-10-31',
       },
     };
 

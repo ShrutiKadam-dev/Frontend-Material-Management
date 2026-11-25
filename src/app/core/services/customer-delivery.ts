@@ -43,33 +43,34 @@ export class CustomerDeliveryService {
           const data = unwrapLatestApiRecord(res);
           if (!data) return null;
           const rawItems = (data['items'] as unknown[]) || [];
-          const poNumber = String(data['po_number'] ?? data['po_no'] ?? data['purchase_order_no'] ?? '');
+          const poNo = String(data['po_no'] ?? '');
           return {
-            po_number: poNumber,
-            po_no: poNumber,
-            po_date: String(data['po_date'] ?? data['date'] ?? ''),
+            po_no: poNo,
+            po_date: String(data['po_date'] ?? ''),
             warranty_period: String(data['warranty_period'] ?? ''),
-            gst_rate: Number(data['gst_rate'] ?? data['gst_pct'] ?? data['gst_rate_pct'] ?? 0),
+            gst_rate_pct: Number(data['gst_rate_pct'] ?? 0),
             gst_amount: Number(data['gst_amount'] ?? 0),
-            total_net_amount: Number(data['total_net_amount'] ?? data['total_amount'] ?? 0),
+            total_net_amount: Number(data['total_net_amount'] ?? 0),
             total_gross_amount: Number(
               data['total_gross_amount'] ??
-                Number(data['total_net_amount'] ?? data['total_amount'] ?? 0) + Number(data['gst_amount'] ?? 0),
+                Number(data['total_net_amount'] ?? 0) + Number(data['gst_amount'] ?? 0),
             ),
-            items: rawItems.map((it: unknown) => {
+            items: rawItems.map((it: unknown, idx: number) => {
               const item = it as Record<string, unknown>;
               return {
-                material_name: String(item['material_name'] ?? item['description'] ?? 'Item'),
-                hsn_code: String(item['hsn_code'] ?? item['hsn_sac'] ?? ''),
+                sr_no: Number(item['sr_no'] ?? idx + 1),
+                description: String(item['description'] ?? 'Item'),
+                hsn_sac: String(item['hsn_sac'] ?? ''),
+                unit: String(item['unit'] ?? 'NOS'),
                 quantity: Number(item['quantity'] ?? 1),
                 unit_price: Number(item['unit_price'] ?? 0),
-                net_amount: Number(item['net_amount'] ?? item['total_price'] ?? 0),
+                total_price: Number(item['total_price'] ?? 0),
+                delivery_date: item['delivery_date'] ? String(item['delivery_date']) : undefined,
               };
             }),
           };
         }),
         catchError(() => {
-          // Fallback: try fetching all purchase orders and pick the latest
           return this.http
             .get<unknown[] | { data: unknown[] }>(
               `${this.apiBaseUrl}/api/v1/purchase-orders?project_id=${projectId}`,
@@ -83,27 +84,29 @@ export class CustomerDeliveryService {
                 if (!list.length) return null;
                 const data = list[list.length - 1] as Record<string, unknown>;
                 const rawItems = (data['items'] as unknown[]) || [];
-                const poNumber = String(data['po_number'] ?? data['po_no'] ?? data['purchase_order_no'] ?? '');
+                const poNo = String(data['po_no'] ?? '');
                 return {
-                  po_number: poNumber,
-                  po_no: poNumber,
-                  po_date: String(data['po_date'] ?? data['date'] ?? ''),
+                  po_no: poNo,
+                  po_date: String(data['po_date'] ?? ''),
                   warranty_period: String(data['warranty_period'] ?? ''),
-                  gst_rate: Number(data['gst_rate'] ?? data['gst_pct'] ?? data['gst_rate_pct'] ?? 0),
+                  gst_rate_pct: Number(data['gst_rate_pct'] ?? 0),
                   gst_amount: Number(data['gst_amount'] ?? 0),
-                  total_net_amount: Number(data['total_net_amount'] ?? data['total_amount'] ?? 0),
+                  total_net_amount: Number(data['total_net_amount'] ?? 0),
                   total_gross_amount: Number(
                     data['total_gross_amount'] ??
-                      Number(data['total_net_amount'] ?? data['total_amount'] ?? 0) + Number(data['gst_amount'] ?? 0),
+                      Number(data['total_net_amount'] ?? 0) + Number(data['gst_amount'] ?? 0),
                   ),
-                  items: rawItems.map((it: unknown) => {
+                  items: rawItems.map((it: unknown, idx: number) => {
                     const item = it as Record<string, unknown>;
                     return {
-                      material_name: String(item['material_name'] ?? item['description'] ?? 'Item'),
-                      hsn_code: String(item['hsn_code'] ?? item['hsn_sac'] ?? ''),
+                      sr_no: Number(item['sr_no'] ?? idx + 1),
+                      description: String(item['description'] ?? 'Item'),
+                      hsn_sac: String(item['hsn_sac'] ?? ''),
+                      unit: String(item['unit'] ?? 'NOS'),
                       quantity: Number(item['quantity'] ?? 1),
                       unit_price: Number(item['unit_price'] ?? 0),
-                      net_amount: Number(item['net_amount'] ?? item['total_price'] ?? 0),
+                      total_price: Number(item['total_price'] ?? 0),
+                      delivery_date: item['delivery_date'] ? String(item['delivery_date']) : undefined,
                     };
                   }),
                 };
@@ -125,22 +128,19 @@ export class CustomerDeliveryService {
           const data = unwrapLatestApiRecord(res);
           if (!data) return null;
           return {
-            invoice_no: String(data['invoice_no'] ?? data['tax_invoice_no'] ?? ''),
-            invoice_date: String(data['invoice_date'] ?? data['date'] ?? ''),
-            net_total: Number(data['net_total'] ?? data['total_amount'] ?? 0),
-            total_net_amount: Number(data['total_net_amount'] ?? data['net_total'] ?? data['total_amount'] ?? 0),
+            invoice_no: String(data['invoice_no'] ?? ''),
+            invoice_date: String(data['invoice_date'] ?? ''),
+            total_net_amount: Number(data['total_net_amount'] ?? 0),
             total_gross_amount: Number(
               data['total_gross_amount'] ??
-                Number(data['total_net_amount'] ?? data['net_total'] ?? data['total_amount'] ?? 0) +
-                  Number(data['gst_amount'] ?? 0),
+                Number(data['total_net_amount'] ?? 0) + Number(data['gst_amount'] ?? 0),
             ),
-            gst_rate: data['gst_rate'] !== undefined ? Number(data['gst_rate']) : undefined,
+            gst_pct: data['gst_pct'] !== undefined ? Number(data['gst_pct']) : undefined,
             gst_amount: data['gst_amount'] !== undefined ? Number(data['gst_amount']) : undefined,
             round_off: data['round_off'] !== undefined ? Number(data['round_off']) : undefined,
           };
         }),
         catchError(() => {
-          // Fallback: try /api/v1/tax-invoices/latest
           return this.http
             .get<LatestCustomerTaxInvoiceTemplate | { data: LatestCustomerTaxInvoiceTemplate }>(
               `${this.apiBaseUrl}/api/v1/tax-invoices/latest?project_id=${projectId}`,
@@ -150,16 +150,14 @@ export class CustomerDeliveryService {
                 const data = unwrapLatestApiRecord(res);
                 if (!data) return null;
                 return {
-                  invoice_no: String(data['invoice_no'] ?? data['tax_invoice_no'] ?? ''),
-                  invoice_date: String(data['invoice_date'] ?? data['date'] ?? ''),
-                  net_total: Number(data['net_total'] ?? data['total_amount'] ?? 0),
-                  total_net_amount: Number(data['total_net_amount'] ?? data['net_total'] ?? data['total_amount'] ?? 0),
+                  invoice_no: String(data['invoice_no'] ?? ''),
+                  invoice_date: String(data['invoice_date'] ?? ''),
+                  total_net_amount: Number(data['total_net_amount'] ?? 0),
                   total_gross_amount: Number(
                     data['total_gross_amount'] ??
-                      Number(data['total_net_amount'] ?? data['net_total'] ?? data['total_amount'] ?? 0) +
-                        Number(data['gst_amount'] ?? 0),
+                      Number(data['total_net_amount'] ?? 0) + Number(data['gst_amount'] ?? 0),
                   ),
-                  gst_rate: data['gst_rate'] !== undefined ? Number(data['gst_rate']) : undefined,
+                  gst_pct: data['gst_pct'] !== undefined ? Number(data['gst_pct']) : undefined,
                   gst_amount: data['gst_amount'] !== undefined ? Number(data['gst_amount']) : undefined,
                   round_off: data['round_off'] !== undefined ? Number(data['round_off']) : undefined,
                 };
@@ -176,63 +174,28 @@ export class CustomerDeliveryService {
       .get<Record<string, unknown>>(`${this.apiBaseUrl}/api/v1/supplier-packing-lists/latest?project_id=${projectId}`)
       .pipe(
         map((res: Record<string, unknown>) => {
-          let data = unwrapLatestApiRecord(res);
-          if (!data) return null;
-          if (data['supplier_packing_list'] && typeof data['supplier_packing_list'] === 'object') {
-            data = data['supplier_packing_list'] as Record<string, unknown>;
-          } else if (data['packing_list'] && typeof data['packing_list'] === 'object') {
-            data = data['packing_list'] as Record<string, unknown>;
-          }
+          const data = unwrapLatestApiRecord(res);
           if (!data || typeof data !== 'object') return null;
-
-          const totalWeight =
-            data['total_weight'] ??
-            data['net_weight'] ??
-            data['weight'] ??
-            data['total_net_weight'] ??
-            '';
-
-          const grossWeight =
-            data['total_gross_weight_kg'] ??
-            data['total_gross_weight'] ??
-            data['gross_weight'] ??
-            data['gross_weight_kg'] ??
-            '';
 
           const rawItems: Array<Record<string, unknown>> = Array.isArray(data['items'])
             ? (data['items'] as Array<Record<string, unknown>>)
-            : Array.isArray(data['packing_items'])
-            ? (data['packing_items'] as Array<Record<string, unknown>>)
-            : Array.isArray(data['materials'])
-            ? (data['materials'] as Array<Record<string, unknown>>)
             : [];
 
           return {
             ...data,
-            total_weight: totalWeight,
-            net_weight: totalWeight,
-            total_gross_weight_kg: grossWeight,
-            gross_weight: grossWeight,
-            total_gross_weight: grossWeight,
-            packing_list_no: (data['packing_list_no'] || data['packing_no'] || '') as string,
-            packing_list_date: (data['packing_list_date'] || data['date'] || '') as string,
-            packing_condition: (data['packing_condition'] || '') as string,
-            total_no_of_packs: (data['total_no_of_packs'] || data['packs'] || 1) as number,
-            items: rawItems.map((it: Record<string, unknown>) => ({
-              material_name: String(
-                it['material_name'] ||
-                it['item_name'] ||
-                it['description'] ||
-                it['material_description'] ||
-                it['name'] ||
-                it['item_code'] ||
-                'Item'
-              ).trim(),
-              hsn_code: String(it['hsn_code'] || it['hsn_sac'] || it['hsn'] || '').trim(),
-              quantity: Number(it['quantity'] ?? it['qty'] ?? 1) || 1,
-              weight: Number(it['weight'] ?? it['total_weight'] ?? it['unit_weight'] ?? 0) || 0,
-              unit_weight: Number(it['unit_weight'] ?? it['weight'] ?? 0) || 0,
-              total_weight: Number(it['total_weight'] ?? it['weight'] ?? 0) || 0,
+            net_weight: data['net_weight'] ?? '',
+            gross_weight: data['gross_weight'] ?? '',
+            packing_list_no: String(data['packing_list_no'] ?? ''),
+            packing_list_date: String(data['packing_list_date'] ?? ''),
+            packing_condition: String(data['packing_condition'] ?? ''),
+            total_no_packages: data['total_no_packages'] ?? 1,
+            items: rawItems.map((it: Record<string, unknown>, idx: number) => ({
+              sr_no: Number(it['sr_no'] ?? idx + 1),
+              description: String(it['description'] ?? 'Item').trim(),
+              hsn_sac: String(it['hsn_sac'] ?? '').trim(),
+              quantity: Number(it['quantity'] ?? 1) || 1,
+              unit_weight: Number(it['unit_weight'] ?? 0) || 0,
+              total_weight: Number(it['total_weight'] ?? 0) || 0,
             })),
           } as LatestSupplierPackingListTemplate;
         }),

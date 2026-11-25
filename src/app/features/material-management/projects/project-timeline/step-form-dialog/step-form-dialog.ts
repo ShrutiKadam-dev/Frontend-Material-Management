@@ -69,7 +69,6 @@ import {
   isProjectTitleField,
   isSupplierField,
   isTableRowEmpty,
-  normalizeTableRow,
   toValidDate,
   validateDateSequence,
 } from '../../../../../core/utils/form.utils';
@@ -403,7 +402,6 @@ export class StepFormDialog {
         stepData['eoi_no'] ||
         stepData['pqb_no'] ||
         stepData['against_ref_no'] ||
-        stepData['against_tender_no'] ||
         '',
       ).trim();
       const fallbackTitle = String(
@@ -491,7 +489,7 @@ export class StepFormDialog {
       : this.resolvedDef()?.formCode === 'FORM_04_LTE';
     const isSte = typeof this.isSingleTenderEnquiry === 'function'
       ? this.isSingleTenderEnquiry()
-      : (this.resolvedDef()?.formCode === 'FORM_33_STE' || this.resolvedDef()?.formCode === 'FORM_30_STE' || this.resolvedDef()?.formCode === 'FORM_STE');
+      : this.resolvedDef()?.formCode === 'FORM_33_STE';
     if (isLte || isSte) {
       return 'latest National Pre-Qualification Bid (PQB)';
     }
@@ -506,7 +504,7 @@ export class StepFormDialog {
       : this.resolvedDef()?.formCode === 'FORM_04_LTE';
     const isSte = typeof this.isSingleTenderEnquiry === 'function'
       ? this.isSingleTenderEnquiry()
-      : (this.resolvedDef()?.formCode === 'FORM_33_STE' || this.resolvedDef()?.formCode === 'FORM_30_STE' || this.resolvedDef()?.formCode === 'FORM_STE');
+      : this.resolvedDef()?.formCode === 'FORM_33_STE';
     if (isLte || isSte) {
       return 'Fetch from National PQB';
     }
@@ -702,8 +700,8 @@ export class StepFormDialog {
 
         for (let i = 0; i < rawItems.length; i++) {
           const item = rawItems[i];
-          const desc = String(item['description'] || item['material_name'] || `Item ${i + 1}`).trim();
-          const icode = String(item['item_code'] || item['hsn_code'] || item['hsn_sac'] || `ITEM-${i + 1}`).trim();
+          const desc = String(item['description'] || `Item ${i + 1}`).trim();
+          const icode = String(item['item_code'] || item['hsn_sac'] || `ITEM-${i + 1}`).trim();
           const pEur = Number(item['price_per_unit_eur'] ?? item['unit_price'] ?? 0);
           const qty = Number(item['quantity'] ?? 1);
 
@@ -813,7 +811,6 @@ export class StepFormDialog {
         item['corrigendum_description'] ||
         item['description'] ||
         item['original_description'] ||
-        item['material_name'] ||
         `Item ${idx + 1}`,
       ).trim();
       const qty =
@@ -828,10 +825,9 @@ export class StepFormDialog {
         item['corrigendum_unit'] ||
         item['unit'] ||
         item['original_unit'] ||
-        item['uom'] ||
         '',
       ).trim();
-      const hsn = String(item['hsn_sac'] || item['hsn_code'] || '').trim();
+      const hsn = String(item['hsn_sac'] || '').trim();
       const unitPrice =
         item['unit_price'] !== null && item['unit_price'] !== undefined ? Number(item['unit_price']) : null;
       const totalAmt = qty !== null && unitPrice !== null ? qty * unitPrice : null;
@@ -886,7 +882,7 @@ export class StepFormDialog {
     const isSte = typeof this.isSingleTenderEnquiry === 'function'
       ? this.isSingleTenderEnquiry()
       : (typeof this.resolvedDef === 'function'
-        ? (this.resolvedDef()?.formCode === 'FORM_33_STE' || this.resolvedDef()?.formCode === 'FORM_30_STE' || this.resolvedDef()?.formCode === 'FORM_STE')
+        ? this.resolvedDef()?.formCode === 'FORM_33_STE'
         : false);
     if (isLte || isSte) {
       this.fetchFromNationalPqb(pId, showNotification);
@@ -916,8 +912,8 @@ export class StepFormDialog {
           const unwrappedCorr = unwrapLatestApiRecord(corr);
           if (unwrappedCorr) {
             const corrItems = this.extractCorrigendumItems(unwrappedCorr);
-            const refTitle = String(unwrappedCorr['tender_title'] || unwrappedCorr['ref_title'] || '').trim();
-            const refNo = String(unwrappedCorr['against_tender_no'] || unwrappedCorr['against_ref_no'] || '').trim();
+            const refTitle = String(unwrappedCorr['ref_title'] || unwrappedCorr['tender_title'] || '').trim();
+            const refNo = String(unwrappedCorr['against_ref_no'] || '').trim();
             const rawIssueDate =
               unwrappedCorr['tender_issue_date'] || unwrappedCorr['ref_issue_date'] || unwrappedCorr['issue_date'];
             const directClosing = unwrappedCorr['closing_date_time'] || unwrappedCorr['pqb_closing_date_time'];
@@ -1228,9 +1224,7 @@ export class StepFormDialog {
               const isLte = (typeof this.isLimitedTenderEnquiry === 'function' && this.isLimitedTenderEnquiry()) ||
                 (typeof this.resolvedDef === 'function' ? this.resolvedDef()?.formCode === 'FORM_04_LTE' : false);
               const isSte = (typeof this.isSingleTenderEnquiry === 'function' && this.isSingleTenderEnquiry()) ||
-                (typeof this.resolvedDef === 'function'
-                  ? (this.resolvedDef()?.formCode === 'FORM_33_STE' || this.resolvedDef()?.formCode === 'FORM_30_STE' || this.resolvedDef()?.formCode === 'FORM_STE')
-                  : false);
+                (typeof this.resolvedDef === 'function' ? this.resolvedDef()?.formCode === 'FORM_33_STE' : false);
               this.messageService.add({
                 severity: 'success',
                 summary: 'Requirements Loaded from National PQB',
@@ -1243,9 +1237,7 @@ export class StepFormDialog {
             }
           } else if (showNotification && (title || no)) {
             const isSte = (typeof this.isSingleTenderEnquiry === 'function' && this.isSingleTenderEnquiry()) ||
-              (typeof this.resolvedDef === 'function'
-                ? (this.resolvedDef()?.formCode === 'FORM_33_STE' || this.resolvedDef()?.formCode === 'FORM_30_STE' || this.resolvedDef()?.formCode === 'FORM_STE')
-                : false);
+              (typeof this.resolvedDef === 'function' ? this.resolvedDef()?.formCode === 'FORM_33_STE' : false);
             this.messageService.add({
               severity: 'success',
               summary: isSte ? 'STE Details Patched' : 'PQB Details Patched',
@@ -1543,17 +1535,13 @@ export class StepFormDialog {
 
     const pqbItems = this.extractPqbItemsFromSource(latestPqb);
     const match = pqbItems.find((it) => {
-      const itDesc = String(
-        it['description'] || it['material_name'] || it['item_name'] || it['name'] || '',
-      )
-        .trim()
-        .toLowerCase();
+      const itDesc = String(it['description'] || '').trim().toLowerCase();
       return itDesc === needle;
     });
     if (!match) return '';
 
     return String(
-      match['unit'] || match['uom'] || match['unit_of_measurement'] || match['original_unit'] || '',
+      match['unit'] || match['original_unit'] || '',
     ).trim();
   }
 
@@ -1567,9 +1555,6 @@ export class StepFormDialog {
         item['corrigendum_description'] ||
         item['description'] ||
         item['original_description'] ||
-        item['material_name'] ||
-        item['item_name'] ||
-        item['name'] ||
         `Item ${idx + 1}`,
       ).trim();
 
@@ -1977,16 +1962,12 @@ export class StepFormDialog {
     const tender_no = String(
       inner['tender_no'] ||
       raw['tender_no'] ||
-      merged['tender_number'] ||
-      merged['number'] ||
       '',
     ).trim();
 
     const rawIssueDate =
       inner['tender_issue_date'] ??
       raw['tender_issue_date'] ??
-      merged['issue_date'] ??
-      merged['tender_date'] ??
       null;
 
     const tender_issue_date = rawIssueDate
@@ -2196,16 +2177,11 @@ export class StepFormDialog {
       const desc = String(
         item['corrigendum_description'] ||
         item['description'] ||
-        item['item_description'] ||
-        item['material_description'] ||
         item['original_description'] ||
-        item['material_name'] ||
-        item['item_name'] ||
-        item['name'] ||
         `Item ${idx + 1}`,
       ).trim();
 
-      const hsn = String(item['hsn_sac'] || item['hsn_code'] || '').trim();
+      const hsn = String(item['hsn_sac'] || '').trim();
 
       const rawQty =
         item['corrigendum_quantity'] !== null && item['corrigendum_quantity'] !== undefined && item['corrigendum_quantity'] !== ''
@@ -2757,9 +2733,6 @@ export class StepFormDialog {
         item['corrigendum_description'] ||
         item['description'] ||
         item['original_description'] ||
-        item['material_name'] ||
-        item['item_name'] ||
-        item['name'] ||
         `Item ${idx + 1}`,
       ).trim();
 
@@ -3541,14 +3514,12 @@ export class StepFormDialog {
     items.forEach((item, idx) => {
       const desc = String(
         item['description'] ||
-        item['material_name'] ||
-        item['item_name'] ||
         item['original_description'] ||
         item['corrigendum_description'] ||
         `Item ${idx + 1}`,
       ).trim();
 
-      const hsn = String(item['hsn_sac'] || item['hsn_code'] || '').trim();
+      const hsn = String(item['hsn_sac'] || '').trim();
 
       const unit = String(
         item['unit'] ||
@@ -3876,30 +3847,19 @@ export class StepFormDialog {
       const patchPayload: Record<string, unknown> = {};
 
       // 1. Incoterms -> delivery_terms
-      const deliveryTerms =
-        data['delivery_terms'] ??
-        data['incoterms'] ??
-        data['delivery_term'] ??
-        null;
+      const deliveryTerms = data['delivery_terms'] ?? data['incoterms'] ?? null;
       if (deliveryTerms !== null && deliveryTerms !== undefined && fg.get('delivery_terms')) {
         patchPayload['delivery_terms'] = deliveryTerms;
       }
 
       // 2. GST -> gst_rate_pct
-      const gstVal =
-        data['gst_rate_pct'] ??
-        data['gst_pct'] ??
-        data['gst'] ??
-        null;
+      const gstVal = data['gst_rate_pct'] ?? data['gst_pct'] ?? null;
       if (gstVal !== null && gstVal !== undefined && fg.get('gst_rate_pct')) {
         patchPayload['gst_rate_pct'] = Number(gstVal);
       }
 
       // 3. Payment Terms -> payment_terms
-      const paymentTerms =
-        data['payment_terms'] ??
-        data['payment_term'] ??
-        null;
+      const paymentTerms = data['payment_terms'] ?? null;
       if (paymentTerms && fg.get('payment_terms')) {
         patchPayload['payment_terms'] = paymentTerms;
       }
@@ -4038,7 +3998,6 @@ export class StepFormDialog {
     const currentRef = currentStep
       ? String(
         (currentStep.data as Record<string, unknown>)?.['against_ref_no'] ||
-        (currentStep.data as Record<string, unknown>)?.['against_tender_no'] ||
         this.formGroup()?.get('against_ref_no')?.value ||
         '',
       ).trim().toLowerCase()
@@ -4048,7 +4007,7 @@ export class StepFormDialog {
       const matchingCorrs = scopedCorrCandidates.filter((c) => {
         const cd = (c.data as Record<string, unknown>) || {};
         const cr = c as unknown as Record<string, unknown>;
-        const candRef = String(cd['against_ref_no'] || cd['against_tender_no'] || cr['against_ref_no'] || '').trim().toLowerCase();
+        const candRef = String(cd['against_ref_no'] || cr['against_ref_no'] || '').trim().toLowerCase();
         return candRef === currentRef;
       });
       if (matchingCorrs.length > 0) {
@@ -4527,7 +4486,6 @@ export class StepFormDialog {
       d['icb_no'] ||
       d['pac_no'] ||
       d['against_ref_no'] ||
-      d['against_tender_no'] ||
       rec['corrigendum_no'] ||
       rec['tender_title'] ||
       rec['tender_enquiry_no'] ||
@@ -4537,7 +4495,6 @@ export class StepFormDialog {
       rec['pac_title'] ||
       rec['ref_title'] ||
       rec['against_ref_no'] ||
-      rec['against_tender_no'] ||
       (Array.isArray(d['items']) && d['items'].length > 0) ||
       (Array.isArray(d['requirements']) && d['requirements'].length > 0) ||
       (Array.isArray(d['table_items']) && d['table_items'].length > 0) ||
@@ -4772,21 +4729,8 @@ export class StepFormDialog {
       stepData['pac_no'] ||
       stepData['eoi_no'] ||
       stepData['pqb_no'] ||
-      stepData['against_tender_no'] ||
       stepData['against_ref_no'] ||
-      stepData['bid_no'] ||
-      stepData['bid_number'] ||
-      stepData['number'] ||
-      stepRec['tender_enquiry_no'] ||
-      stepRec['tender_no'] ||
-      stepRec['icb_no'] ||
-      stepRec['ste_no'] ||
-      stepRec['lte_no'] ||
-      stepRec['pac_no'] ||
-      stepRec['eoi_no'] ||
-      stepRec['pqb_no'] ||
       stepRec['against_ref_no'] ||
-      stepRec['against_tender_no'] ||
       '',
     ).trim();
 
@@ -4860,9 +4804,9 @@ export class StepFormDialog {
     ) as Array<Record<string, unknown>>;
 
     const mappedQuantityItems: CorrigendumQuantityItem[] = (Array.isArray(rawItems) ? rawItems : [])
-      .filter((it) => it && typeof it === 'object' && (it['description'] || it['original_description'] || it['corrigendum_description'] || it['material_name'] || it['item_name'] || it['name'] || it['quantity'] !== undefined || it['original_quantity'] !== undefined || it['corrigendum_quantity'] !== undefined))
+      .filter((it) => it && typeof it === 'object' && (it['description'] || it['original_description'] || it['corrigendum_description'] || it['quantity'] !== undefined || it['original_quantity'] !== undefined || it['corrigendum_quantity'] !== undefined))
       .map((it, idx) => {
-        const desc = String(it['corrigendum_description'] || it['original_description'] || it['description'] || it['material_name'] || it['item_name'] || it['name'] || `Item ${idx + 1}`).trim();
+        const desc = String(it['corrigendum_description'] || it['original_description'] || it['description'] || `Item ${idx + 1}`).trim();
         const rawQty = it['corrigendum_quantity'] ?? it['original_quantity'] ?? it['quantity'];
         const qtyNum = rawQty !== undefined && rawQty !== null && rawQty !== '' && !isNaN(Number(rawQty)) ? Number(rawQty) : null;
         const unit = String(it['corrigendum_unit'] || it['original_unit'] || it['unit'] || '').trim();
@@ -4922,9 +4866,7 @@ export class StepFormDialog {
     // 6. Extract Payment Terms
     let payTerms = String(
       stepData['payment_terms'] ||
-      stepData['payment_term'] ||
       stepRec['payment_terms'] ||
-      stepRec['payment_term'] ||
       '',
     ).trim();
     if (!payTerms) payTerms = getRowCorrVal(4, 'PAYMENT TERMS');
@@ -5596,17 +5538,11 @@ export class StepFormDialog {
       }
 
       if (def?.formCode === 'FORM_09_RFQ') {
-        const rDate =
-          formatLocalDate(savedData['request_date'] as string | Date) ||
-          formatLocalDate(savedData['quotation_requested_date'] as string | Date) ||
-          formatLocalDate(savedData['rfq_date'] as string | Date) ||
-          formatLocalDate(activeRec['quotation_requested_date'] as string | Date) ||
-          formatLocalDate(activeRec['rfq_date'] as string | Date) ||
-          formatLocalDate(activeRec['request_date'] as string | Date);
+        const rDate = formatLocalDate(
+          (savedData['request_date'] ?? activeRec['request_date']) as string | Date,
+        );
         if (rDate) {
           savedData['request_date'] = rDate;
-          savedData['quotation_requested_date'] = rDate;
-          savedData['rfq_date'] = rDate;
         }
       }
 
@@ -5644,7 +5580,7 @@ export class StepFormDialog {
         }
       }
 
-      if (def!.formCode === 'FORM_33_STE' || def!.formCode === 'FORM_30_STE' || def!.formCode === 'FORM_STE') {
+      if (def!.formCode === 'FORM_33_STE') {
         if (
           !savedData['pqb_no'] ||
           !savedData['tender_title'] ||
@@ -5756,11 +5692,7 @@ export class StepFormDialog {
       if (defInput.formCode === 'FORM_04_LTE') {
         this.loadFromNationalPreQualificationBid(false);
       }
-      if (
-        defInput.formCode === 'FORM_33_STE' ||
-        defInput.formCode === 'FORM_30_STE' ||
-        defInput.formCode === 'FORM_STE'
-      ) {
+      if (defInput.formCode === 'FORM_33_STE') {
         this.loadFromNationalPreQualificationBid(false);
       }
       if (
@@ -5946,18 +5878,12 @@ export class StepFormDialog {
     // 2. Line-Item Table Rows
     if (def.tableConfig) {
       const rowsArray = new FormArray<FormGroup>([]);
-      const rawRows =
-        savedData['items'] ??
-        savedData['table_items'] ??
-        savedData['materials'] ??
-        savedData['requirements'] ??
-        savedData['query_items'] ??
-        savedData['customer_query_items'] ??
-        (Array.isArray((savedData as Record<string, unknown>)['items']) ? savedData['items'] : undefined);
+      const rawRows = Array.isArray((savedData as Record<string, unknown>)['items'])
+        ? savedData['items']
+        : undefined;
       const savedRows = Array.isArray(rawRows)
         ? (rawRows as Array<Record<string, unknown>>)
           .filter((r) => !isTableRowEmpty(r))
-          .map(normalizeTableRow)
         : [];
 
       for (const row of savedRows) {
@@ -6510,16 +6436,12 @@ export class StepFormDialog {
       }
     }
 
-    if (def.formCode === 'FORM_09_RFQ') {
-      const rDate =
-        formatLocalDate(combinedData['request_date'] as string | Date) ||
-        formatLocalDate(combinedData['quotation_requested_date'] as string | Date) ||
-        formatLocalDate(combinedData['rfq_date'] as string | Date) ||
-        formatLocalDate(rawFormData['request_date'] as string | Date);
+    if (def.formCode === 'FORM_09_RFQ' && (combinedData['request_date'] || rawFormData['request_date'])) {
+      const rDate = formatLocalDate(
+        (combinedData['request_date'] ?? rawFormData['request_date']) as string | Date,
+      );
       if (rDate) {
         combinedData['request_date'] = rDate;
-        combinedData['quotation_requested_date'] = rDate;
-        combinedData['rfq_date'] = rDate;
       }
     }
 

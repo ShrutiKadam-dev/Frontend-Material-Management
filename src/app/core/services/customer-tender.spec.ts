@@ -11,8 +11,8 @@ describe('CustomerTenderService / PacTenderService', () => {
     project_id: 16,
     customer_id: 5,
     tender_title: 'Defense PAC Tender',
-    tender_number: 'PAC-16-001',
-    tender_date: '2026-11-10',
+    tender_no: 'PAC-16-001',
+    tender_issue_date: '2026-11-10',
   };
 
   it('getByProject should call GET /api/v1/pac-tenders?project_id=16', async () => {
@@ -33,7 +33,7 @@ describe('CustomerTenderService / PacTenderService', () => {
 
     expect(mockHttp.get).toHaveBeenCalledWith('http://127.0.0.1:5000/api/v1/pac-tenders?project_id=16');
     expect(result).toHaveLength(1);
-    expect(result[0].tender_number).toBe('PAC-16-001');
+    expect(result[0].tender_no).toBe('PAC-16-001');
   });
 
   it('getLatestByProject should call GET /api/v1/pac-tenders/latest?project_id=16', async () => {
@@ -76,7 +76,7 @@ describe('CustomerTenderService / PacTenderService', () => {
       'http://127.0.0.1:5000/api/v1/pac-tenders',
       expect.any(FormData),
     );
-    expect(result.tender_number).toBe('PAC-16-001');
+    expect(result.tender_no).toBe('PAC-16-001');
   });
 
   it('update should call PATCH /api/v1/pac-tenders/:id', async () => {

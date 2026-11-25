@@ -3,7 +3,8 @@ import { Attachment } from './attachment.model';
 export interface CustomerTaxInvoiceLatest {
   invoice_no: string;
   invoice_date: string;
-  net_total: number; // this is invoice value
+  total_gross_amount?: number;
+  total_net_amount?: number;
 }
 
 export interface CustomerPaymentRemarkItem {
@@ -23,16 +24,13 @@ export interface CustomerPayment {
   id: number;
   project_id: number;
   customer_id?: number;
-  invoice_no: string;
-  invoice_number?: string;
+  payment_against_invoice_no: string;
   invoice_date: string;
-  invoice_value: number; // or net_total from tax invoice
-  payment_amount: number;
-  amount_paid?: number | string;
-  payment_date: string;
-  ld: number; // Liquidated Damages deduction
-  liquidated_damages?: number | string;
-  tds: number; // Tax Deducted at Source
+  invoice_value: number;
+  payment_received: number;
+  payment_received_date: string;
+  ld_deducted: number;
+  tds_deducted: number;
   total_deductions?: number;
   balance_amount?: number;
 
@@ -43,7 +41,7 @@ export interface CustomerPayment {
   pending_percentage?: number | string;
   remaining_amount_before_transaction?: number | string;
   total_paid_amount?: number | string;
-  payment_status?: string; // e.g. 'completed' | 'partial'
+  payment_status?: string;
   payment_status_message?: string;
   is_payment_completed?: boolean;
 
@@ -57,20 +55,16 @@ export interface CustomerPayment {
 export interface CustomerPaymentCreateInput {
   project_id: number;
   customer_id?: number;
-  invoice_no: string;
-  invoice_number?: string;
+  payment_against_invoice_no: string;
   invoice_date: string;
   invoice_value: number;
-  payment_amount: number;
-  amount_paid?: number;
-  payment_date: string;
-  ld: number;
-  liquidated_damages?: number;
-  tds: number;
-  payment_percentage?: number;
+  payment_received: number;
+  payment_received_date: string;
+  ld_deducted?: number;
+  tds_deducted?: number;
+  balance_amount?: number;
   remark?: string;
   remarks?: Array<{ remark: string }> | string[];
 }
 
-export interface CustomerPaymentUpdateInput extends Partial<CustomerPaymentCreateInput> {}
-
+export type CustomerPaymentUpdateInput = Partial<CustomerPaymentCreateInput>;

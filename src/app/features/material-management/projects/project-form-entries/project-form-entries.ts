@@ -40,7 +40,6 @@ import {
   getTableRowCellValue,
   hasGstConfigured,
   isTableRowEmpty,
-  normalizeTableRow,
 } from '../../../../core/utils/form.utils';
 import { createStepRemarkItem, parseStepRemarks, serializeStepRemarks } from '../../../../core/utils/remark.utils';
 import { StepRemarkItem } from '../../../../core/models/step-remark.model';
@@ -1257,7 +1256,7 @@ export class ProjectFormEntries implements OnInit {
       raw = entryRec['items'] as Array<Record<string, unknown>>;
     }
 
-    return raw.filter((r) => !isTableRowEmpty(r)).map(normalizeTableRow);
+    return raw.filter((r) => !isTableRowEmpty(r));
   }
 
   getEntryAttachments(entry: ProjectStep): Array<{ name: string; size: string }> {
@@ -1386,7 +1385,6 @@ export class ProjectFormEntries implements OnInit {
         'request_date',
         'eoi_date',
         'nac_date',
-        'qo_date',
         'quotation_date',
         'po_date',
         'order_confirmation_date',
@@ -1395,7 +1393,6 @@ export class ProjectFormEntries implements OnInit {
         'packing_list_date',
         'delivery_challan_date',
         'delivery_date',
-        'order_date',
         'payment_date',
         'payment_received_date',
         'certificate_date',

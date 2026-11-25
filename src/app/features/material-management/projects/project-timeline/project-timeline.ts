@@ -776,7 +776,7 @@ export class ProjectTimeline implements OnInit {
     // ── 1. ACTUAL CUSTOMER QUERY DETAILS (Standard Indigo Format for Managers) ──
     if (isQuery) {
       // Query Reference / Number
-      const qRef = d['query_no'] || d['query_reference'] || d['ref_no'] || d['reference_no'];
+      const qRef = d['query_no'] || d['query_reference'];
       if (qRef) {
         badges.push({
           icon: 'pi pi-hashtag',
@@ -802,8 +802,8 @@ export class ProjectTimeline implements OnInit {
       // Material Requirements / Scope Items
       if (Array.isArray(d['items']) && d['items'].length > 0) {
         const items = d['items'] as Record<string, unknown>[];
-        if (items.length === 1 && (items[0]['description'] || items[0]['material_name'])) {
-          const rawDesc = String(items[0]['description'] || items[0]['material_name']).trim();
+        if (items.length === 1 && items[0]['description']) {
+          const rawDesc = String(items[0]['description']).trim();
           const cleanDesc = rawDesc.length > 26 ? rawDesc.slice(0, 24) + '…' : rawDesc;
           badges.push({
             icon: 'pi pi-question-circle',
@@ -819,15 +819,6 @@ export class ProjectTimeline implements OnInit {
             tooltip: `${items.length} requirements queried by customer`,
           });
         }
-      } else if (d['material_name'] || d['material_requirements'] || d['subject'] || d['query_subject']) {
-        const rawReq = String(d['material_name'] || d['material_requirements'] || d['subject'] || d['query_subject']).trim();
-        const cleanReq = rawReq.length > 26 ? rawReq.slice(0, 24) + '…' : rawReq;
-        badges.push({
-          icon: 'pi pi-question-circle',
-          label: `Req: ${cleanReq}`,
-          type: 'query',
-          tooltip: rawReq,
-        });
       }
     }
 
@@ -881,7 +872,7 @@ export class ProjectTimeline implements OnInit {
     }
 
     // ── 3. PURCHASE ORDERS (Corporate Purple Format) ──
-    const poNum = d['po_number'] || d['po_no'];
+    const poNum = d['po_no'];
     if (poNum) {
       badges.push({
         icon: 'pi pi-shopping-bag',
@@ -900,25 +891,16 @@ export class ProjectTimeline implements OnInit {
       });
     }
 
-    const rfqNo = d['rfq_no'] || d['rfq_number'];
-    if (rfqNo) {
+    if (d['quotation_no']) {
       badges.push({
         icon: 'pi pi-tag',
-        label: `RFQ #${rfqNo}`,
-        type: 'rfq',
-      });
-    }
-
-    if (d['quotation_no'] || d['quote_no']) {
-      badges.push({
-        icon: 'pi pi-tag',
-        label: `Quote #${d['quotation_no'] || d['quote_no']}`,
+        label: `Quote #${d['quotation_no']}`,
         type: 'rfq',
       });
     }
 
     // ── 5. INVOICES & FINANCE (Emerald Format) ──
-    const invNum = d['invoice_number'] || d['invoice_no'];
+    const invNum = d['invoice_no'] || d['payment_against_invoice_no'];
     if (invNum) {
       badges.push({
         icon: 'pi pi-receipt',
@@ -938,7 +920,7 @@ export class ProjectTimeline implements OnInit {
     }
 
     // ── 6. LOGISTICS & CUSTOMS (Cyan Format) ──
-    const boeNum = d['bill_of_entry_no'] || d['boe_no'];
+    const boeNum = d['bill_of_entry_no'];
     if (boeNum) {
       badges.push({
         icon: 'pi pi-shield',
@@ -948,7 +930,7 @@ export class ProjectTimeline implements OnInit {
       });
     }
 
-    const dcNum = d['dc_number'] || d['delivery_challan_no'] || d['dc_no'];
+    const dcNum = d['delivery_challan_no'];
     if (dcNum) {
       badges.push({
         icon: 'pi pi-truck',
@@ -961,8 +943,8 @@ export class ProjectTimeline implements OnInit {
     // ── 7. SCOPE ITEMS (For Non-Query steps with line items) ──
     if (!isQuery && Array.isArray(d['items']) && d['items'].length > 0) {
       const items = d['items'] as Record<string, unknown>[];
-      if (items.length === 1 && (items[0]['description'] || items[0]['material_name'])) {
-        const rawDesc = String(items[0]['description'] || items[0]['material_name']).trim();
+      if (items.length === 1 && items[0]['description']) {
+        const rawDesc = String(items[0]['description']).trim();
         const cleanDesc = rawDesc.length > 26 ? rawDesc.slice(0, 24) + '…' : rawDesc;
         badges.push({
           icon: 'pi pi-box',
@@ -1021,50 +1003,30 @@ export class ProjectTimeline implements OnInit {
         ['bid_submission_due_date_time', 'Due Date'],
         ['bid_opening_date_time', 'Opening Date'],
         ['pqb_closing_date_time', 'PQB Closed'],
-        ['pqb_closing_date', 'PQB Closed'],
         ['closing_date_time', 'Closing Date'],
-        ['closing_date', 'Closing Date'],
-        ['submission_deadline', 'Due Date'],
         ['pqb_issuing_date', 'PQB Issue Date'],
         ['pqb_issue_date', 'PQB Issue Date'],
         ['due_date', 'Due Date'],
-        ['qo_date', 'Query Date'],
         ['query_date', 'Query Date'],
-        ['quotation_requested_date', 'RFQ Date'],
-        ['rfq_date', 'RFQ Date'],
         ['request_date', 'RFQ Date'],
         ['quotation_date', 'Quotation Date'],
-        ['quote_date', 'Quotation Date'],
-        ['valid_till', 'Valid Till'],
-        ['tender_date', 'Tender Date'],
         ['tender_issue_date', 'Tender Date'],
         ['bid_submission_date', 'Submission Date'],
-        ['submission_date', 'Submission Date'],
         ['po_date', 'PO Date'],
         ['order_confirmation_date', 'Confirmation Date'],
-        ['confirmation_date', 'Confirmation Date'],
-        ['order_date', 'Order Date'],
         ['proforma_invoice_date', 'PI Date'],
         ['invoice_date', 'Invoice Date'],
         ['delivery_date', 'Delivery Date'],
-        ['expected_delivery_date', 'Delivery Date'],
-        ['target_delivery_date', 'Delivery Date'],
         ['delivery_challan_date', 'Challan Date'],
-        ['challan_date', 'Challan Date'],
         ['packing_list_date', 'Packing List Date'],
         ['payment_date', 'Payment Date'],
         ['payment_received_date', 'Payment Date'],
         ['certificate_date', 'Warranty Date'],
-        ['boe_date', 'BOE Date'],
         ['boe_filing_date', 'BOE Date'],
-        ['bill_of_entry_date', 'BOE Date'],
         ['duty_paid_date', 'Duty Paid Date'],
         ['eway_bill_date', 'E-Way Date'],
-        ['dispatch_date', 'Dispatch Date'],
-        ['lr_date', 'LR Date'],
         ['lr_rr_awb_date', 'LR Date'],
         ['shipment_date', 'Shipment Date'],
-        ['clearance_date', 'Clearance Date'],
         ['eoi_date', 'EOI Date'],
         ['nac_date', 'Award Date'],
         ['cost_sheet_date', 'Cost Sheet Date'],

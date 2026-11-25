@@ -4,160 +4,14 @@
 import { parseLocalDate, parseLocalDateTime } from './date.utils';
 
 /**
- * Known aliases for common line-item table columns across different backend entities.
- * (e.g. CustomerQuery uses 'material_name', whereas catalog tableConfig uses 'description').
- */
-export const TABLE_COLUMN_ALIASES: Record<string, string[]> = {
-  description: [
-    'description',
-    'material_name',
-    'item_description',
-    'itemDescription',
-    'material_description',
-    'item_name',
-    'name',
-    'details',
-    'item',
-    'particulars',
-    'desc',
-  ],
-  material_name: [
-    'material_name',
-    'description',
-    'item_description',
-    'itemDescription',
-    'material_description',
-    'item_name',
-    'name',
-  ],
-  item_code: ['item_code', 'itemCode', 'code', 'part_number', 'hsn_code', 'hsn_sac'],
-  quantity: ['quantity', 'qty', 'count', 'units'],
-  unit: ['unit', 'uom', 'unit_of_measure', 'unit_type'],
-  unit_price: ['unit_price', 'unit_rate', 'rate', 'price', 'cost_per_unit', 'price_per_unit_inr', 'pricePerUnitInrExclGst'],
-  price_per_unit_eur: ['price_per_unit_eur', 'pricePerUnitEur', 'price_eur', 'unit_price_eur', 'price_per_unit', 'pricePerUnit'],
-  total_price_eur: ['total_price_eur', 'totalPriceEur', 'total_eur', 'totalPrice'],
-  insurance_freight_eur: ['insurance_freight_eur', 'insuranceFreightEur', 'insurance_freight'],
-  landed_cost_eur: ['landed_cost_eur', 'landedCostEur'],
-  landed_cost_inr: ['landed_cost_inr', 'landedCostInr', 'landed_cost'],
-  customs_duty_inr: ['customs_duty_inr', 'customsDutyInr', 'custom_duty_amount', 'custom_duty_inr', 'customs_duty'],
-  igst_inr: ['igst_inr', 'igstInr', 'igst_amount', 'igst'],
-  transportation_inr: ['transportation_inr', 'transportationInr', 'transportation_amount', 'transportation'],
-  financing_charges_inr: ['financing_charges_inr', 'financingChargesInr', 'finance_charges_amount', 'finance_charges_inr', 'financing_charges'],
-  total_cost_inr: ['total_cost_inr', 'totalCostInr', 'total_cost'],
-  less_igst_inr: ['less_igst_inr', 'lessIgstInr', 'cost_without_igst', 'costWithoutIgst'],
-  margin_inr: ['margin_inr', 'marginInr', 'margin_amount', 'margin'],
-  selling_price_excl_gst: ['selling_price_excl_gst', 'sellingPriceExclGst', 'selling_price', 'total_selling_price', 'selling_price_without_gst'],
-  selling_price_incl_gst: ['selling_price_incl_gst', 'sellingPriceInclGst', 'grand_total_incl_gst', 'grandTotalInclGst', 'selling_price_with_gst'],
-  customs_duty_rate: ['customs_duty_rate', 'customsDutyRate', 'custom_duty_pct', 'duty_pct', 'customsDutyPct'],
-  total_amount: ['total_amount', 'total_price', 'total', 'amount', 'line_total', 'selling_price_excl_gst', 'sellingPriceExclGst'],
-  total_price: ['total_price', 'total_amount', 'total', 'amount', 'line_total', 'selling_price_excl_gst'],
-  hsn_sac: ['hsn_sac', 'hsn_code', 'hsn', 'sac', 'sac_code'],
-  delivery_date: ['delivery_date', 'expected_delivery_date', 'delivery_time'],
-  unit_weight: ['unit_weight', 'weight_per_unit', 'unit_wt'],
-  total_weight: ['total_weight', 'gross_weight', 'total_wt', 'weight'],
-  as_per_tender_doc: [
-    'as_per_tender_doc',
-    'as_per_tender_document',
-    'as_per_eoi_pqb_tender_document',
-    'eoi_pqb_tender_document',
-    'tender_doc',
-    'as_per_document',
-  ],
-  as_per_corrigendum: [
-    'as_per_corrigendum',
-    'as_per_corrigendum_document',
-    'corrigendum_details',
-    'corrigendum_val',
-  ],
-};
-
-/**
- * Extracts a column value from a table row object, checking direct match and known aliases.
+ * Extracts a canonical column value from a table row object.
  */
 export function getTableRowCellValue(
   row: Record<string, unknown> | null | undefined,
   colKey: string,
 ): unknown {
   if (!row || typeof row !== 'object') return undefined;
-
-  // 1. Direct match
-  if (row[colKey] !== undefined && row[colKey] !== null && row[colKey] !== '') {
-    return row[colKey];
-  }
-
-  // 2. Alias match
-  const aliases = TABLE_COLUMN_ALIASES[colKey];
-  if (aliases) {
-    for (const alias of aliases) {
-      if (row[alias] !== undefined && row[alias] !== null && row[alias] !== '') {
-        return row[alias];
-      }
-    }
-  }
-
   return row[colKey];
-}
-
-/**
- * Normalizes a table row so that both canonical keys (e.g. description, material_name)
- * are populated for compatibility with both UI table configs and various backend REST models.
- */
-export function normalizeTableRow(
-  row: Record<string, unknown>,
-): Record<string, unknown> {
-  const result: Record<string, unknown> = { ...row };
-
-  const desc = getTableRowCellValue(row, 'description');
-  if (desc !== undefined && desc !== null && desc !== '') {
-    if (!result['description']) result['description'] = desc;
-    if (!result['material_name']) result['material_name'] = desc;
-  }
-
-  const icode = getTableRowCellValue(row, 'item_code');
-  if (icode !== undefined && icode !== null && icode !== '') {
-    if (!result['item_code']) result['item_code'] = icode;
-  }
-
-  const qty = getTableRowCellValue(row, 'quantity');
-  if (qty !== undefined && qty !== null && qty !== '') {
-    if (result['quantity'] === undefined || result['quantity'] === null || result['quantity'] === '') {
-      result['quantity'] = qty;
-    }
-  }
-
-  const pEur = getTableRowCellValue(row, 'price_per_unit_eur');
-  if (pEur !== undefined && pEur !== null && pEur !== '') {
-    if (result['price_per_unit_eur'] === undefined || result['price_per_unit_eur'] === null || result['price_per_unit_eur'] === '') {
-      result['price_per_unit_eur'] = pEur;
-    }
-  }
-
-  // Cost sheet calculated fields normalization
-  const csKeys = [
-    'total_price_eur',
-    'insurance_freight_eur',
-    'landed_cost_eur',
-    'landed_cost_inr',
-    'customs_duty_inr',
-    'igst_inr',
-    'transportation_inr',
-    'financing_charges_inr',
-    'total_cost_inr',
-    'less_igst_inr',
-    'margin_inr',
-    'selling_price_excl_gst',
-    'selling_price_incl_gst',
-  ];
-  for (const k of csKeys) {
-    const v = getTableRowCellValue(row, k);
-    if (v !== undefined && v !== null && v !== '') {
-      if (result[k] === undefined || result[k] === null || result[k] === '') {
-        result[k] = v;
-      }
-    }
-  }
-
-  return result;
 }
 
 /**
@@ -193,7 +47,7 @@ export function isTableRowEmpty(row: Record<string, unknown> | null | undefined)
 }
 
 /**
- * Filters out empty table rows from line-item arrays, normalizes key aliases, and re-sequences sr_no.
+ * Filters out empty table rows from line-item arrays and re-sequences sr_no.
  */
 export function cleanTableItems(
   items: Array<Record<string, unknown>> | null | undefined,
@@ -202,30 +56,16 @@ export function cleanTableItems(
 
   return items
     .filter((item) => !isTableRowEmpty(item))
-    .map((item, index) => {
-      const normalized = normalizeTableRow(item);
-      return {
-        ...normalized,
-        sr_no: index + 1,
-      };
-    });
+    .map((item, index) => ({
+      ...item,
+      sr_no: index + 1,
+    }));
 }
 
 /**
- * Known keys for GST rate percentages across various forms and backend payloads.
+ * Canonical keys for GST rate percentages across FORM_CATALOG forms.
  */
-export const GST_RATE_KEYS = [
-  'gst_rate',
-  'gst_rate_pct',
-  'gst_pct',
-  'gst',
-  'tax_rate',
-  'igst_rate',
-  'igst_pct',
-  'gst_percentage',
-  'gstRate',
-  'igstRate',
-] as const;
+export const GST_RATE_KEYS = ['gst_pct', 'gst_rate_pct'] as const;
 
 /**
  * Extracts a numeric GST rate percentage (e.g. 18 for 18%) from an object (formData or step.data)

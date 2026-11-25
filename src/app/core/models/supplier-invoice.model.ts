@@ -4,24 +4,22 @@ export interface SupplierInvoiceItem {
   id?: number;
   supplier_invoice_id?: number;
   invoice_id?: number;
-  material_name: string;
-  description?: string;
-  hsn_code?: string;
+  sr_no?: number;
+  description: string;
+  hsn_sac?: string;
   quantity: number | string;
   unit_price?: number | string;
-  net_amount?: number | string;
+  total_amount?: number | string;
 }
 
 export interface SupplierInvoice {
   id: number;
   project_id: number;
+  supplier_name?: string;
   invoice_no: string;
   invoice_date: string;
-  date?: string;
-  currency: string;
-  delivery_terms: string;
-  shipping_terms?: string;
-  incoterms?: string;
+  currency?: string;
+  incoterms: string;
   payment_terms?: string;
   warranty_period?: string;
   delivery_period?: string;
@@ -39,9 +37,10 @@ export interface SupplierInvoice {
 
 export interface SupplierInvoiceCreateInput {
   project_id: number;
+  supplier_name?: string;
   invoice_no: string;
   invoice_date: string;
-  delivery_terms: string;
+  incoterms: string;
   payment_terms?: string;
   warranty_period?: string;
   delivery_period?: string;
@@ -53,19 +52,4 @@ export interface SupplierInvoiceCreateInput {
   items: SupplierInvoiceItem[];
 }
 
-export interface SupplierInvoiceUpdateInput {
-  project_id?: number;
-  invoice_no?: string;
-  invoice_date?: string;
-  currency?: string;
-  delivery_terms?: string;
-  payment_terms?: string;
-  warranty_period?: string;
-  delivery_period?: string;
-  total_amount?: number;
-  total_net_amount?: number;
-  total_gross_amount?: number;
-  remark?: string;
-  remarks?: Array<{ remark: string }> | string[];
-  items?: SupplierInvoiceItem[];
-}
+export type SupplierInvoiceUpdateInput = Partial<SupplierInvoiceCreateInput>;

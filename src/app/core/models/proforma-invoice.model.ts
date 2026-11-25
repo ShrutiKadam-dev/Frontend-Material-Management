@@ -3,24 +3,20 @@ import { Attachment } from './attachment.model';
 export interface ProformaInvoiceItem {
   id?: number;
   proforma_invoice_id?: number;
-  material_name: string;
-  description?: string;
-  hsn_code?: string;
+  sr_no?: number;
+  description: string;
+  hsn_sac?: string;
   quantity: number | string;
   unit_price?: number | string;
-  net_amount?: number | string;
-  weight?: number | string;
-  gross_weight?: number | string;
+  total_amount?: number | string;
 }
+
 export interface LatestProformaInvoice {
   id?: number;
   project_id?: number;
   proforma_invoice_no?: string;
-  invoice_no?: string;
   proforma_invoice_date?: string;
   delivery_period?: string;
-  delivery_terms?: string;
-  shipping_terms?: string;
   incoterms?: string;
   payment_terms?: string;
   warranty_period?: string;
@@ -30,13 +26,12 @@ export interface LatestProformaInvoice {
   currency_symbol?: string;
   items?: Array<{
     id?: number;
-    material_name?: string;
+    sr_no?: number;
     description?: string;
-    hsn_code?: string;
     hsn_sac?: string;
     quantity?: number | string;
     unit_price?: number | string;
-    net_amount?: number | string;
+    total_amount?: number | string;
   }>;
   error_message?: string;
   error_code?: string;
@@ -46,19 +41,14 @@ export interface LatestProformaInvoice {
 export interface ProformaInvoice {
   id: number;
   project_id: number;
+  supplier_name?: string;
   proforma_invoice_no: string;
-  invoice_no?: string;
   proforma_invoice_date: string;
-  date?: string;
   currency?: string;
-  delivery_terms: string;
-  shipping_terms?: string;
-  incoterms?: string;
+  incoterms: string;
   payment_terms?: string;
   warranty_period?: string;
   delivery_period?: string;
-  gross_weight?: number | string;
-  weight?: number | string;
   total_amount?: number;
   total_net_amount?: number;
   total_gross_amount?: number;
@@ -73,15 +63,14 @@ export interface ProformaInvoice {
 
 export interface ProformaInvoiceCreateInput {
   project_id: number;
+  supplier_name?: string;
   proforma_invoice_no: string;
   proforma_invoice_date: string;
   currency?: string;
-  delivery_terms: string;
+  incoterms: string;
   payment_terms?: string;
   warranty_period?: string;
   delivery_period?: string;
-  gross_weight?: number | string;
-  weight?: number | string;
   total_amount?: number;
   total_net_amount?: number;
   total_gross_amount?: number;
@@ -90,21 +79,4 @@ export interface ProformaInvoiceCreateInput {
   items: ProformaInvoiceItem[];
 }
 
-export interface ProformaInvoiceUpdateInput {
-  project_id?: number;
-  proforma_invoice_no?: string;
-  proforma_invoice_date?: string;
-  currency?: string;
-  delivery_terms?: string;
-  payment_terms?: string;
-  warranty_period?: string;
-  delivery_period?: string;
-  gross_weight?: number | string;
-  weight?: number | string;
-  total_amount?: number;
-  total_net_amount?: number;
-  total_gross_amount?: number;
-  remark?: string;
-  remarks?: Array<{ remark: string }> | string[];
-  items?: ProformaInvoiceItem[];
-}
+export type ProformaInvoiceUpdateInput = Partial<ProformaInvoiceCreateInput>;

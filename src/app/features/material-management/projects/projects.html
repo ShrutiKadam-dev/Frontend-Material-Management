@@ -275,7 +275,7 @@
                   <div class="sir-left">
                     <span class="sir-bullet" aria-hidden="true">↳</span>
                     <span class="sir-name"
-                      [innerHTML]="highlightText(item.material_name || item.item_code, searchQuery())"></span>
+                      [innerHTML]="highlightText(item.description || item.hsn_sac, searchQuery())"></span>
                   </div>
                   <div class="sir-meta">
                     @if (item.quantity !== undefined && item.quantity !== null && item.quantity !== '') {

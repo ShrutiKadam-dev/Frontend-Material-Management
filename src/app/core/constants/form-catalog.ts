@@ -1458,118 +1458,12 @@ export const FORM_CATALOG: FormDefinition[] = [
   },
 ];
 
-/** Aliases for form codes that may have been renamed or referenced alternatively */
-export const FORM_CODE_ALIASES: Record<string, string> = {
-  PQB_BID_DOCUMENT: 'FORM_02_PQB_BID_DOCUMENT',
-  FORM_PQB_BID_DOCUMENT: 'FORM_02_PQB_BID_DOCUMENT',
-  BID_DOCUMENT_PQB: 'FORM_02_PQB_BID_DOCUMENT',
-  BID_DOC_PQB: 'FORM_02_PQB_BID_DOCUMENT',
-  'pqb-bid-document': 'FORM_02_PQB_BID_DOCUMENT',
-  'pqb_bid_document': 'FORM_02_PQB_BID_DOCUMENT',
-  FORM_05: 'FORM_05_NAC',
-  FORM_NAC: 'FORM_05_NAC',
-  NAC: 'FORM_05_NAC',
-  'notification-awards': 'FORM_05_NAC',
-  FORM_15: 'FORM_15_BID_DOCUMENT',
-  BID_DOCUMENT: 'FORM_15_BID_DOCUMENT',
-  'bid-submissions': 'FORM_15_BID_DOCUMENT',
-  FORM_29: 'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
-  BID_DOC_TECHNO_COMMERCIAL: 'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
-  BID_DOCUMENT_TECHNO_COMMERCIAL: 'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
-  'bid-document-techno-commercial': 'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
-  FORM_30: 'FORM_30_TECHNO_COMMERCIAL_TENDER',
-  TECHNO_COMMERCIAL_TENDER: 'FORM_30_TECHNO_COMMERCIAL_TENDER',
-  'techno-commercial-tender': 'FORM_30_TECHNO_COMMERCIAL_TENDER',
-  FORM_30_STE: 'FORM_33_STE',
-  FORM_STE: 'FORM_33_STE',
-  FORM_33: 'FORM_33_STE',
-  FORM_33_SINGLE_TENDER_ENQUIRY: 'FORM_33_STE',
-  'single-tender-enquiry': 'FORM_33_STE',
-  'single_tender_enquiry': 'FORM_33_STE',
-  FORM_34: 'FORM_34_BID_DOC_STE',
-  FORM_31_BID_DOC_STE: 'FORM_34_BID_DOC_STE',
-  FORM_BID_DOC_STE: 'FORM_34_BID_DOC_STE',
-  FORM_34_BID_DOCUMENT_STE: 'FORM_34_BID_DOC_STE',
-  FORM_BID_DOCUMENT_STE: 'FORM_34_BID_DOC_STE',
-  BID_DOCUMENT_STE: 'FORM_34_BID_DOC_STE',
-  BID_DOC_STE: 'FORM_34_BID_DOC_STE',
-  'bid-document-ste': 'FORM_34_BID_DOC_STE',
-  'bid_document_ste': 'FORM_34_BID_DOC_STE',
-  FORM_31: 'FORM_31_BID_DOC_LTE',
-  FORM_BID_DOC_LTE: 'FORM_31_BID_DOC_LTE',
-  FORM_BID_DOCUMENT_LTE: 'FORM_31_BID_DOC_LTE',
-  BID_DOCUMENT_LTE: 'FORM_31_BID_DOC_LTE',
-  BID_DOC_LTE: 'FORM_31_BID_DOC_LTE',
-  'bid-document-lte': 'FORM_31_BID_DOC_LTE',
-  'bid_document_lte': 'FORM_31_BID_DOC_LTE',
-  FORM_35_ICB: 'FORM_35_ICB',
-  FORM_ICB: 'FORM_35_ICB',
-  FORM_35: 'FORM_35_ICB',
-  FORM_35_INTERNATIONAL_COMPETITIVE_BIDDING: 'FORM_35_ICB',
-  FORM_INTERNATIONAL_COMPETITIVE_BIDDING: 'FORM_35_ICB',
-  'international-competitive-bidding': 'FORM_35_ICB',
-  'international_competitive_bidding': 'FORM_35_ICB',
-  FORM_36_BID_DOC_ICB: 'FORM_36_BID_DOC_ICB',
-  FORM_BID_DOC_ICB: 'FORM_36_BID_DOC_ICB',
-  FORM_36: 'FORM_36_BID_DOC_ICB',
-  FORM_36_BID_DOCUMENT_ICB: 'FORM_36_BID_DOC_ICB',
-  FORM_BID_DOCUMENT_ICB: 'FORM_36_BID_DOC_ICB',
-  BID_DOCUMENT_ICB: 'FORM_36_BID_DOC_ICB',
-  BID_DOC_ICB: 'FORM_36_BID_DOC_ICB',
-  'bid-document-icb': 'FORM_36_BID_DOC_ICB',
-  'bid_document_icb': 'FORM_36_BID_DOC_ICB',
-  FORM_13: 'FORM_13_PAC_TENDER',
-  FORM_PAC_TENDER: 'FORM_13_PAC_TENDER',
-  'pac-tender': 'FORM_13_PAC_TENDER',
-  'pac_tender': 'FORM_13_PAC_TENDER',
-  'pac-tenders': 'FORM_13_PAC_TENDER',
-  FORM_CUSTOMER_TENDER: 'FORM_13_PAC_TENDER',
-  'customer-tenders': 'FORM_13_PAC_TENDER',
-  'customer-tender': 'FORM_13_PAC_TENDER',
-  'customer_tender': 'FORM_13_PAC_TENDER',
-  FORM_14: 'FORM_14_PURCHASE_ORDER',
-  FORM_PO: 'FORM_14_PURCHASE_ORDER',
-  FORM_PURCHASE_ORDER: 'FORM_14_PURCHASE_ORDER',
-  'purchase-order': 'FORM_14_PURCHASE_ORDER',
-  'purchase_order': 'FORM_14_PURCHASE_ORDER',
-  'purchase-orders': 'FORM_14_PURCHASE_ORDER',
-  'purchase_orders': 'FORM_14_PURCHASE_ORDER',
-  po: 'FORM_14_PURCHASE_ORDER',
-  'customer-po': 'FORM_14_PURCHASE_ORDER',
-  'customer_po': 'FORM_14_PURCHASE_ORDER',
-  FORM_01: 'FORM_01_PQB',
-  PQB: 'FORM_01_PQB',
-  NATIONAL_PQB: 'FORM_01_PQB',
-  FORM_PQB: 'FORM_01_PQB',
-  PRE_QUALIFICATION_BID: 'FORM_01_PQB',
-  'PRE-QUALIFICATION-BID': 'FORM_01_PQB',
-  FORM_02: 'FORM_02_PQB_BID_DOCUMENT',
-  FORM_03: 'FORM_03_CORRIGENDUM',
-  CORRIGENDUM: 'FORM_03_CORRIGENDUM',
-  FORM_04: 'FORM_04_LTE',
-  LTE: 'FORM_04_LTE',
-  FORM_07: 'FORM_07_EOI',
-  EOI: 'FORM_07_EOI',
-  FORM_08: 'FORM_08_CUSTOMER_QUERY',
-  CUSTOMER_QUERY: 'FORM_08_CUSTOMER_QUERY',
-  FORM_CUSTOMER_QUERY: 'FORM_08_CUSTOMER_QUERY',
-};
-
-/** Lookup map by form code */
+/** Lookup map by canonical form code */
 export const FORM_CATALOG_MAP = new Map<string, FormDefinition>(
   FORM_CATALOG.map((f) => [f.formCode, f]),
 );
 
-// Register aliases in lookup map for backwards compatibility
-for (const [alias, canonical] of Object.entries(FORM_CODE_ALIASES)) {
-  const def = FORM_CATALOG.find((f) => f.formCode === canonical);
-  if (def) {
-    FORM_CATALOG_MAP.set(alias, def);
-    FORM_CATALOG_MAP.set(alias.toLowerCase(), def);
-  }
-}
-
-/** Helper to get form definition by code or number */
+/** Helper to get form definition by canonical code or id */
 export function getFormDefinition(codeOrId: string | number): FormDefinition | undefined {
   if (typeof codeOrId === 'number') {
     return FORM_CATALOG.find((f) => f.id === codeOrId);
@@ -1585,22 +1479,13 @@ export function getFormDefinition(codeOrId: string | number): FormDefinition | u
 
   const upper = trimmed.toUpperCase();
   const lower = trimmed.toLowerCase();
-  const resolvedCode = FORM_CODE_ALIASES[trimmed] || FORM_CODE_ALIASES[upper] || FORM_CODE_ALIASES[lower] || trimmed;
 
   return (
     FORM_CATALOG_MAP.get(trimmed) ||
     FORM_CATALOG_MAP.get(upper) ||
-    FORM_CATALOG_MAP.get(lower) ||
-    FORM_CATALOG_MAP.get(resolvedCode) ||
     FORM_CATALOG.find((f) => f.formCode.toLowerCase() === lower) ||
-    FORM_CATALOG.find((f) => f.formCode.toLowerCase() === resolvedCode.toLowerCase()) ||
     FORM_CATALOG.find((f) => f.name.toLowerCase() === lower) ||
-    FORM_CATALOG.find((f) => f.apiEndpoint && f.apiEndpoint.toLowerCase() === lower) ||
-    (lower === '/api/v1/customer-tenders' || lower === '/api/v1/pac-tenders'
-      ? FORM_CATALOG.find((f) => f.formCode === 'FORM_13_PAC_TENDER')
-      : lower === '/api/v1/purchase-orders'
-        ? FORM_CATALOG.find((f) => f.formCode === 'FORM_14_PURCHASE_ORDER')
-        : undefined)
+    FORM_CATALOG.find((f) => f.apiEndpoint && f.apiEndpoint.toLowerCase() === lower)
   );
 }
 

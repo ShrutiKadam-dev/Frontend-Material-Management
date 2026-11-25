@@ -76,7 +76,6 @@ import {
   isProjectTitleField,
   isSupplierField,
   isTableRowEmpty,
-  normalizeTableRow,
   toValidDate,
   validateDateSequence,
 } from '../../../core/utils/form.utils';
@@ -635,18 +634,12 @@ export class DynamicStepForm implements OnInit {
     // Build Table FormArray if configured
     if (def.tableConfig) {
       const rowsArray = new FormArray<FormGroup>([]);
-      const rawRows =
-        savedData['items'] ??
-        savedData['table_items'] ??
-        savedData['materials'] ??
-        savedData['requirements'] ??
-        savedData['query_items'] ??
-        savedData['customer_query_items'] ??
-        (Array.isArray((savedData as Record<string, unknown>)['items']) ? savedData['items'] : undefined);
+      const rawRows = Array.isArray((savedData as Record<string, unknown>)['items'])
+        ? savedData['items']
+        : undefined;
       const savedRows = Array.isArray(rawRows)
         ? (rawRows as Array<Record<string, unknown>>)
             .filter((r) => !isTableRowEmpty(r))
-            .map(normalizeTableRow)
         : [];
 
       for (const row of savedRows) {

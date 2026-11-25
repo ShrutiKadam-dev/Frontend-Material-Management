@@ -39,40 +39,27 @@ export class OrderConfirmationService {
       )
       .pipe(
         map((res: Record<string, unknown>) => {
-          let data = unwrapLatestApiRecord(res);
-          if (!data) return null;
-          if (data['supplier_quotation'] && typeof data['supplier_quotation'] === 'object') {
-            data = data['supplier_quotation'] as Record<string, unknown>;
-          } else if (data['quotation'] && typeof data['quotation'] === 'object') {
-            data = data['quotation'] as Record<string, unknown>;
-          }
+          const data = unwrapLatestApiRecord(res);
           if (!data || typeof data !== 'object') return null;
 
-          const incoterms = (data['incoterms'] || data['shipping_terms'] || '') as string;
-          const shippingTerms = (data['shipping_terms'] || data['incoterms'] || '') as string;
-          const paymentTerms = (data['payment_terms'] || '') as string;
-          const warrantyPeriod = (data['warranty_period'] || data['warranty'] || '') as string;
-          const deliveryPeriod = (data['delivery_period'] || data['delivery_terms'] || data['delivery_time'] || '') as string;
-          const currencyUnit = (data['currency_unit'] || data['currency'] || '') as string;
-          const currencySymbol = (data['currency_symbol'] || (currencyUnit ? getCurrencySymbol(currencyUnit) : '')) as string;
-
+          const currencyUnit = String(data['currency_unit'] || data['currency'] || '');
+          const currencySymbol = String(data['currency_symbol'] || (currencyUnit ? getCurrencySymbol(currencyUnit) : ''));
           const rawItems = Array.isArray(data['items']) ? (data['items'] as Array<Record<string, unknown>>) : [];
           return {
             currency_unit: currencyUnit,
             currency_symbol: currencySymbol,
             currency: currencyUnit,
-            incoterms,
-            shipping_terms: shippingTerms,
-            payment_terms: paymentTerms,
-            warranty_period: warrantyPeriod,
-            delivery_period: deliveryPeriod,
-            items: rawItems.map((it: Record<string, unknown>) => ({
-              material_name: (it['material_name'] || it['item_name'] || it['description'] || '') as string,
-              description: (it['description'] || it['material_name'] || it['item_name'] || '') as string,
-              quantity: it['quantity'] != null ? Number(it['quantity']) : (it['qty'] != null ? Number(it['qty']) : 0),
-              unit_price: it['unit_price'] != null ? Number(it['unit_price']) : (it['rate'] != null ? Number(it['rate']) : (it['price'] != null ? Number(it['price']) : 0)),
-              net_amount: it['net_amount'] != null ? Number(it['net_amount']) : (Number(it['quantity'] || it['qty'] || 0) * Number(it['unit_price'] || it['rate'] || 0)),
-              hsn_code: (it['hsn_code'] || it['hsn_sac'] || it['hsn'] || '') as string,
+            incoterms: String(data['incoterms'] || ''),
+            payment_terms: String(data['payment_terms'] || ''),
+            warranty_period: String(data['warranty_period'] || ''),
+            delivery_period: String(data['delivery_period'] || ''),
+            items: rawItems.map((it: Record<string, unknown>, idx: number) => ({
+              sr_no: Number(it['sr_no'] ?? idx + 1),
+              description: String(it['description'] || ''),
+              hsn_sac: String(it['hsn_sac'] || ''),
+              quantity: it['quantity'] != null ? Number(it['quantity']) : 0,
+              unit_price: it['unit_price'] != null ? Number(it['unit_price']) : 0,
+              total_amount: it['total_amount'] != null ? Number(it['total_amount']) : 0,
             })),
           };
       }),
@@ -88,47 +75,30 @@ export class OrderConfirmationService {
       )
       .pipe(
         map((res: Record<string, unknown>) => {
-          let data = unwrapLatestApiRecord(res);
-          if (!data) return null;
-          if (data['order_confirmation'] && typeof data['order_confirmation'] === 'object') {
-            data = data['order_confirmation'] as Record<string, unknown>;
-          } else if (data['order'] && typeof data['order'] === 'object') {
-            data = data['order'] as Record<string, unknown>;
-          }
+          const data = unwrapLatestApiRecord(res);
           if (!data || typeof data !== 'object') return null;
 
-          const rawTotal = data['total_amount'] ?? data['amount'] ?? data['total_value'] ?? data['total_net_amount'];
+          const rawTotal = data['total_amount'] ?? data['total_net_amount'];
           const totalAmount = rawTotal != null && rawTotal !== '' && !isNaN(Number(rawTotal)) ? Number(rawTotal) : undefined;
-
-          const incoterms = (data['incoterms'] || data['shipping_terms'] || data['delivery_terms'] || '') as string;
-          const shippingTerms = (data['shipping_terms'] || data['delivery_terms'] || data['incoterms'] || '') as string;
-          const deliveryTerms = (data['delivery_terms'] || data['shipping_terms'] || data['incoterms'] || '') as string;
-          const paymentTerms = (data['payment_terms'] || '') as string;
-          const warrantyPeriod = (data['warranty_period'] || data['warranty'] || '') as string;
-          const deliveryPeriod = (data['delivery_period'] || data['delivery_terms'] || data['delivery_time'] || '') as string;
-
-          const currencyUnit = (data['currency_unit'] || data['currency'] || '') as string;
-          const currencySymbol = (data['currency_symbol'] || (currencyUnit ? getCurrencySymbol(currencyUnit) : '')) as string;
-
+          const currencyUnit = String(data['currency_unit'] || data['currency'] || '');
+          const currencySymbol = String(data['currency_symbol'] || (currencyUnit ? getCurrencySymbol(currencyUnit) : ''));
           const rawItems = Array.isArray(data['items']) ? (data['items'] as Array<Record<string, unknown>>) : [];
           return {
             total_amount: totalAmount,
             currency_unit: currencyUnit,
             currency_symbol: currencySymbol,
             currency: currencyUnit,
-            payment_terms: paymentTerms,
-            warranty_period: warrantyPeriod,
-            shipping_terms: shippingTerms,
-            delivery_terms: deliveryTerms,
-            incoterms,
-            delivery_period: deliveryPeriod,
-            items: rawItems.map((it: Record<string, unknown>) => ({
-              material_name: (it['material_name'] || it['item_name'] || it['description'] || '') as string,
-              description: (it['description'] || it['material_name'] || it['item_name'] || '') as string,
-              quantity: it['quantity'] != null ? Number(it['quantity']) : (it['qty'] != null ? Number(it['qty']) : 0),
-              unit_price: it['unit_price'] != null ? Number(it['unit_price']) : (it['rate'] != null ? Number(it['rate']) : (it['price'] != null ? Number(it['price']) : 0)),
-              net_amount: it['net_amount'] != null ? Number(it['net_amount']) : (Number(it['quantity'] || it['qty'] || 0) * Number(it['unit_price'] || it['rate'] || 0)),
-              hsn_code: (it['hsn_code'] || it['hsn_sac'] || it['hsn'] || '') as string,
+            payment_terms: String(data['payment_terms'] || ''),
+            warranty_period: String(data['warranty_period'] || ''),
+            incoterms: String(data['incoterms'] || ''),
+            delivery_period: String(data['delivery_period'] || ''),
+            items: rawItems.map((it: Record<string, unknown>, idx: number) => ({
+              sr_no: Number(it['sr_no'] ?? idx + 1),
+              description: String(it['description'] || ''),
+              hsn_sac: String(it['hsn_sac'] || ''),
+              quantity: it['quantity'] != null ? Number(it['quantity']) : 0,
+              unit_price: it['unit_price'] != null ? Number(it['unit_price']) : 0,
+              total_amount: it['total_amount'] != null ? Number(it['total_amount']) : 0,
             })),
           };
         }),
