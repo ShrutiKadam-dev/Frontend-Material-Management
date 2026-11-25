@@ -4,7 +4,7 @@ import { catchError, map, Observable, of } from 'rxjs';
 
 import { API_BASE_URL } from '../tokens/api-base-url.token';
 import { ProjectStep, StepStatus } from '../models/project-step.model';
-import { FORM_CATALOG_MAP, getFormDefinition } from '../constants/form-catalog';
+import { getFormDefinition, resolveStepFormCode } from '../constants/form-catalog';
 import { formatLocalDate, sanitizePayloadDates } from '../utils/date.utils';
 
 export interface AddStepRequest {
@@ -145,11 +145,8 @@ export class ProjectStepService {
           ]);
 
           const normalized = rawSteps.map((s) => {
-            const def = s.form_code
-              ? getFormDefinition(s.form_code)
-              : s.step_name
-                ? getFormDefinition(s.step_name)
-                : undefined;
+            const resolvedCode = resolveStepFormCode(s);
+            const def = resolvedCode ? getFormDefinition(resolvedCode) : undefined;
             const resolvedCategory = s.category || def?.category;
 
             // Gather root backend attributes into data if not already present
@@ -167,11 +164,7 @@ export class ProjectStepService {
 
             const mergedData = { ...rootExtraData, ...existingData };
 
-            if (
-              s.form_code === 'FORM_09_RFQ' ||
-              (def && def.formCode === 'FORM_09_RFQ') ||
-              (s.step_name && s.step_name.toLowerCase().includes('quotation'))
-            ) {
+            if (resolvedCode === 'FORM_09_RFQ') {
               const rfqDate =
                 formatLocalDate(mergedData['quotation_requested_date'] as string | Date) ||
                 formatLocalDate(mergedData['rfq_date'] as string | Date) ||

@@ -354,6 +354,54 @@ describe('ProjectTimeline getStepDate', () => {
       expect(navigatedRoutes).toEqual([['/projects', 16, 'forms', 'FORM_13_PAC_TENDER']]);
     });
 
+    it('should navigate to FORM_19_SUPPLIER_PACKING_LIST for Supplier Packing List even when step_number is 6', () => {
+      const navigatedRoutes: unknown[][] = [];
+      const mockRouter = {
+        navigate: (commands: unknown[]) => {
+          navigatedRoutes.push(commands);
+        },
+      };
+      const compInstance = Object.create(ProjectTimeline.prototype);
+      compInstance.router = mockRouter;
+      compInstance.projectIdNumber = () => 25;
+      compInstance.steps = () => [];
+
+      const packingListStep: ProjectStep = {
+        id: 1105,
+        project_id: 25,
+        step_number: 6,
+        step_order: 6,
+        form_code: 'FORM_19_SUPPLIER_PACKING_LIST',
+        step_name: "Supplier's Packing List",
+        description: 'Inventory package list with tare/gross weights provided by the supplier',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: '2026-11-25T14:25:39.314780+05:30',
+        data: { packing_list_date: '2026-11-02' },
+      };
+
+      compInstance.navigateToStep(packingListStep);
+      expect(navigatedRoutes).toEqual([['/projects', 25, 'forms', 'FORM_19_SUPPLIER_PACKING_LIST']]);
+      expect((compInstance as any).resolveStepDateLabel(packingListStep)).toBe('Packing List Date');
+    });
+
+    it('should resolve Transportation Details date label to Dispatch Date rather than PO Date', () => {
+      const compInstance = Object.create(ProjectTimeline.prototype);
+      const transportStep: ProjectStep = {
+        id: 201,
+        project_id: 25,
+        step_number: 12,
+        step_name: 'Transportation Details',
+        description: 'Logistics transport details',
+        status: 'in_progress',
+        progress_percentage: 50,
+        completed_at: null,
+        data: null,
+      };
+
+      expect((compInstance as any).resolveStepDateLabel(transportStep)).toBe('Dispatch Date');
+    });
+
     it('should map legacy step 8 to FORM_14_PURCHASE_ORDER when no form_code is present', () => {
       const navigatedRoutes: unknown[][] = [];
       const mockRouter = {

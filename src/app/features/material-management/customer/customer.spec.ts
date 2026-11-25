@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
@@ -325,6 +325,57 @@ describe('Customer', () => {
     expect(form.get('name').touched).toBe(true);
     expect(form.get('street').touched).toBe(true);
     expect(form.get('city').touched).toBe(true);
+  });
+
+  it('should re-bind POC inputs cleanly when reopening Add dialog and clear stale validation state', async () => {
+    (component as any).openAddDialog();
+    (component as any).onSubmit();
+    expect(component.pocControls[0].touched).toBe(true);
+
+    (component as any).openAddDialog();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.pocControls[0].touched).toBe(false);
+    expect(component.pocControls[0].get('designation')?.value).toBe('Primary Representative');
+
+    component.pocControls[0].patchValue({
+      name: 'SITS',
+      contact_number: '4535346',
+      email: 'dfh@sg.ghkj',
+    });
+    expect(component.pocControls[0].valid).toBe(true);
+  });
+
+  it('should NOT call lookupCity when both country and state are already selected or in manual city mode', () => {
+    const lookupSpy = vi.spyOn(mockLocationService, 'lookupCity');
+    lookupSpy.mockClear();
+
+    (component as any).openAddDialog();
+    const form = (component as any).customerForm;
+
+    form.get('country').setValue('Spain');
+    form.get('state').setValue('Gipuzcoa Province');
+    (component as any).toggleManualCity(true);
+
+    form.get('city').setValue('tolosa');
+    (component as any).onCityChanged('tolosa');
+    expect(lookupSpy).not.toHaveBeenCalled();
+  });
+
+  it('should clear stale city when state changes in dropdown mode and reject whitespace-only values', () => {
+    (component as any).openAddDialog();
+    const form = (component as any).customerForm;
+
+    form.get('country').setValue('India');
+    form.get('state').setValue('Maharashtra');
+    form.get('city').setValue('Pune');
+
+    (component as any).onStateChange('Gujarat');
+    expect(form.get('city').value).toBe('');
+
+    form.get('name').setValue('   ');
+    expect(form.get('name').invalid).toBe(true);
   });
 });
 

@@ -7,6 +7,7 @@ import {
   getFormPopupCategory,
   getFormPopupOrder,
   LEGACY_STEP_TO_FORM_CODE,
+  resolveStepFormCode,
 } from './form-catalog';
 
 describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () => {
@@ -768,6 +769,43 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       const po = getFormDefinition('FORM_14_PURCHASE_ORDER');
       expect(po?.category).toBe('Supplier Orders & Invoices');
       expect(po?.popupCategory).toBe('ORDER MANAGEMENT');
+    });
+  });
+
+  describe('resolveStepFormCode', () => {
+    it('should prioritize authoritative form_code over step_name or step_number', () => {
+      expect(
+        resolveStepFormCode({
+          form_code: 'FORM_19_SUPPLIER_PACKING_LIST',
+          step_name: "Supplier's Packing List",
+          step_number: 6,
+        }),
+      ).toBe('FORM_19_SUPPLIER_PACKING_LIST');
+    });
+
+    it('should never match "packing" as PAC Tender even when form_code is omitted', () => {
+      expect(
+        resolveStepFormCode({
+          step_name: "Supplier's Packing List",
+          step_number: 6,
+        }),
+      ).toBe('FORM_19_SUPPLIER_PACKING_LIST');
+
+      expect(
+        resolveStepFormCode({
+          step_name: 'Packing List to Customer',
+          step_number: 6,
+        }),
+      ).toBe('FORM_25_CUSTOMER_PACKING_LIST');
+    });
+
+    it('should resolve legacy step names using word boundaries when form_code is absent', () => {
+      expect(resolveStepFormCode({ step_name: 'Purchase Order (PO)', step_number: 6 })).toBe('FORM_14_PURCHASE_ORDER');
+      expect(resolveStepFormCode({ step_name: 'PAC Tender', step_number: 6 })).toBe('FORM_13_PAC_TENDER');
+      expect(resolveStepFormCode({ step_name: 'Transportation Details', step_number: 12 })).toBe('FORM_21_TRANSPORTATION_DETAILS');
+      expect(resolveStepFormCode({ step_name: 'National PQB' })).toBe('FORM_01_PQB');
+      expect(resolveStepFormCode({ step_name: 'Bid Document - Pre-Qualification Bid' })).toBe('FORM_02_PQB_BID_DOCUMENT');
+      expect(resolveStepFormCode({ step_number: 8 })).toBe('FORM_14_PURCHASE_ORDER');
     });
   });
 });

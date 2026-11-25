@@ -110,7 +110,7 @@
               (keydown.enter)="openDetailsDialog(customer)">
               {{ getDisplayName(customer.name) }}
             </h2>
-            @if (getNickname(customer.name); as nick) {
+            @if (getEntityNickname(customer); as nick) {
             <span class="mpc-nickname-tag" [title]="'Nickname: ' + nick">
               <i class="pi pi-tag" aria-hidden="true"></i>
               {{ nick }}
@@ -153,17 +153,17 @@
 
       <!-- 3. Direct Communication Channels (Clean Aligned Flow) -->
       <div class="entity-channels-flow">
-        @if (customer.email) {
-        <a [href]="'mailto:' + customer.email" class="entity-channel-link" [title]="customer.email">
+        @if (getPrimaryEmail(customer); as primaryEmail) {
+        <a [href]="'mailto:' + primaryEmail" class="entity-channel-link" [title]="primaryEmail">
           <i class="pi pi-envelope channel-icon" aria-hidden="true"></i>
-          <span>{{ customer.email }}</span>
+          <span>{{ primaryEmail }}</span>
         </a>
         }
 
-        @if (customer.contact_number) {
-        <a [href]="'tel:' + customer.contact_number" class="entity-channel-link" [title]="customer.contact_number">
+        @if (getPrimaryPhone(customer); as primaryPhone) {
+        <a [href]="'tel:' + primaryPhone" class="entity-channel-link" [title]="primaryPhone">
           <i class="pi pi-phone channel-icon" aria-hidden="true"></i>
-          <span>{{ customer.contact_number }}</span>
+          <span>{{ primaryPhone }}</span>
         </a>
         }
       </div>
@@ -227,7 +227,7 @@
                     (keydown.enter)="openDetailsDialog(customer)">
                     {{ getDisplayName(customer.name) }}
                   </strong>
-                  @if (getNickname(customer.name); as nick) {
+                  @if (getEntityNickname(customer); as nick) {
                   <span class="nickname-pill-sm">{{ nick }}</span>
                   }
                 </div>
@@ -251,18 +251,26 @@
 
           <!-- Email Column -->
           <td class="td-email">
+            @if (getPrimaryEmail(customer); as primaryEmail) {
             <div class="contact-table-cell">
               <i class="pi pi-envelope cell-icon" aria-hidden="true"></i>
-              <a [href]="'mailto:' + customer.email" class="table-link">{{ customer.email }}</a>
+              <a [href]="'mailto:' + primaryEmail" class="table-link">{{ primaryEmail }}</a>
             </div>
+            } @else {
+            <span class="cell-muted">—</span>
+            }
           </td>
 
           <!-- Contact Number Column -->
           <td class="td-phone">
+            @if (getPrimaryPhone(customer); as primaryPhone) {
             <div class="contact-table-cell">
               <i class="pi pi-phone cell-icon" aria-hidden="true"></i>
-              <a [href]="'tel:' + customer.contact_number" class="table-link">{{ customer.contact_number }}</a>
+              <a [href]="'tel:' + primaryPhone" class="table-link">{{ primaryPhone }}</a>
             </div>
+            } @else {
+            <span class="cell-muted">—</span>
+            }
           </td>
 
           <!-- Address Column -->
@@ -371,7 +379,7 @@
     </div>
 
     <div formArrayName="pocs" class="pocs-form-container">
-      @for (poc of pocControls; track $index; let idx = $index) {
+      @for (poc of pocControls; track poc; let idx = $index) {
       <div [formGroupName]="idx" class="poc-card">
         <div class="poc-card-header">
           <div class="poc-badge-label">
@@ -572,8 +580,8 @@
 
         @if (!isManualCity()) {
         <p-select id="customer-city" formControlName="city" [options]="cityOptions()"
-          (onChange)="onCitySelect($event.value)" (onFilter)="onCityFilter($event)" [filter]="true" filterPlaceholder="Search city..."
-          placeholder="Select city" [editable]="true" [fluid]="true" appendTo="body"
+          (onFilter)="onCityFilter($event)" [filter]="true" filterPlaceholder="Search city..."
+          placeholder="Select city" [fluid]="true" appendTo="body"
           [attr.aria-invalid]="customerForm.get('city')?.invalid && customerForm.get('city')?.touched">
           <ng-template #empty>
             <div class="city-dropdown-empty">
@@ -601,7 +609,7 @@
         <p-iconfield>
           <p-inputicon class="pi pi-building" />
           <input pInputText id="customer-city" formControlName="city" placeholder="Enter city name"
-            class="dialog-input" (input)="onCityInput($event)"
+            class="dialog-input" (blur)="onCityChanged($any($event.target).value)"
             [attr.aria-invalid]="customerForm.get('city')?.invalid && customerForm.get('city')?.touched" />
         </p-iconfield>
         }
@@ -672,7 +680,7 @@
     </div>
     <div class="details-hero-body">
       <h2 class="details-hero-name">{{ getDisplayName(customer.name) }}</h2>
-      @if (getNickname(customer.name); as nick) {
+      @if (getEntityNickname(customer); as nick) {
       <div class="details-hero-badges-row">
         <span class="mpc-chip mpc-chip--nickname"><i class="pi pi-tag" aria-hidden="true"></i> {{ nick }}</span>
       </div>

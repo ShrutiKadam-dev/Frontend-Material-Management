@@ -1537,6 +1537,22 @@ export const FORM_CODE_ALIASES: Record<string, string> = {
   po: 'FORM_14_PURCHASE_ORDER',
   'customer-po': 'FORM_14_PURCHASE_ORDER',
   'customer_po': 'FORM_14_PURCHASE_ORDER',
+  FORM_01: 'FORM_01_PQB',
+  PQB: 'FORM_01_PQB',
+  NATIONAL_PQB: 'FORM_01_PQB',
+  FORM_PQB: 'FORM_01_PQB',
+  PRE_QUALIFICATION_BID: 'FORM_01_PQB',
+  'PRE-QUALIFICATION-BID': 'FORM_01_PQB',
+  FORM_02: 'FORM_02_PQB_BID_DOCUMENT',
+  FORM_03: 'FORM_03_CORRIGENDUM',
+  CORRIGENDUM: 'FORM_03_CORRIGENDUM',
+  FORM_04: 'FORM_04_LTE',
+  LTE: 'FORM_04_LTE',
+  FORM_07: 'FORM_07_EOI',
+  EOI: 'FORM_07_EOI',
+  FORM_08: 'FORM_08_CUSTOMER_QUERY',
+  CUSTOMER_QUERY: 'FORM_08_CUSTOMER_QUERY',
+  FORM_CUSTOMER_QUERY: 'FORM_08_CUSTOMER_QUERY',
 };
 
 /** Lookup map by form code */
@@ -1606,6 +1622,83 @@ export const LEGACY_STEP_TO_FORM_CODE: Record<number, string> = {
   14: 'FORM_22_PAYMENT_FROM_CUSTOMER',
   15: 'FORM_20_PAYMENT_TO_SUPPLIER',
 };
+
+/**
+ * Word-boundary fallback rules for legacy steps that lack a `form_code`.
+ * Ordered from compound/specific document names (e.g. Bid Document variants)
+ * down to base forms so ambiguous substrings like "pac" inside "packing" never match.
+ */
+const LEGACY_STEP_NAME_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bbid\s*doc(?:ument)?\b.*\b(?:icb|international)\b|\b(?:icb|international)\b.*\bbid\s*doc(?:ument)?\b/i, 'FORM_36_BID_DOC_ICB'],
+  [/\bbid\s*doc(?:ument)?\b.*\btechno[-\s]*commercial\b|\btechno[-\s]*commercial\b.*\bbid\b/i, 'FORM_29_BID_DOC_TECHNO_COMMERCIAL'],
+  [/\bbid\s*doc(?:ument)?\b.*\b(?:ste|single\s+tender)\b/i, 'FORM_34_BID_DOC_STE'],
+  [/\bbid\s*doc(?:ument)?\b.*\b(?:lte|limited\s+tender)\b/i, 'FORM_31_BID_DOC_LTE'],
+  [/\bbid\s*doc(?:ument)?\b.*\b(?:pqb|pre[-\s]*qualification)\b/i, 'FORM_02_PQB_BID_DOCUMENT'],
+  [/^(?:bid\s*doc(?:ument)?|bid\s*submission)$/i, 'FORM_15_BID_DOCUMENT'],
+  [/\bpurchase\s+order\b|\bpo\b/i, 'FORM_14_PURCHASE_ORDER'],
+  [/\bcorrigendum\b/i, 'FORM_03_CORRIGENDUM'],
+  [/\b(?:international\s+competitive\s+bidding|icb)\b/i, 'FORM_35_ICB'],
+  [/\btechno[-\s]*commercial\b/i, 'FORM_30_TECHNO_COMMERCIAL_TENDER'],
+  [/\bpac\s+tender\b|\bcustomer\s+tender\b|\bpac\b/i, 'FORM_13_PAC_TENDER'],
+  [/\b(?:expression\s+of\s+interest|eoi)\b/i, 'FORM_07_EOI'],
+  [/\b(?:limited\s+tender|lte)\b/i, 'FORM_04_LTE'],
+  [/\b(?:single\s+tender|ste)\b/i, 'FORM_33_STE'],
+  [/\b(?:national\s+pre[-\s]*qualification|pre[-\s]*qualification\s+bid|national\s+pqb|pqb)\b/i, 'FORM_01_PQB'],
+  [/\b(?:customer|client)\s+(?:query|enquiry|requirement)\b|\bquery\s+from\s+customer\b/i, 'FORM_08_CUSTOMER_QUERY'],
+  [/\b(?:request\s+(?:supplier\s+)?quotation|request\s+quotation|rfq)\b/i, 'FORM_09_RFQ'],
+  [/\bsupplier'?s?\s+quotation\b|\bquotation\s+from\s+supplier\b/i, 'FORM_11_SUPPLIER_QUOTATION'],
+  [/\bquotation\s+to\s+customer\b|\bcustomer\s+quotation\b/i, 'FORM_12_CUSTOMER_QUOTATION'],
+  [/\bcost\s+sheet\b/i, 'FORM_10_COST_SHEET'],
+  [/\b(?:notification\s+of\s+award|nac)\b/i, 'FORM_05_NAC'],
+  [/\border\s+confirmation\b/i, 'FORM_16_ORDER_CONFIRMATION'],
+  [/\bproforma\s+invoice\b/i, 'FORM_17_PROFORMA_INVOICE'],
+  [/\bconsultancy\s+invoice\b/i, 'FORM_06_CONSULTANCY_INVOICE'],
+  [/\btax\s+invoice\b/i, 'FORM_26_TAX_INVOICE_CUSTOMER'],
+  [/\bsupplier'?s?\s+invoice\b/i, 'FORM_18_SUPPLIER_INVOICE'],
+  [/\bsupplier'?s?\s+packing\s+list\b/i, 'FORM_19_SUPPLIER_PACKING_LIST'],
+  [/\bpacking\s+list\s+to\s+customer\b|\bcustomer\s+packing\s+list\b/i, 'FORM_25_CUSTOMER_PACKING_LIST'],
+  [/\bpayment\s+to\s+supplier\b/i, 'FORM_20_PAYMENT_TO_SUPPLIER'],
+  [/\b(?:payment\s+from\s+customer|customer\s+payment)\b/i, 'FORM_22_PAYMENT_FROM_CUSTOMER'],
+  [/\btransportation\b/i, 'FORM_21_TRANSPORTATION_DETAILS'],
+  [/\bwarranty\b/i, 'FORM_23_WARRANTY_CERTIFICATE'],
+  [/\bdelivery\s+challan\b/i, 'FORM_24_DELIVERY_CHALLAN'],
+  [/\bshipping\s*&?\s*clearance\b/i, 'FORM_27_SHIPPING_CLEARANCE'],
+  [/\b(?:freight\s+forwarder|cha\s+details)\b/i, 'FORM_28_FREIGHT_CHA'],
+  [/\be-?way\s+bill\b/i, 'FORM_32_EWAY_BILL'],
+];
+
+/**
+ * Resolves a project step (or step metadata) to its canonical catalog form code.
+ * Authoritative `form_code` always takes precedence and is never overridden by `step_name`.
+ */
+export function resolveStepFormCode(
+  step?: { form_code?: string | null; step_name?: string | null; step_number?: number | null } | null,
+): string | undefined {
+  if (!step) return undefined;
+
+  const rawCode = step.form_code?.trim();
+  if (rawCode) {
+    return getFormDefinition(rawCode)?.formCode ?? rawCode;
+  }
+
+  const rawName = step.step_name?.trim();
+  if (rawName) {
+    const exactMatch = getFormDefinition(rawName);
+    if (exactMatch) return exactMatch.formCode;
+
+    for (const [pattern, formCode] of LEGACY_STEP_NAME_RULES) {
+      if (pattern.test(rawName)) {
+        return formCode;
+      }
+    }
+  }
+
+  if (step.step_number) {
+    return LEGACY_STEP_TO_FORM_CODE[step.step_number] || getFormDefinition(step.step_number)?.formCode;
+  }
+
+  return undefined;
+}
 
 /** Helper to get popup category for a form */
 export function getFormPopupCategory(form: FormDefinition | string): FormPopupCategory {

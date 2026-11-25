@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
-import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
@@ -21,10 +22,16 @@ import {
 import {
   extractEntityPocs,
   extractNameAndNickname,
-  formatAddressWithPocs,
-  formatNameWithNickname,
   PointOfContact,
 } from '../../../core/models/contact.model';
+import {
+  buildEntityPayload,
+  createEntityForm,
+  createPocFormGroup,
+  extractApiErrorMessage,
+  findMatchingLocationOption,
+  normalizeLocationName,
+} from '../../../core/utils/entity-form.utils';
 
 export type ViewModeType = 'grid' | 'table';
 
@@ -50,9 +57,13 @@ export class Suppliers implements OnInit {
   private readonly locationService = inject(LocationService);
   private readonly fb = inject(FormBuilder);
   private readonly messageService = inject(MessageService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private lastLookupKey = '';
 
   protected readonly suppliers = signal<SupplierModel[]>([]);
   protected readonly loading = signal<boolean>(false);
+  protected readonly dialogLoading = signal<boolean>(false);
   protected readonly error = signal<string | null>(null);
   protected readonly dialogVisible = signal<boolean>(false);
   protected readonly detailsVisible = signal<boolean>(false);
@@ -72,17 +83,7 @@ export class Suppliers implements OnInit {
   protected readonly lastCityFilter = signal<string>('');
 
   // Form definition
-  protected readonly supplierForm = this.fb.group({
-    name: ['', [Validators.required, Validators.minLength(2)]],
-    nickname: [''],
-    pocs: this.fb.array<FormGroup>([]),
-    street: ['', [Validators.required, Validators.minLength(3)]],
-    area: [''],
-    city: ['', [Validators.required, Validators.minLength(2)]],
-    state: ['', [Validators.required, Validators.minLength(2)]],
-    pincode: ['', [Validators.required, Validators.pattern(/^[0-9A-Za-z\s\-]{3,10}$/)]],
-    country: ['', [Validators.required, Validators.minLength(2)]],
-  });
+  protected readonly supplierForm = createEntityForm(this.fb);
 
   // Getter for POC controls
   get pocControls(): FormGroup[] {
@@ -93,7 +94,7 @@ export class Suppliers implements OnInit {
   protected readonly totalCount = computed(() => this.suppliers().length);
 
   protected readonly verifiedContactsCount = computed(() =>
-    this.suppliers().filter((s) => Boolean(s.email && s.contact_number)).length,
+    this.suppliers().filter((s) => Boolean(this.getPrimaryEmail(s) && this.getPrimaryPhone(s))).length,
   );
 
   protected readonly withAddressCount = computed(() =>
@@ -148,11 +149,14 @@ export class Suppliers implements OnInit {
   ngOnInit(): void {
     this.loadSuppliers();
     this.locationService.getCountries().subscribe((c) => this.countryOptions.set(c));
-    this.locationService.getStates('India').subscribe((s) => this.stateOptions.set(s));
-    this.locationService.getCities('India').subscribe((c) => this.cityOptions.set(c));
-    this.supplierForm.get('city')?.valueChanges.subscribe((cityVal) => {
-      this.onCityChanged(cityVal);
-    });
+    this.supplierForm
+      .get('city')
+      ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((cityVal) => {
+        if (!this.isManualCity()) {
+          this.onCityChanged(cityVal);
+        }
+      });
   }
 
   protected loadSuppliers(): void {
@@ -173,15 +177,7 @@ export class Suppliers implements OnInit {
 
   // POC FormArray Helpers
   protected createPocGroup(data?: Partial<PointOfContact>): FormGroup {
-    return this.fb.group({
-      name: [data?.name || '', [Validators.required, Validators.minLength(2)]],
-      email: [data?.email || '', [Validators.required, Validators.email]],
-      contact_number: [
-        data?.contact_number || '',
-        [Validators.required, Validators.pattern(/^\+?[0-9\s\-()]{7,20}$/)],
-      ],
-      designation: [data?.designation || ''],
-    });
+    return createPocFormGroup(this.fb, data);
   }
 
   protected addPoc(data?: Partial<PointOfContact>): void {
@@ -214,49 +210,56 @@ export class Suppliers implements OnInit {
 
   // Dialog Openers
   protected openAddDialog(): void {
-    this.supplierForm.reset({
-      name: '',
-      nickname: '',
-      street: '',
-      area: '',
-      city: '',
-      state: '',
-      pincode: '',
-      country: '',
-    });
+    this.supplierForm.reset(
+      {
+        name: '',
+        nickname: '',
+        street: '',
+        area: '',
+        city: '',
+        state: '',
+        pincode: '',
+        country: '',
+      },
+      { emitEvent: false },
+    );
 
     this.locationService.getCountries().subscribe((c) => this.countryOptions.set(c));
     this.stateOptions.set([]);
     this.cityOptions.set([]);
     this.isManualCity.set(false);
     this.lastCityFilter.set('');
+    this.lastLookupKey = '';
 
     const pocs = this.supplierForm.get('pocs') as FormArray;
     pocs.clear();
     pocs.push(this.createPocGroup({ designation: 'Primary Representative' }));
 
+    this.supplierForm.markAsPristine();
+    this.supplierForm.markAsUntouched();
     this.isEditMode.set(false);
     this.selectedSupplier.set(null);
     this.dialogVisible.set(true);
   }
 
   protected openEditDialog(supplier: SupplierModel): void {
-    this.loading.set(true);
+    this.dialogLoading.set(true);
     this.supplierService.getSupplierById(supplier.id).subscribe({
       next: (freshSupplier) => {
         this.selectedSupplier.set(freshSupplier);
         const parsedName = extractNameAndNickname(freshSupplier.name);
-        const displayName = freshSupplier.nickname ? freshSupplier.name : parsedName.name;
+        const displayName = freshSupplier.nickname ? parsedName.name || freshSupplier.name : parsedName.name;
         const nickname = freshSupplier.nickname || parsedName.nickname;
         const parsedAddr = parseAddressString(freshSupplier.address);
-        const pocList = freshSupplier.pocs && freshSupplier.pocs.length > 0
-          ? freshSupplier.pocs
-          : extractEntityPocs(
-              freshSupplier.address,
-              freshSupplier.email,
-              freshSupplier.contact_number,
-              freshSupplier.name,
-            );
+        const pocList =
+          freshSupplier.pocs && freshSupplier.pocs.length > 0
+            ? freshSupplier.pocs
+            : extractEntityPocs(
+                freshSupplier.address,
+                freshSupplier.email,
+                freshSupplier.contact_number,
+                freshSupplier.name,
+              );
 
         const pocs = this.supplierForm.get('pocs') as FormArray;
         pocs.clear();
@@ -285,12 +288,16 @@ export class Suppliers implements OnInit {
           );
         }
 
-        const countryVal = freshSupplier.country || parsedAddr.country || '';
-        const stateVal = freshSupplier.state || parsedAddr.state || '';
-        const cityVal = freshSupplier.city || parsedAddr.city || '';
+        const countryVal = (freshSupplier.country || parsedAddr.country || '').trim();
+        const stateVal = (freshSupplier.state || parsedAddr.state || '').trim();
+        const cityVal = normalizeLocationName(freshSupplier.city || parsedAddr.city || '');
+
+        this.stateOptions.set([]);
+        this.cityOptions.set([]);
+        this.lastLookupKey = '';
 
         this.locationService.getCountries().subscribe((c) => {
-          let countries = [...c];
+          const countries = [...c];
           if (countryVal && !countries.some((x) => x.toLowerCase() === countryVal.toLowerCase())) {
             countries.push(countryVal);
           }
@@ -299,17 +306,16 @@ export class Suppliers implements OnInit {
 
         if (countryVal) {
           this.locationService.getStates(countryVal).subscribe((s) => {
-            let states = [...s];
+            const states = [...s];
             if (stateVal && !states.some((x) => x.toLowerCase() === stateVal.toLowerCase())) {
               states.unshift(stateVal);
             }
             this.stateOptions.set(states);
           });
           this.locationService.getCities(countryVal, stateVal).subscribe((c) => {
-            let cities = [...c];
-            const cleanCityVal = cityVal?.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim();
-            if (cleanCityVal && !cities.some((x) => x.toLowerCase() === cleanCityVal.toLowerCase())) {
-              cities.unshift(cleanCityVal);
+            const cities = [...c];
+            if (cityVal && !cities.some((x) => x.toLowerCase() === cityVal.toLowerCase())) {
+              cities.unshift(cityVal);
             }
             this.cityOptions.set(cities);
           });
@@ -328,32 +334,42 @@ export class Suppliers implements OnInit {
           },
           { emitEvent: false },
         );
+        this.supplierForm.markAsPristine();
+        this.supplierForm.markAsUntouched();
         this.isEditMode.set(true);
         this.isManualCity.set(false);
         this.lastCityFilter.set('');
         this.dialogVisible.set(true);
-        this.loading.set(false);
+        this.dialogLoading.set(false);
       },
       error: (err: unknown) => {
         console.error('Failed to load supplier details for edit', err);
-        this.error.set('Failed to load supplier details. Please try again.');
-        this.loading.set(false);
+        this.dialogLoading.set(false);
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Load Failed',
+          detail: extractApiErrorMessage(err, 'Failed to load supplier details. Please try again.'),
+        });
       },
     });
   }
 
   protected openDetailsDialog(supplier: SupplierModel): void {
-    this.loading.set(true);
+    this.dialogLoading.set(true);
     this.supplierService.getSupplierById(supplier.id).subscribe({
       next: (freshSupplier) => {
         this.selectedSupplier.set(freshSupplier);
         this.detailsVisible.set(true);
-        this.loading.set(false);
+        this.dialogLoading.set(false);
       },
       error: (err: unknown) => {
         console.error('Failed to load supplier details', err);
-        this.error.set('Failed to load supplier details. Please try again.');
-        this.loading.set(false);
+        this.dialogLoading.set(false);
+        this.messageService.add({
+          severity: 'error',
+          summary: 'Load Failed',
+          detail: extractApiErrorMessage(err, 'Failed to load supplier details. Please try again.'),
+        });
       },
     });
   }
@@ -368,7 +384,10 @@ export class Suppliers implements OnInit {
       cityControl?.setValue(this.lastCityFilter().trim());
     }
 
-    if (this.supplierForm.invalid) {
+    const pocsVal: PointOfContact[] = (this.supplierForm.get('pocs') as FormArray).value || [];
+    const payload = buildEntityPayload(this.supplierForm.value, pocsVal);
+
+    if (this.supplierForm.invalid || payload.pocs.length === 0) {
       this.supplierForm.markAllAsTouched();
       this.messageService.add({
         severity: 'warn',
@@ -379,32 +398,6 @@ export class Suppliers implements OnInit {
     }
 
     this.submitting.set(true);
-    const formValue = this.supplierForm.value;
-    const pocsVal: PointOfContact[] = (this.supplierForm.get('pocs') as FormArray).value || [];
-    const cleanName = (formValue.name || '').trim();
-    const nickname = (formValue.nickname || '').trim() || undefined;
-
-    const validPocs: PointOfContact[] = pocsVal
-      .map((p) => ({
-        name: (p.name || '').trim(),
-        email: (p.email || '').trim(),
-        contact_number: (p.contact_number || '').trim(),
-        designation: (p.designation || '').trim() || undefined,
-      }))
-      .filter((p) => Boolean(p.name && p.email && p.contact_number));
-
-    // Production-grade payload: structured address only, contact details in pocs only
-    const payload: SupplierCreateInput = {
-      name: cleanName,
-      nickname,
-      street: (formValue.street || '').trim(),
-      area: (formValue.area || '').trim() || undefined,
-      city: (formValue.city || '').trim(),
-      state: (formValue.state || '').trim(),
-      pincode: (formValue.pincode || '').trim(),
-      country: (formValue.country || '').trim(),
-      pocs: validPocs,
-    };
 
     if (this.isEditMode()) {
       const supplierId = this.selectedSupplier()?.id;
@@ -429,7 +422,7 @@ export class Suppliers implements OnInit {
           this.messageService.add({
             severity: 'error',
             summary: 'Update Failed',
-            detail: 'Failed to update supplier. Please try again.',
+            detail: extractApiErrorMessage(err, 'Failed to update supplier. Please try again.'),
           });
         },
       });
@@ -451,7 +444,7 @@ export class Suppliers implements OnInit {
           this.messageService.add({
             severity: 'error',
             summary: 'Creation Failed',
-            detail: 'Failed to create supplier. Please try again.',
+            detail: extractApiErrorMessage(err, 'Failed to create supplier. Please try again.'),
           });
         },
       });
@@ -493,6 +486,18 @@ export class Suppliers implements OnInit {
 
   protected getNickname(fullName: string | null | undefined): string {
     return extractNameAndNickname(fullName).nickname;
+  }
+
+  protected getEntityNickname(supplier: SupplierModel): string {
+    return (supplier.nickname || '').trim() || this.getNickname(supplier.name);
+  }
+
+  protected getPrimaryEmail(supplier: SupplierModel): string {
+    return (supplier.email || '').trim() || (this.getPrimaryPoc(supplier)?.email || '').trim();
+  }
+
+  protected getPrimaryPhone(supplier: SupplierModel): string {
+    return (supplier.contact_number || '').trim() || (this.getPrimaryPoc(supplier)?.contact_number || '').trim();
   }
 
   protected getCleanAddr(rawAddrOrSupplier: SupplierModel | string | null | undefined): string {
@@ -575,20 +580,22 @@ export class Suppliers implements OnInit {
 
   protected onCountryChange(countryVal: string | null | undefined): void {
     const cleanCountry = (countryVal || '').trim();
-    if (!cleanCountry) return;
+    this.stateOptions.set([]);
+    this.cityOptions.set([]);
+    this.lastCityFilter.set('');
+    this.lastLookupKey = '';
+
+    if (!cleanCountry) {
+      this.supplierForm.patchValue({ state: '', city: '' }, { emitEvent: false });
+      return;
+    }
 
     this.locationService.getStates(cleanCountry).subscribe((states) => {
       this.stateOptions.set(states);
 
       const currentState = (this.supplierForm.get('state')?.value || '').trim();
       if (currentState) {
-        const matched = states.find(
-          (s) =>
-            s.toLowerCase() === currentState.toLowerCase() ||
-            s.toLowerCase().includes(currentState.toLowerCase()) ||
-            currentState.toLowerCase().includes(s.toLowerCase()),
-        );
-
+        const matched = findMatchingLocationOption(states, currentState);
         if (matched && matched !== currentState) {
           this.supplierForm.patchValue({ state: matched }, { emitEvent: false });
         } else if (!matched) {
@@ -596,7 +603,7 @@ export class Suppliers implements OnInit {
         }
       }
 
-      const activeState = this.supplierForm.get('state')?.value || '';
+      const activeState = (this.supplierForm.get('state')?.value || '').trim();
       this.locationService.getCities(cleanCountry, activeState).subscribe((cities) => {
         this.cityOptions.set(cities);
       });
@@ -605,10 +612,19 @@ export class Suppliers implements OnInit {
 
   protected onStateChange(stateVal: string | null | undefined): void {
     const cleanState = (stateVal || '').trim();
-    if (!cleanState) return;
+    this.lastCityFilter.set('');
+    this.lastLookupKey = '';
+
+    if (!this.isManualCity()) {
+      this.supplierForm.patchValue({ city: '' }, { emitEvent: false });
+    }
+
+    if (!cleanState) {
+      this.cityOptions.set([]);
+      return;
+    }
 
     const currentCountry = (this.supplierForm.get('country')?.value || '').trim() || 'India';
-
     this.locationService.getCities(currentCountry, cleanState).subscribe((cities) => {
       this.cityOptions.set(cities);
     });
@@ -628,7 +644,7 @@ export class Suppliers implements OnInit {
       const currentVal = (this.supplierForm.get('city')?.value || '').trim();
       const filterVal = this.lastCityFilter().trim();
       if (!currentVal && filterVal) {
-        this.supplierForm.patchValue({ city: filterVal });
+        this.supplierForm.patchValue({ city: filterVal }, { emitEvent: false });
       }
     } else {
       const currentVal = (this.supplierForm.get('city')?.value || '').trim();
@@ -650,56 +666,53 @@ export class Suppliers implements OnInit {
     const currentCountry = (this.supplierForm.get('country')?.value || '').trim();
     const currentState = (this.supplierForm.get('state')?.value || '').trim();
 
+    // Skip lookup when both country and state are already selected (avoids 404 spam on custom cities)
+    if (currentCountry && currentState) {
+      return;
+    }
+
+    const lookupKey = `${cleanCity.toLowerCase()}|${currentCountry.toLowerCase()}|${currentState.toLowerCase()}`;
+    if (lookupKey === this.lastLookupKey) {
+      return;
+    }
+    this.lastLookupKey = lookupKey;
+
     this.locationService.lookupCity(cleanCity, currentCountry, currentState).subscribe((match) => {
-      if (match) {
-        const patchObj: Record<string, string> = {};
+      if (!match) return;
 
-        // Only auto-fill country if user hasn't selected a country yet
-        if (!currentCountry && match.country) {
-          patchObj['country'] = match.country;
-        }
+      const patchObj: Record<string, string> = {};
+      if (!currentCountry && match.country) {
+        patchObj['country'] = match.country;
+      }
+      if (!currentState && match.state) {
+        patchObj['state'] = match.state;
+      }
 
-        // Only auto-fill state if state is currently empty
-        if (!currentState && match.state) {
-          patchObj['state'] = match.state;
-        }
+      if (Object.keys(patchObj).length > 0) {
+        this.supplierForm.patchValue(patchObj, { emitEvent: false });
+      }
 
-        if (Object.keys(patchObj).length > 0) {
-          this.supplierForm.patchValue(patchObj, { emitEvent: false });
-        }
+      const effectiveCountry = (this.supplierForm.get('country')?.value || match.country || 'India').trim();
+      const effectiveState = (this.supplierForm.get('state')?.value || match.state || '').trim();
 
-        const effectiveCountry = this.supplierForm.get('country')?.value || match.country || 'India';
-        const effectiveState = this.supplierForm.get('state')?.value || match.state || '';
-
-        if (effectiveCountry) {
-          this.locationService.getStates(effectiveCountry).subscribe((states) => {
-            let stateList = [...states];
-            if (effectiveState && !stateList.includes(effectiveState)) {
-              const matched = stateList.find(
-                (s) =>
-                  s.toLowerCase() === effectiveState.toLowerCase() ||
-                  effectiveState.toLowerCase().includes(s.toLowerCase()) ||
-                  s.toLowerCase().includes(effectiveState.toLowerCase()),
-              );
-              if (matched) {
-                this.supplierForm.patchValue({ state: matched }, { emitEvent: false });
-              } else {
-                stateList.unshift(effectiveState);
-              }
+      if (effectiveCountry) {
+        this.locationService.getStates(effectiveCountry).subscribe((states) => {
+          const stateList = [...states];
+          if (effectiveState && !stateList.includes(effectiveState)) {
+            const matched = findMatchingLocationOption(stateList, effectiveState);
+            if (matched) {
+              this.supplierForm.patchValue({ state: matched }, { emitEvent: false });
+            } else {
+              stateList.unshift(effectiveState);
             }
-            this.stateOptions.set(stateList);
-          });
+          }
+          this.stateOptions.set(stateList);
+        });
 
-          this.locationService.getCities(effectiveCountry, effectiveState).subscribe((cities) => {
-            this.cityOptions.set(cities);
-          });
-        }
+        this.locationService.getCities(effectiveCountry, effectiveState).subscribe((cities) => {
+          this.cityOptions.set(cities);
+        });
       }
     });
-  }
-
-  protected onCityInput(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    this.onCityChanged(input?.value);
   }
 }

@@ -33,13 +33,50 @@ import {
   FORM_CATALOG,
   FORM_POPUP_CATEGORIES,
   FormDefinition,
-  FormPopupCategory,
-  getFormDefinition,
   getFormPopupCategory,
   getFormPopupOrder,
-  LEGACY_STEP_TO_FORM_CODE,
+  resolveStepFormCode,
 } from '../../../../core/constants/form-catalog';
 import { StepFormDialog } from './step-form-dialog/step-form-dialog';
+
+const STEP_DATE_LABELS: Readonly<Record<string, string | ((fallback: string) => string)>> = {
+  FORM_01_PQB: 'PQB Closed',
+  FORM_02_PQB_BID_DOCUMENT: 'Submission Date',
+  FORM_03_CORRIGENDUM: 'Issue Date',
+  FORM_04_LTE: 'Closing Date',
+  FORM_05_NAC: 'Award Date',
+  FORM_06_CONSULTANCY_INVOICE: (fb) => (fb === 'Due Date' ? 'Due Date' : 'Invoice Date'),
+  FORM_07_EOI: 'Closing Date',
+  FORM_08_CUSTOMER_QUERY: 'Query Date',
+  FORM_09_RFQ: 'RFQ Date',
+  FORM_10_COST_SHEET: 'Cost Sheet Date',
+  FORM_11_SUPPLIER_QUOTATION: 'Quotation Date',
+  FORM_12_CUSTOMER_QUOTATION: 'Quotation Date',
+  FORM_13_PAC_TENDER: 'Closing Date',
+  FORM_14_PURCHASE_ORDER: (fb) => (fb === 'Delivery Date' ? 'Delivery Date' : 'PO Date'),
+  FORM_15_BID_DOCUMENT: 'Submission Date',
+  FORM_16_ORDER_CONFIRMATION: 'Confirmation Date',
+  FORM_17_PROFORMA_INVOICE: 'PI Date',
+  FORM_18_SUPPLIER_INVOICE: (fb) => (fb === 'Due Date' ? 'Due Date' : 'Invoice Date'),
+  FORM_19_SUPPLIER_PACKING_LIST: 'Packing List Date',
+  FORM_20_PAYMENT_TO_SUPPLIER: 'Payment Date',
+  FORM_21_TRANSPORTATION_DETAILS: 'Dispatch Date',
+  FORM_22_PAYMENT_FROM_CUSTOMER: 'Payment Date',
+  FORM_23_WARRANTY_CERTIFICATE: 'Warranty Date',
+  FORM_24_DELIVERY_CHALLAN: 'Challan Date',
+  FORM_25_CUSTOMER_PACKING_LIST: 'Packing List Date',
+  FORM_26_TAX_INVOICE_CUSTOMER: (fb) => (fb === 'Due Date' ? 'Due Date' : 'Invoice Date'),
+  FORM_27_SHIPPING_CLEARANCE: 'BOE Date',
+  FORM_28_FREIGHT_CHA: 'Duty Paid Date',
+  FORM_29_BID_DOC_TECHNO_COMMERCIAL: 'Submission Date',
+  FORM_30_TECHNO_COMMERCIAL_TENDER: 'Closing Date',
+  FORM_31_BID_DOC_LTE: 'Submission Date',
+  FORM_32_EWAY_BILL: 'E-Way Date',
+  FORM_33_STE: 'Closing Date',
+  FORM_34_BID_DOC_STE: 'Submission Date',
+  FORM_35_ICB: 'Closing Date',
+  FORM_36_BID_DOC_ICB: 'Submission Date',
+};
 
 export type TimelineStatusFilter = 'all' | 'completed' | 'in_progress' | 'pending';
 export type TimelineViewMode = 'grid' | 'board' | 'table';
@@ -390,48 +427,7 @@ export class ProjectTimeline implements OnInit {
   }
 
   protected isCustomerQueryStep(step: ProjectStep): boolean {
-    const code = (step.form_code || '').toUpperCase();
-    const name = (step.step_name || '').toLowerCase();
-
-    // Explicitly exclude tender, bid, invoice, and other non-query steps
-    if (
-      code === 'FORM_01_PQB' ||
-      code === 'FORM_03_CORRIGENDUM' ||
-      code === 'FORM_04_LTE' ||
-      code === 'FORM_06_CONSULTANCY_INVOICE' ||
-      code === 'FORM_13_PAC_TENDER' ||
-      code === 'FORM_15_BID_DOCUMENT' ||
-      code === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL' ||
-      code === 'FORM_09_RFQ' ||
-      code === 'FORM_11_SUPPLIER_QUOTATION' ||
-      code === 'FORM_12_CUSTOMER_QUOTATION' ||
-      code === 'FORM_14_PURCHASE_ORDER' ||
-      code === 'FORM_16_ORDER_CONFIRMATION' ||
-      name.includes('pre-qualification') ||
-      name.includes('corrigendum') ||
-      name.includes('tender') ||
-      name.includes('bid document') ||
-      name.includes('techno-commercial') ||
-      name.includes('consultancy invoice') ||
-      name.includes('purchase order')
-    ) {
-      return false;
-    }
-
-    return (
-      code === 'FORM_08_CUSTOMER_QUERY' ||
-      code.includes('CUSTOMER_QUERY') ||
-      name === 'customer query' ||
-      name === 'query from customer' ||
-      name.includes('customer query') ||
-      name.includes('customer enquiry') ||
-      name.includes('client query') ||
-      (name.includes('query') &&
-        !name.includes('pre-bid') &&
-        !name.includes('bid meeting') &&
-        !name.includes('pre-qualification') &&
-        !name.includes('tender enquiry'))
-    );
+    return resolveStepFormCode(step) === 'FORM_08_CUSTOMER_QUERY';
   }
 
   protected navigateToStep(stepOrNumber: ProjectStep | number): void {
@@ -445,47 +441,11 @@ export class ProjectTimeline implements OnInit {
           )
         : stepOrNumber;
 
-    let formCode = step?.form_code;
-    const sName = (step?.step_name || '').toLowerCase().trim();
-
-    // 1. Explicit check for Purchase Order first (by step name or formCode alias)
-    if (
-      sName.includes('purchase order') ||
-      sName.startsWith('po ') ||
-      sName === 'po' ||
-      formCode === 'FORM_14_PURCHASE_ORDER' ||
-      formCode === 'FORM_14' ||
-      formCode === 'FORM_PO' ||
-      formCode === 'purchase-order'
-    ) {
-      formCode = 'FORM_14_PURCHASE_ORDER';
-    }
-    // 2. PAC Tender / Customer Tender (strictly for tender steps, never purchase order)
-    else if (
-      sName.includes('pac tender') ||
-      sName.includes('customer tender') ||
-      (sName.includes('pac') && !sName.includes('package') && !sName.includes('order'))
-    ) {
-      formCode = 'FORM_13_PAC_TENDER';
-    }
-    // 3. If formCode exists, resolve it via getFormDefinition
-    else if (formCode) {
-      const resolved = getFormDefinition(formCode);
-      if (resolved) {
-        formCode = resolved.formCode;
-      }
-    }
-    // 4. Missing formCode: fallback to legacy step mapping, THEN getFormDefinition
-    else if (step?.step_number) {
-      formCode = LEGACY_STEP_TO_FORM_CODE[step.step_number] || getFormDefinition(step.step_number)?.formCode;
-    } else if (typeof stepOrNumber === 'number') {
-      formCode = LEGACY_STEP_TO_FORM_CODE[stepOrNumber] || getFormDefinition(stepOrNumber)?.formCode;
-    }
-
-    // Safeguard: Never allow a Purchase Order step to route to PAC Tender
-    if (formCode === 'FORM_13_PAC_TENDER' && (sName.includes('purchase order') || sName.startsWith('po ') || sName === 'po')) {
-      formCode = 'FORM_14_PURCHASE_ORDER';
-    }
+    const formCode = step
+      ? resolveStepFormCode(step)
+      : typeof stepOrNumber === 'number'
+        ? resolveStepFormCode({ step_number: stepOrNumber })
+        : undefined;
 
     if (formCode) {
       this.router.navigate(['/projects', pId, 'forms', formCode]);
@@ -1045,37 +1005,12 @@ export class ProjectTimeline implements OnInit {
 
   // ── Step Date Label Resolution ──
   protected resolveStepDateLabel(step: ProjectStep, fallbackLabel = 'Date'): string {
-    const code = (step.form_code || (step.step_number ? LEGACY_STEP_TO_FORM_CODE[step.step_number] : '') || '').toUpperCase();
-    const name = (step.step_name || '').toLowerCase();
-
-    if (code.includes('CORRIGENDUM') || name.includes('corrigendum')) return 'Issue Date';
-    if (code.includes('PQB') || name.includes('pqb') || name.includes('pre-qualification')) return 'PQB Closed';
-    if (code.includes('QUERY') || name.includes('query') || name.includes('requirement')) return 'Query Date';
-    if (code.includes('RFQ') || name.includes('rfq') || name.includes('request supplier quotation') || name.includes('quotation request')) return 'RFQ Date';
-    if (code.includes('CUSTOMER_QUOTATION') || name.includes('quotation to customer')) return 'Quotation Date';
-    if (code.includes('QUOTATION') || name.includes('quotation') || name.includes('quote')) return 'Quotation Date';
-    if (code.includes('COST_SHEET') || name.includes('cost sheet')) return 'Cost Sheet Date';
-    if (code.includes('TENDER') || name.includes('tender')) return 'Closing Date';
-    if (code.includes('BID') || name.includes('bid')) return 'Submission Date';
-    if (code.includes('PURCHASE_ORDER') || name.includes('po') || name.includes('purchase order')) {
-      return fallbackLabel === 'Delivery Date' ? 'Delivery Date' : 'PO Date';
+    const code = resolveStepFormCode(step);
+    const entry = code ? STEP_DATE_LABELS[code] : undefined;
+    if (typeof entry === 'function') {
+      return entry(fallbackLabel);
     }
-    if (code.includes('ORDER_CONFIRMATION') || name.includes('order confirmation') || name.includes('confirmation')) return 'Confirmation Date';
-    if (code.includes('PROFORMA') || name.includes('proforma')) return 'PI Date';
-    if (code.includes('INVOICE') || name.includes('invoice')) {
-      return fallbackLabel === 'Due Date' ? 'Due Date' : 'Invoice Date';
-    }
-    if (code.includes('CHALLAN') || name.includes('challan')) return 'Challan Date';
-    if (code.includes('PACKING') || name.includes('packing')) return 'Packing List Date';
-    if (code.includes('PAYMENT') || name.includes('payment')) return 'Payment Date';
-    if (code.includes('WARRANTY') || name.includes('warranty')) return 'Warranty Date';
-    if (code.includes('EWAY') || name.includes('eway') || name.includes('e-way')) return 'E-Way Date';
-    if (code.includes('FREIGHT') || code.includes('CHA') || name.includes('cha') || name.includes('freight')) return 'Duty Paid Date';
-    if (code.includes('SHIPPING') || code.includes('CLEARANCE') || name.includes('clearance') || name.includes('boe')) return 'BOE Date';
-    if (code.includes('TRANSPORT') || name.includes('transport') || name.includes('dispatch')) return 'Dispatch Date';
-    if (code.includes('NAC') || name.includes('award') || name.includes('nac')) return 'Award Date';
-    if (code.includes('LTE') || code.includes('EOI') || code.includes('STE') || name.includes('lte') || name.includes('eoi') || name.includes('ste')) return 'Closing Date';
-    return fallbackLabel;
+    return entry ?? fallbackLabel;
   }
 
   // ── Date Extraction Helper (Displays contextual business date label e.g. Query Date, RFQ Date, Cost Sheet Date) ──

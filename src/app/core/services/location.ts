@@ -1,8 +1,9 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { catchError, map, Observable, of, shareReplay } from 'rxjs';
 
 import { API_BASE_URL } from '../tokens/api-base-url.token';
+import { SKIP_HTTP_ERROR_LOG } from '../interceptors/error.interceptor';
 
 export interface LocationLookupResult {
   city: string;
@@ -135,7 +136,10 @@ export class LocationService {
     }
 
     return this.http
-      .get<ApiResponse<LocationLookupResult>>(`${this.apiBaseUrl}/api/v1/locations/lookup`, { params })
+      .get<ApiResponse<LocationLookupResult>>(`${this.apiBaseUrl}/api/v1/locations/lookup`, {
+        params,
+        context: new HttpContext().set(SKIP_HTTP_ERROR_LOG, true),
+      })
       .pipe(
         map((res) => {
           if (!res || !res.success || !res.data) return null;

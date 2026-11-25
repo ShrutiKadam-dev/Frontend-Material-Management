@@ -40,6 +40,7 @@ import {
   FormFieldDefinition,
   FormTableColumn,
   getFormDefinition,
+  resolveStepFormCode,
 } from '../../../../../core/constants/form-catalog';
 import {
   CURRENCY_OPTIONS,
@@ -84,6 +85,72 @@ import { PreQualificationBid } from '../../../../../core/models/pre-qualificatio
 import { PreQualificationBidService } from '../../../../../core/services/pre-qualification-bid';
 import { TechnoCommercialTenderService } from '../../../../../core/services/techno-commercial-tender';
 import { ProjectStepService } from '../../../../../core/services/project-step';
+
+const CORRIGENDUM_SOURCE_FORM_CODES = new Set([
+  'FORM_35_ICB',
+  'FORM_36_BID_DOC_ICB',
+  'FORM_30_TECHNO_COMMERCIAL_TENDER',
+  'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
+  'FORM_13_PAC_TENDER',
+  'FORM_07_EOI',
+  'FORM_01_PQB',
+  'FORM_04_LTE',
+  'FORM_31_BID_DOC_LTE',
+  'FORM_33_STE',
+  'FORM_34_BID_DOC_STE',
+]);
+
+const NAC_SOURCE_FORM_CODES = new Set([
+  'FORM_34_BID_DOC_STE',
+  'FORM_31_BID_DOC_LTE',
+  'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
+  'FORM_36_BID_DOC_ICB',
+  'FORM_15_BID_DOCUMENT',
+]);
+
+const CORRIGENDUM_FETCH_BUTTON_LABELS: Readonly<Record<string, string>> = {
+  FORM_03_CORRIGENDUM: 'Fetch from Latest Corrigendum',
+  FORM_36_BID_DOC_ICB: 'Fetch from Bid Doc ICB',
+  FORM_35_ICB: 'Fetch from ICB',
+  FORM_29_BID_DOC_TECHNO_COMMERCIAL: 'Fetch from Bid Doc Techno Commercial',
+  FORM_30_TECHNO_COMMERCIAL_TENDER: 'Fetch from Techno Commercial Tender',
+  FORM_13_PAC_TENDER: 'Fetch from PAC Tender',
+  FORM_07_EOI: 'Fetch from EOI',
+  FORM_34_BID_DOC_STE: 'Fetch from Bid Doc STE',
+  FORM_31_BID_DOC_LTE: 'Fetch from Bid Doc LTE',
+  FORM_02_PQB_BID_DOCUMENT: 'Fetch from Bid Doc PQB',
+  FORM_04_LTE: 'Fetch from LTE',
+  FORM_33_STE: 'Fetch from STE',
+};
+
+const TENDER_SOURCE_WEIGHTS: Readonly<Record<string, number>> = {
+  FORM_36_BID_DOC_ICB: 55,
+  FORM_35_ICB: 50,
+  FORM_29_BID_DOC_TECHNO_COMMERCIAL: 45,
+  FORM_30_TECHNO_COMMERCIAL_TENDER: 40,
+  FORM_34_BID_DOC_STE: 35,
+  FORM_33_STE: 30,
+  FORM_31_BID_DOC_LTE: 25,
+  FORM_04_LTE: 20,
+  FORM_13_PAC_TENDER: 18,
+  FORM_07_EOI: 15,
+  FORM_01_PQB: 10,
+};
+
+const CORRIGENDUM_REF_NAME_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\b(?:BID|DOC)\b.*\bICB\b|\bICB\b.*\b(?:BID|DOC)\b/i, 'Bid Document - International Competitive Bidding (ICB)'],
+  [/\b(?:BID|DOC)\b.*\b(?:TECHNO|COMMERCIAL)\b/i, 'Bid Document - Techno Commercial Tender'],
+  [/\b(?:BID|DOC)\b.*\bSTE\b/i, 'Bid Document - Single Tender Enquiry (STE)'],
+  [/\b(?:BID|DOC)\b.*\bLTE\b/i, 'Bid Document - Limited Tender Enquiry (LTE)'],
+  [/\b(?:BID|DOC)\b.*\bPQB\b/i, 'Bid Document for PQB'],
+  [/\b(?:ICB|INTERNATIONAL)\b/i, 'International Competitive Bidding (ICB)'],
+  [/\b(?:TECHNO|COMMERCIAL)\b/i, 'Techno Commercial Tender'],
+  [/\bPAC\b/i, 'PAC Tender'],
+  [/\b(?:EOI|EXPRESSION)\b/i, 'Expression of Interest (EOI)'],
+  [/\b(?:LTE|LIMITED)\b/i, 'Limited Tender Enquiry (LTE)'],
+  [/\b(?:STE|SINGLE)\b/i, 'Single Tender Enquiry (STE)'],
+  [/\b(?:PQB|PRE-QUALIFICATION)\b/i, 'National Pre-Qualification Bid (PQB)'],
+];
 
 export interface CorrigendumQuantityItem {
   id?: number | string;
@@ -226,18 +293,12 @@ export class StepFormDialog {
   readonly isPqbBidDocument = computed(() => this.resolvedDef()?.formCode === 'FORM_02_PQB_BID_DOCUMENT');
   readonly isLimitedTenderEnquiry = computed(() => this.resolvedDef()?.formCode === 'FORM_04_LTE');
   readonly isSingleTenderEnquiry = computed(() => {
-    const code = this.resolvedDef()?.formCode;
-    return code === 'FORM_33_STE' || code === 'FORM_30_STE' || code === 'FORM_STE';
+    const def = this.resolvedDef();
+    return resolveStepFormCode({ form_code: def?.formCode, step_name: def?.name }) === 'FORM_33_STE';
   });
   readonly isTechnoCommercialTender = computed(() => {
-    const code = this.resolvedDef()?.formCode;
-    if (code === 'FORM_30_TECHNO_COMMERCIAL_TENDER') return true;
-    const name = (this.resolvedDef()?.name || '').toLowerCase();
-    return (
-      !name.includes('bid doc') &&
-      !name.includes('bid document') &&
-      (name.includes('techno commercial') || name.includes('techno-commercial'))
-    );
+    const def = this.resolvedDef();
+    return resolveStepFormCode({ form_code: def?.formCode, step_name: def?.name }) === 'FORM_30_TECHNO_COMMERCIAL_TENDER';
   });
   readonly technoCommercialLinkedPqbStep = signal<ProjectStep | null>(null);
   readonly fetchingTechnoCommercialPqb = signal<boolean>(false);
@@ -248,13 +309,8 @@ export class StepFormDialog {
     this.getTechnoCommercialPqbFetchButtonLabel(),
   );
   readonly isBidDocumentTechnoCommercial = computed(() => {
-    const code = this.resolvedDef()?.formCode;
-    if (code === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL') return true;
-    const name = (this.resolvedDef()?.name || '').toLowerCase();
-    return (
-      (name.includes('bid doc') || name.includes('bid document')) &&
-      (name.includes('techno commercial') || name.includes('techno-commercial'))
-    );
+    const def = this.resolvedDef();
+    return resolveStepFormCode({ form_code: def?.formCode, step_name: def?.name }) === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL';
   });
   readonly bidDocTechnoLinkedTenderStep = signal<ProjectStep | null>(null);
   readonly bidDocTechnoLinkedPqbBidDocStep = signal<ProjectStep | null>(null);
@@ -266,10 +322,8 @@ export class StepFormDialog {
     this.getBidDocTechnoPqbFetchButtonLabel(),
   );
   readonly isNac = computed(() => {
-    const code = this.resolvedDef()?.formCode;
-    if (code === 'FORM_05_NAC') return true;
-    const name = (this.resolvedDef()?.name || '').toLowerCase();
-    return name.includes('notification of award') || name.includes('(nac)') || name === 'nac';
+    const def = this.resolvedDef();
+    return resolveStepFormCode({ form_code: def?.formCode, step_name: def?.name }) === 'FORM_05_NAC';
   });
   readonly nacLinkedStep = signal<ProjectStep | null>(null);
   readonly fetchingNacData = signal<boolean>(false);
@@ -277,10 +331,7 @@ export class StepFormDialog {
   readonly nacFetchButtonLabel = computed(() => this.getNacFetchButtonLabel());
   isBidDocumentLte(): boolean {
     const def = typeof this.resolvedDef === 'function' ? this.resolvedDef() : this.resolvedDef;
-    const code = def?.formCode;
-    if (code === 'FORM_31_BID_DOC_LTE') return true;
-    const name = (def?.name || '').toLowerCase();
-    return name.includes('bid doc') && (name.includes('lte') || name.includes('limited tender'));
+    return resolveStepFormCode({ form_code: def?.formCode, step_name: def?.name }) === 'FORM_31_BID_DOC_LTE';
   }
 
   bidDocLteSourceStepName(): string {
@@ -302,31 +353,15 @@ export class StepFormDialog {
   bidDocLteFetchButtonLabel(): string {
     const linked = typeof this.bidDocLteLinkedStep === 'function' ? this.bidDocLteLinkedStep() : this.bidDocLteLinkedStep;
     if (linked) {
-      const code = (linked.form_code || '').toUpperCase();
-      const name = (linked.step_name || '').toLowerCase();
-      if (
-        code === 'FORM_33_STE' ||
-        code === 'FORM_30_STE' ||
-        code === 'FORM_STE' ||
-        name.includes('single')
-      ) {
-        return 'Fetch from STE';
-      }
-      return 'Fetch from LTE';
+      return resolveStepFormCode(linked) === 'FORM_33_STE' ? 'Fetch from STE' : 'Fetch from LTE';
     }
     const isSte = typeof this.isSingleTenderEnquiryAvailable === 'function' ? this.isSingleTenderEnquiryAvailable() : false;
-    if (isSte) {
-      return 'Fetch from STE';
-    }
-    return 'Fetch from LTE';
+    return isSte ? 'Fetch from STE' : 'Fetch from LTE';
   }
 
   isPurchaseOrder(): boolean {
     const def = typeof this.resolvedDef === 'function' ? this.resolvedDef() : this.resolvedDef;
-    const code = def?.formCode;
-    if (code === 'FORM_14_PURCHASE_ORDER') return true;
-    const name = (def?.name || '').toLowerCase();
-    return name.includes('purchase order') || name.startsWith('po ');
+    return resolveStepFormCode({ form_code: def?.formCode, step_name: def?.name }) === 'FORM_14_PURCHASE_ORDER';
   }
 
   poSourceStepName(): string {
@@ -397,33 +432,9 @@ export class StepFormDialog {
     }
 
     if (againstRef || refTitle) {
-      let probableName = 'National Pre-Qualification Bid (PQB)';
-      const upperRef = (againstRef + ' ' + refTitle).toUpperCase();
-      if ((upperRef.includes('BID') || upperRef.includes('DOC')) && upperRef.includes('ICB')) {
-        probableName = 'Bid Document - International Competitive Bidding (ICB)';
-      } else if ((upperRef.includes('BID') || upperRef.includes('DOC')) && (upperRef.includes('TECHNO') || upperRef.includes('COMMERCIAL'))) {
-        probableName = 'Bid Document - Techno Commercial Tender';
-      } else if ((upperRef.includes('BID') || upperRef.includes('DOC')) && upperRef.includes('STE')) {
-        probableName = 'Bid Document - Single Tender Enquiry (STE)';
-      } else if ((upperRef.includes('BID') || upperRef.includes('DOC')) && upperRef.includes('LTE')) {
-        probableName = 'Bid Document - Limited Tender Enquiry (LTE)';
-      } else if ((upperRef.includes('BID') || upperRef.includes('DOC')) && upperRef.includes('PQB')) {
-        probableName = 'Bid Document for PQB';
-      } else if (upperRef.includes('ICB') || upperRef.includes('INTERNATIONAL')) {
-        probableName = 'International Competitive Bidding (ICB)';
-      } else if (upperRef.includes('TECHNO') || upperRef.includes('COMMERCIAL')) {
-        probableName = 'Techno Commercial Tender';
-      } else if (upperRef.includes('PAC')) {
-        probableName = 'PAC Tender';
-      } else if (upperRef.includes('EOI') || upperRef.includes('EXPRESSION')) {
-        probableName = 'Expression of Interest (EOI)';
-      } else if (upperRef.includes('LTE') || upperRef.includes('LIMITED')) {
-        probableName = 'Limited Tender Enquiry (LTE)';
-      } else if (upperRef.includes('STE') || upperRef.includes('SINGLE')) {
-        probableName = 'Single Tender Enquiry (STE)';
-      } else if (upperRef.includes('PQB') || upperRef.includes('PRE-QUALIFICATION')) {
-        probableName = 'National Pre-Qualification Bid (PQB)';
-      }
+      const combinedRef = `${againstRef} ${refTitle}`;
+      const matchedRule = CORRIGENDUM_REF_NAME_RULES.find(([pattern]) => pattern.test(combinedRef));
+      const probableName = matchedRule ? matchedRule[1] : 'National Pre-Qualification Bid (PQB)';
 
       return {
         stepName: probableName,
@@ -450,43 +461,9 @@ export class StepFormDialog {
   readonly linkedTenderRefNo = computed(() => this.corrigendumLinkedInfo()?.refNo || '');
 
   getCorrigendumFetchButtonLabel(info: { formCode?: string; stepName?: string } | null): string {
-    const fcode = info?.formCode || '';
-    const sname = (info?.stepName || '').toLowerCase();
-    if (fcode === 'FORM_03_CORRIGENDUM' || sname.includes('corrigendum')) {
-      return 'Fetch from Latest Corrigendum';
-    }
-    if (fcode === 'FORM_36_BID_DOC_ICB' || (sname.includes('bid doc') && (sname.includes('icb') || sname.includes('international')))) {
-      return 'Fetch from Bid Doc ICB';
-    }
-    if (fcode === 'FORM_35_ICB' || sname.includes('international competitive') || sname.includes('icb')) {
-      return 'Fetch from ICB';
-    }
-    if (fcode === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL' || (sname.includes('bid doc') && (sname.includes('techno') || sname.includes('commercial')))) {
-      return 'Fetch from Bid Doc Techno Commercial';
-    }
-    if (fcode === 'FORM_30_TECHNO_COMMERCIAL_TENDER' || sname.includes('techno commercial')) {
-      return 'Fetch from Techno Commercial Tender';
-    }
-    if (fcode === 'FORM_13_PAC_TENDER' || sname.includes('pac tender') || sname.includes('pac')) {
-      return 'Fetch from PAC Tender';
-    }
-    if (fcode === 'FORM_07_EOI' || sname.includes('expression of interest') || sname.includes('eoi')) {
-      return 'Fetch from EOI';
-    }
-    if (fcode === 'FORM_34_BID_DOC_STE' || (sname.includes('bid doc') && (sname.includes('ste') || sname.includes('single tender')))) {
-      return 'Fetch from Bid Doc STE';
-    }
-    if (fcode === 'FORM_31_BID_DOC_LTE' || (sname.includes('bid doc') && (sname.includes('lte') || sname.includes('limited tender')))) {
-      return 'Fetch from Bid Doc LTE';
-    }
-    if (fcode === 'FORM_02_PQB_BID_DOCUMENT' || (sname.includes('bid doc') && sname.includes('pqb'))) {
-      return 'Fetch from Bid Doc PQB';
-    }
-    if (fcode === 'FORM_04_LTE' || sname.includes('limited tender') || sname.includes('lte')) {
-      return 'Fetch from LTE';
-    }
-    if (fcode === 'FORM_33_STE' || sname.includes('single tender') || sname.includes('ste')) {
-      return 'Fetch from STE';
+    const code = resolveStepFormCode({ form_code: info?.formCode, step_name: info?.stepName });
+    if (code && CORRIGENDUM_FETCH_BUTTON_LABELS[code]) {
+      return CORRIGENDUM_FETCH_BUTTON_LABELS[code];
     }
     if (this.hasCorrigendumStep && this.hasCorrigendumStep()) {
       return 'Fetch from Latest Corrigendum';
@@ -1348,28 +1325,7 @@ export class StepFormDialog {
   }
 
   isPqbBidDocStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    if (
-      fcode === 'FORM_02_PQB_BID_DOCUMENT' ||
-      fcode === 'PQB_BID_DOCUMENT' ||
-      fcode === 'FORM_02' ||
-      fcode === 'FORM_PQB_BID_DOCUMENT' ||
-      fcode === 'BID_DOCUMENT_PQB' ||
-      fcode === 'BID_DOC_PQB' ||
-      fcode.includes('PQB_BID_DOC') ||
-      fcode.includes('BID_DOC_PQB') ||
-      fcode.includes('BID_DOCUMENT_PQB')
-    ) {
-      return true;
-    }
-    const resolved = s.form_code ? getFormDefinition(s.form_code) : undefined;
-    if (resolved?.formCode === 'FORM_02_PQB_BID_DOCUMENT') return true;
-    const name = (s.step_name || '').toLowerCase().trim();
-    return (
-      (name.includes('bid doc') || name.includes('bid document')) &&
-      (name.includes('pqb') || name.includes('pre-qualification') || name.includes('pre qualification'))
-    );
+    return resolveStepFormCode(s) === 'FORM_02_PQB_BID_DOCUMENT';
   }
 
   isPqbOrPqbBidDocStep(s: ProjectStep | null | undefined): boolean {
@@ -2002,27 +1958,7 @@ export class StepFormDialog {
   }
 
   isTechnoCommercialTenderStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    const name = (s.step_name || '').toLowerCase().trim();
-    if (
-      fcode === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL' ||
-      fcode.includes('BID_DOC') ||
-      name.includes('bid doc') ||
-      name.includes('bid document')
-    ) {
-      return false;
-    }
-    if (
-      fcode === 'FORM_30_TECHNO_COMMERCIAL_TENDER' ||
-      fcode === 'FORM_30' ||
-      fcode === 'TECHNO_COMMERCIAL_TENDER'
-    ) {
-      return true;
-    }
-    const resolved = s.form_code ? getFormDefinition(s.form_code) : undefined;
-    if (resolved?.formCode === 'FORM_30_TECHNO_COMMERCIAL_TENDER') return true;
-    return name.includes('techno commercial') || name.includes('techno-commercial');
+    return resolveStepFormCode(s) === 'FORM_30_TECHNO_COMMERCIAL_TENDER';
   }
 
   extractTechnoCommercialDetails(
@@ -2654,96 +2590,25 @@ export class StepFormDialog {
   // Awarded Materials + GST (%) <- Bid Document - STE / Bid Document - LTE /
   // Techno-Commercial Bid / Bid Document - ICB / Bid Document
   isBidDocTechnoCommercialStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    if (
-      fcode === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL' ||
-      fcode === 'FORM_29' ||
-      fcode === 'BID_DOC_TECHNO_COMMERCIAL' ||
-      fcode === 'BID_DOCUMENT_TECHNO_COMMERCIAL'
-    ) {
-      return true;
-    }
-    const resolved = s.form_code ? getFormDefinition(s.form_code) : undefined;
-    if (resolved?.formCode === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL') return true;
-    const name = (s.step_name || '').toLowerCase().trim();
-    return (
-      (name.includes('bid doc') || name.includes('bid document') || name.includes('bid')) &&
-      (name.includes('techno commercial') || name.includes('techno-commercial'))
-    );
+    return resolveStepFormCode(s) === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL';
   }
 
   isBidDocIcbStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    if (
-      fcode === 'FORM_36_BID_DOC_ICB' ||
-      fcode === 'FORM_36' ||
-      fcode === 'FORM_BID_DOC_ICB' ||
-      fcode === 'FORM_36_BID_DOCUMENT_ICB' ||
-      fcode === 'FORM_BID_DOCUMENT_ICB' ||
-      fcode === 'BID_DOCUMENT_ICB' ||
-      fcode === 'BID_DOC_ICB'
-    ) {
-      return true;
-    }
-    const resolved = s.form_code ? getFormDefinition(s.form_code) : undefined;
-    if (resolved?.formCode === 'FORM_36_BID_DOC_ICB') return true;
-    const name = (s.step_name || '').toLowerCase().trim();
-    return (
-      (name.includes('bid doc') || name.includes('bid document')) &&
-      (name.includes('icb') || name.includes('international'))
-    );
+    return resolveStepFormCode(s) === 'FORM_36_BID_DOC_ICB';
   }
 
   isGenericBidDocumentStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    if (
-      fcode === 'FORM_15_BID_DOCUMENT' ||
-      fcode === 'FORM_15' ||
-      fcode === 'BID_DOCUMENT'
-    ) {
-      return true;
-    }
-    const resolved = s.form_code ? getFormDefinition(s.form_code) : undefined;
-    if (resolved?.formCode === 'FORM_15_BID_DOCUMENT') return true;
-    const name = (s.step_name || '').toLowerCase().trim();
-    if (
-      name.includes('pqb') ||
-      name.includes('lte') ||
-      name.includes('limited') ||
-      name.includes('ste') ||
-      name.includes('single') ||
-      name.includes('icb') ||
-      name.includes('international') ||
-      name.includes('techno')
-    ) {
-      return false;
-    }
-    return name === 'bid document' || name === 'bid doc' || name === 'bid submission';
+    return resolveStepFormCode(s) === 'FORM_15_BID_DOCUMENT';
   }
 
   isNacSourceBidDocStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    if (this.isPqbBidDocStep(s)) return false;
-    return (
-      this.isBidDocSteStep(s) ||
-      this.isBidDocLteStep(s) ||
-      this.isBidDocTechnoCommercialStep(s) ||
-      this.isBidDocIcbStep(s) ||
-      this.isGenericBidDocumentStep(s)
-    );
+    const code = resolveStepFormCode(s);
+    return Boolean(code && NAC_SOURCE_FORM_CODES.has(code));
   }
 
   private resolveNacSourceFormCode(s: ProjectStep | null | undefined): string | null {
-    if (!s) return null;
-    if (this.isBidDocSteStep(s)) return 'FORM_34_BID_DOC_STE';
-    if (this.isBidDocLteStep(s)) return 'FORM_31_BID_DOC_LTE';
-    if (this.isBidDocTechnoCommercialStep(s)) return 'FORM_29_BID_DOC_TECHNO_COMMERCIAL';
-    if (this.isBidDocIcbStep(s)) return 'FORM_36_BID_DOC_ICB';
-    if (this.isGenericBidDocumentStep(s)) return 'FORM_15_BID_DOCUMENT';
-    return null;
+    const code = resolveStepFormCode(s);
+    return code && NAC_SOURCE_FORM_CODES.has(code) ? code : null;
   }
 
   hasNacSourceData(s: ProjectStep | Record<string, unknown> | null | undefined): boolean {
@@ -3153,25 +3018,11 @@ export class StepFormDialog {
 
   // ── Form 31: Bid Document - Limited Tender Enquiry (LTE) ─────────────
   isLteStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    const name = (s.step_name || '').toLowerCase().trim();
-    if (name.includes('bid doc') || name.includes('bid document') || fcode.includes('BID_DOC')) return false;
-    if (fcode === 'FORM_04_LTE') return true;
-    const resolved = s.form_code ? getFormDefinition(s.form_code) : undefined;
-    if (resolved?.formCode === 'FORM_04_LTE') return true;
-    return name.includes('limited tender') || name.startsWith('lte');
+    return resolveStepFormCode(s) === 'FORM_04_LTE';
   }
 
   isSteStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    const name = (s.step_name || '').toLowerCase().trim();
-    if (name.includes('bid doc') || name.includes('bid document') || fcode.includes('BID_DOC')) return false;
-    if (fcode === 'FORM_33_STE' || fcode === 'FORM_30_STE' || fcode === 'FORM_STE') return true;
-    const resolved = s.form_code ? getFormDefinition(s.form_code) : undefined;
-    if (resolved?.formCode === 'FORM_33_STE') return true;
-    return name.includes('single tender') || name.startsWith('ste');
+    return resolveStepFormCode(s) === 'FORM_33_STE';
   }
 
   isLteOrSteStep(s: ProjectStep | null | undefined): boolean {
@@ -3466,43 +3317,11 @@ export class StepFormDialog {
 
   // ── Purchase Order Auto-Patching (Bid Doc LTE / STE) ─────────────────
   isBidDocSteStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    const name = (s.step_name || '').toLowerCase().trim();
-    if (
-      fcode === 'FORM_34_BID_DOC_STE' ||
-      fcode === 'FORM_34' ||
-      fcode === 'FORM_BID_DOC_STE' ||
-      fcode === 'FORM_31_BID_DOC_STE' ||
-      fcode === 'FORM_34_BID_DOCUMENT_STE' ||
-      fcode === 'FORM_BID_DOCUMENT_STE' ||
-      fcode === 'BID_DOCUMENT_STE' ||
-      fcode === 'BID_DOC_STE'
-    ) {
-      return true;
-    }
-    const resolved = s.form_code ? getFormDefinition(s.form_code) : undefined;
-    if (resolved?.formCode === 'FORM_34_BID_DOC_STE') return true;
-    return name.includes('bid doc') && (name.includes('ste') || name.includes('single tender'));
+    return resolveStepFormCode(s) === 'FORM_34_BID_DOC_STE';
   }
 
   isBidDocLteStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    const name = (s.step_name || '').toLowerCase().trim();
-    if (
-      fcode === 'FORM_31_BID_DOC_LTE' ||
-      fcode === 'FORM_31' ||
-      fcode === 'FORM_BID_DOC_LTE' ||
-      fcode === 'FORM_BID_DOCUMENT_LTE' ||
-      fcode === 'BID_DOCUMENT_LTE' ||
-      fcode === 'BID_DOC_LTE'
-    ) {
-      return true;
-    }
-    const resolved = s.form_code ? getFormDefinition(s.form_code) : undefined;
-    if (resolved?.formCode === 'FORM_31_BID_DOC_LTE') return true;
-    return name.includes('bid doc') && (name.includes('lte') || name.includes('limited tender'));
+    return resolveStepFormCode(s) === 'FORM_31_BID_DOC_LTE';
   }
 
   isBidDocSteAvailable(): boolean {
@@ -3555,29 +3374,12 @@ export class StepFormDialog {
 
   isIcbTenderAvailable(): boolean {
     const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
-    if (Array.isArray(inMemory) && inMemory.length > 0) {
-      return inMemory.some((s) => {
-        const fcode = (s.form_code || '').toUpperCase().trim();
-        const name = (s.step_name || '').toLowerCase().trim();
-        if (name.includes('bid doc') || name.includes('bid document') || fcode.includes('BID_DOC')) return false;
-        if (fcode === 'FORM_35_ICB' || fcode === 'FORM_ICB' || fcode === 'FORM_35') return true;
-        return name.includes('international competitive') || name === 'icb' || name.includes('(icb)');
-      });
-    }
-    return false;
+    return Array.isArray(inMemory) && inMemory.some((s) => resolveStepFormCode(s) === 'FORM_35_ICB');
   }
 
   isPacTenderAvailable(): boolean {
     const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
-    if (Array.isArray(inMemory) && inMemory.length > 0) {
-      return inMemory.some((s) => {
-        const fcode = (s.form_code || '').toUpperCase().trim();
-        const name = (s.step_name || '').toLowerCase().trim();
-        if (fcode === 'FORM_13_PAC_TENDER' || fcode === 'FORM_13' || fcode === 'FORM_PAC_TENDER') return true;
-        return name.includes('pac tender') || name === 'pac';
-      });
-    }
-    return false;
+    return Array.isArray(inMemory) && inMemory.some((s) => resolveStepFormCode(s) === 'FORM_13_PAC_TENDER');
   }
 
   private getEffectivePoSourceStep(): ProjectStep | null {
@@ -4164,117 +3966,12 @@ export class StepFormDialog {
 
   private isTenderOrPqbStep(s: ProjectStep): boolean {
     if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    const name = (s.step_name || '').toLowerCase().trim();
-
-    const resolvedDef = s.form_code
-      ? getFormDefinition(s.form_code)
-      : s.step_name
-        ? getFormDefinition(s.step_name)
-        : s.step_number
-          ? getFormDefinition(s.step_number)
-          : undefined;
-
-    const canonicalCode = (resolvedDef?.formCode || fcode).toUpperCase();
-
-    // Whitelist allowed Bid Documents for Corrigendum (ICB, Techno Commercial, LTE, and STE)
-    const isAllowedBidDoc =
-      canonicalCode === 'FORM_36_BID_DOC_ICB' ||
-      canonicalCode === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL' ||
-      canonicalCode === 'FORM_31_BID_DOC_LTE' ||
-      canonicalCode === 'FORM_34_BID_DOC_STE' ||
-      fcode === 'FORM_36_BID_DOC_ICB' ||
-      fcode === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL' ||
-      fcode === 'FORM_31_BID_DOC_LTE' ||
-      fcode === 'FORM_34_BID_DOC_STE' ||
-      (name.includes('bid doc') && (
-        name.includes('icb') ||
-        name.includes('international') ||
-        name.includes('techno') ||
-        name.includes('commercial') ||
-        name.includes('lte') ||
-        name.includes('limited tender') ||
-        name.includes('ste') ||
-        name.includes('single tender')
-      ));
-
-    // Strictly exclude Purchase Order, Corrigendum, Bid Submission, and any other non-whitelisted Bid Documents
-    if (
-      fcode === 'FORM_14_PURCHASE_ORDER' ||
-      canonicalCode === 'FORM_14_PURCHASE_ORDER' ||
-      name.includes('purchase order') ||
-      name.startsWith('po ') ||
-      name === 'po' ||
-      fcode === 'FORM_03_CORRIGENDUM' ||
-      canonicalCode === 'FORM_03_CORRIGENDUM' ||
-      name.includes('corrigendum') ||
-      name.includes('bid submission') ||
-      (!isAllowedBidDoc && (fcode.includes('BID_DOC') || canonicalCode.includes('BID_DOC') || name.includes('bid doc')))
-    ) {
-      return false;
-    }
-
-    const allowedCodes = [
-      'FORM_35_ICB',
-      'FORM_36_BID_DOC_ICB',
-      'FORM_30_TECHNO_COMMERCIAL_TENDER',
-      'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
-      'FORM_13_PAC_TENDER',
-      'FORM_07_EOI',
-      'FORM_01_PQB',
-      'FORM_04_LTE',
-      'FORM_31_BID_DOC_LTE',
-      'FORM_33_STE',
-      'FORM_30_STE',
-      'FORM_STE',
-      'FORM_33_SINGLE_TENDER_ENQUIRY',
-      'FORM_34_BID_DOC_STE',
-    ];
-
-    if (allowedCodes.includes(canonicalCode) || allowedCodes.includes(fcode)) {
-      return true;
-    }
-
-    // Check legacy step number 6 which is PAC Tender
-    if (s.step_number === 6 || (s.step_order && s.step_order === 6)) {
-      return true;
-    }
-
-    // Check category
-    if (resolvedDef?.category === 'Pre-Bidding & Tenders' && (!canonicalCode.includes('BID_DOC') || isAllowedBidDoc)) {
-      return true;
-    }
-
-    // Name matching for any of the 7 tender/enquiry steps
-    return (
-      isAllowedBidDoc ||
-      name.includes('international competitive bidding') ||
-      name.includes('icb') ||
-      name.includes('techno commercial') ||
-      name.includes('pac tender') ||
-      name.includes('pac') ||
-      name.includes('expression of interest') ||
-      name.includes('eoi') ||
-      name.includes('national pre') ||
-      name.includes('pre-qualification') ||
-      name.includes('pre qualification') ||
-      name.includes('pqb') ||
-      name.includes('limited tender') ||
-      name.startsWith('lte') ||
-      name.includes('single tender') ||
-      name.startsWith('ste') ||
-      name.includes('customer tender') ||
-      name.includes('tender enquiry') ||
-      name.includes('tender')
-    );
+    const code = resolveStepFormCode(s);
+    return Boolean(code && CORRIGENDUM_SOURCE_FORM_CODES.has(code));
   }
 
   isCorrigendumStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    if (fcode === 'FORM_03_CORRIGENDUM') return true;
-    const name = (s.step_name || '').toLowerCase().trim();
-    return name.includes('corrigendum');
+    return resolveStepFormCode(s) === 'FORM_03_CORRIGENDUM';
   }
 
   findPrecedingTenderStep(
@@ -4306,14 +4003,10 @@ export class StepFormDialog {
       return true;
     });
 
-    const checkIsCorr = (s: ProjectStep): boolean => {
-      if (typeof this.isCorrigendumStep === 'function') {
-        return this.isCorrigendumStep(s);
-      }
-      const fcode = (s.form_code || '').toUpperCase().trim();
-      const name = (s.step_name || '').toLowerCase().trim();
-      return fcode === 'FORM_03_CORRIGENDUM' || name.includes('corrigendum');
-    };
+    const checkIsCorr = (s: ProjectStep): boolean =>
+      typeof this.isCorrigendumStep === 'function'
+        ? this.isCorrigendumStep(s)
+        : resolveStepFormCode(s) === 'FORM_03_CORRIGENDUM';
     const corrCandidates = otherSteps.filter((s) => checkIsCorr(s));
     const tenderCandidates = otherSteps.filter((s) => this.isTenderOrPqbStep(s));
 
@@ -4404,20 +4097,8 @@ export class StepFormDialog {
     });
 
     const getFormWeight = (s: ProjectStep): number => {
-      const fcode = (s.form_code || '').toUpperCase();
-      const name = (s.step_name || '').toLowerCase();
-      if (fcode === 'FORM_36_BID_DOC_ICB' || (name.includes('bid doc') && (name.includes('icb') || name.includes('international')))) return 55;
-      if (fcode === 'FORM_35_ICB' || name.includes('international competitive') || name.startsWith('icb')) return 50;
-      if (fcode === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL' || (name.includes('bid doc') && (name.includes('techno') || name.includes('commercial')))) return 45;
-      if (fcode === 'FORM_30_TECHNO_COMMERCIAL_TENDER' || name.includes('techno commercial') || name.startsWith('techno')) return 40;
-      if (fcode === 'FORM_34_BID_DOC_STE' || (name.includes('bid doc') && (name.includes('ste') || name.includes('single tender')))) return 35;
-      if (fcode === 'FORM_33_STE' || fcode === 'FORM_30_STE' || fcode === 'FORM_STE' || name.includes('single tender') || name.startsWith('ste')) return 30;
-      if (fcode === 'FORM_31_BID_DOC_LTE' || (name.includes('bid doc') && (name.includes('lte') || name.includes('limited tender')))) return 25;
-      if (fcode === 'FORM_04_LTE' || name.includes('limited tender') || name.startsWith('lte')) return 20;
-      if (fcode === 'FORM_13_PAC_TENDER' || name.includes('pac tender') || name.startsWith('pac')) return 18;
-      if (fcode === 'FORM_07_EOI' || name.includes('expression of interest') || name.startsWith('eoi')) return 15;
-      if (fcode === 'FORM_01_PQB' || name.includes('pre') || name.includes('pqb')) return 10;
-      return 1;
+      const code = resolveStepFormCode(s);
+      return (code && TENDER_SOURCE_WEIGHTS[code]) || 1;
     };
 
     const sortedTenders = [...scopedTenderCandidates].sort((a, b) => {
@@ -4541,42 +4222,7 @@ export class StepFormDialog {
   }
 
   isNationalPqbStep(s: ProjectStep | null | undefined): boolean {
-    if (!s) return false;
-    const fcode = (s.form_code || '').toUpperCase().trim();
-    if (
-      fcode === 'FORM_01_PQB' ||
-      fcode === 'FORM_01' ||
-      fcode === 'PQB' ||
-      fcode === 'NATIONAL_PQB' ||
-      fcode === 'FORM_PQB' ||
-      fcode === 'PRE_QUALIFICATION_BID' ||
-      fcode === 'PRE-QUALIFICATION-BID'
-    ) {
-      return true;
-    }
-    if (fcode === 'FORM_02_PQB_BID_DOCUMENT') return false;
-
-    const resolved = s.form_code
-      ? getFormDefinition(s.form_code)
-      : s.step_name
-        ? getFormDefinition(s.step_name)
-        : undefined;
-
-    if (resolved?.formCode === 'FORM_01_PQB') return true;
-    if (resolved?.formCode === 'FORM_02_PQB_BID_DOCUMENT') return false;
-
-    const name = (s.step_name || '').toLowerCase().trim();
-    if (name.includes('bid doc') || name.includes('bid document')) return false;
-
-    return (
-      name.includes('national pre-qualification') ||
-      name.includes('national pre qualification') ||
-      name.includes('national pqb') ||
-      name.includes('pre-qualification bid') ||
-      name.includes('pre qualification bid') ||
-      name === 'pqb' ||
-      name.startsWith('pqb ')
-    );
+    return resolveStepFormCode(s) === 'FORM_01_PQB';
   }
 
   convertPqbToProjectStep(
