@@ -350,6 +350,53 @@ export interface FormLikeGroup {
 }
 
 /**
+ * Returns true if the form definition supports selectable currency (via a field
+ * with `hasCurrencySelect` / `quotation_value` or `tableConfig.hasCurrencySelect`).
+ */
+export function supportsCurrencySelect(
+  def:
+    | {
+        fields?: Array<{ key: string; hasCurrencySelect?: boolean }>;
+        tableConfig?: { hasCurrencySelect?: boolean };
+      }
+    | null
+    | undefined,
+): boolean {
+  if (!def) return false;
+  return Boolean(
+    def.tableConfig?.hasCurrencySelect ||
+      def.fields?.some((f) => Boolean(f.hasCurrencySelect || f.key === 'quotation_value')),
+  );
+}
+
+/**
+ * Returns true when a table's auto-calculated total column is a non-currency quantity
+ * (e.g. `total_weight` in kg) rather than a monetary currency amount.
+ */
+export function isNonCurrencyTableTotal(
+  tableConfig?: { totalKey?: string; columns?: Array<{ key: string; type: string }> } | null,
+): boolean {
+  if (!tableConfig?.totalKey) return false;
+  const totalCol = tableConfig.columns?.find((c) => c.key === tableConfig.totalKey);
+  return Boolean(totalCol && totalCol.type !== 'currency');
+}
+
+/**
+ * Computes `quantity * unitValue` rounded to 4 decimal places to avoid IEEE-754 float noise.
+ */
+export function calculateRowProduct(quantity: unknown, unitValue: unknown): number | null {
+  if (quantity === null || quantity === undefined || quantity === '' || unitValue === null || unitValue === undefined || unitValue === '') {
+    return null;
+  }
+  const q = Number(quantity);
+  const u = Number(unitValue);
+  if (Number.isNaN(q) || Number.isNaN(u) || q < 0 || u < 0) {
+    return null;
+  }
+  return Number((q * u).toFixed(4));
+}
+
+/**
  * Validates date sequence between closing and opening dates across the form controls.
  * Sets `{ dateBeforeClosing: true }` error on the opening control if it is before the closing date.
  */

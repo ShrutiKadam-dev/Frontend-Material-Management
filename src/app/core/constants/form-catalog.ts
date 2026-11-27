@@ -123,6 +123,7 @@ export interface FormTableConfig {
   totalKey?: string;
   unitPriceKey?: string;
   quantityKey?: string;
+  hasCurrencySelect?: boolean;
 }
 
 export interface FormUploadConfig {
@@ -310,6 +311,7 @@ export const FORM_CATALOG: FormDefinition[] = [
     tableConfig: {
       title: 'Awarded Materials',
       autoCalculateTotal: true,
+      hasCurrencySelect: true,
       quantityKey: 'quantity',
       unitPriceKey: 'per_unit_price',
       totalKey: 'total_amount',
@@ -641,6 +643,7 @@ export const FORM_CATALOG: FormDefinition[] = [
     tableConfig: {
       title: 'Ordered Materials/Services & Pricing',
       autoCalculateTotal: true,
+      hasCurrencySelect: true,
       quantityKey: 'quantity',
       unitPriceKey: 'unit_price',
       totalKey: 'total_price',
@@ -688,6 +691,7 @@ export const FORM_CATALOG: FormDefinition[] = [
     tableConfig: {
       title: 'Bid Materials/Services & Pricing',
       autoCalculateTotal: true,
+      hasCurrencySelect: true,
       quantityKey: 'quantity',
       unitPriceKey: 'unit_price',
       totalKey: 'total_amount',
@@ -843,10 +847,15 @@ export const FORM_CATALOG: FormDefinition[] = [
     ],
     tableConfig: {
       title: 'Material Details',
+      autoCalculateTotal: true,
+      quantityKey: 'quantity',
+      unitPriceKey: 'unit_weight',
+      totalKey: 'total_weight',
       columns: [
         { key: 'sr_no', label: 'Sr. No.', type: 'number', width: '80px' },
         { key: 'description', label: 'Description', type: 'text' },
         { key: 'hsn_sac', label: 'HSN / SAC', type: 'text', width: '130px' },
+        { key: 'quantity', label: 'Quantity', type: 'number', width: '110px' },
         { key: 'unit_weight', label: 'Unit Weight (kg)', type: 'number', width: '130px' },
         { key: 'total_weight', label: 'Total Weight (kg)', type: 'number', width: '140px' },
       ],
@@ -1014,10 +1023,15 @@ export const FORM_CATALOG: FormDefinition[] = [
     ],
     tableConfig: {
       title: 'Material Details',
+      autoCalculateTotal: true,
+      quantityKey: 'quantity',
+      unitPriceKey: 'unit_weight',
+      totalKey: 'total_weight',
       columns: [
         { key: 'sr_no', label: 'Sr. No.', type: 'number', width: '80px' },
         { key: 'description', label: 'Description', type: 'text' },
         { key: 'hsn_sac', label: 'HSN / SAC', type: 'text', width: '130px' },
+        { key: 'quantity', label: 'Quantity', type: 'number', width: '110px' },
         { key: 'unit_weight', label: 'Unit Weight (kg)', type: 'number', width: '130px' },
         { key: 'total_weight', label: 'Total Weight (kg)', type: 'number', width: '140px' },
       ],
@@ -1170,6 +1184,7 @@ export const FORM_CATALOG: FormDefinition[] = [
     tableConfig: {
       title: 'Bid Materials/Services & Pricing',
       autoCalculateTotal: true,
+      hasCurrencySelect: true,
       quantityKey: 'quantity',
       unitPriceKey: 'unit_price',
       totalKey: 'total_amount',
@@ -1251,6 +1266,7 @@ export const FORM_CATALOG: FormDefinition[] = [
     tableConfig: {
       title: 'Bid Materials/Services & Pricing',
       autoCalculateTotal: true,
+      hasCurrencySelect: true,
       quantityKey: 'quantity',
       unitPriceKey: 'unit_price',
       totalKey: 'total_amount',
@@ -1361,6 +1377,7 @@ export const FORM_CATALOG: FormDefinition[] = [
     tableConfig: {
       title: 'Bid Materials/Services & Pricing',
       autoCalculateTotal: true,
+      hasCurrencySelect: true,
       quantityKey: 'quantity',
       unitPriceKey: 'unit_price',
       totalKey: 'total_amount',
@@ -1442,6 +1459,7 @@ export const FORM_CATALOG: FormDefinition[] = [
     tableConfig: {
       title: 'Bid Materials/Services & Pricing',
       autoCalculateTotal: true,
+      hasCurrencySelect: true,
       quantityKey: 'quantity',
       unitPriceKey: 'unit_price',
       totalKey: 'total_amount',

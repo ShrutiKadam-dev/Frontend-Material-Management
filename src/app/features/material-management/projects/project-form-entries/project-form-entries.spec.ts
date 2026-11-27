@@ -894,5 +894,367 @@ describe('ProjectFormEntries Component', () => {
       expect(footerTotal).toContain('€');
       expect(footerTotal).toContain('10,000.00');
     });
+
+    it('should format Bid Document, NAC, and Purchase Order material values and totals in selected EUR currency', () => {
+      const formCases = [
+        { code: 'FORM_15_BID_DOCUMENT', priceKey: 'unit_price', totalKey: 'total_amount' },
+        { code: 'FORM_05_NAC', priceKey: 'per_unit_price', totalKey: 'total_amount' },
+        { code: 'FORM_14_PURCHASE_ORDER', priceKey: 'unit_price', totalKey: 'total_price' },
+      ];
+
+      for (const fc of formCases) {
+        const comp = createComponent([], fc.code);
+        const def = getFormDefinition(fc.code)!;
+        comp.formDefinition = () => def;
+
+        const eurEntry: ProjectStep = {
+          id: 910,
+          project_id: 5,
+          step_number: def.id,
+          step_name: def.name,
+          description: def.description,
+          status: 'completed',
+          progress_percentage: 100,
+          completed_at: null,
+          form_code: fc.code,
+          data: {
+            currency_unit: 'EUR',
+            currency_symbol: '€',
+            gst_pct: 18,
+            gst_rate_pct: 18,
+            items: [
+              { sr_no: 1, description: 'Rotor Assembly', quantity: 2, [fc.priceKey]: 1500, [fc.totalKey]: 3000 },
+            ],
+          },
+          remarks: [],
+        };
+
+        const cols = comp.getEntryTableColumns(eurEntry);
+        const priceCol = cols.find((c: FormTableColumn) => c.key === fc.priceKey)!;
+        const totalCol = cols.find((c: FormTableColumn) => c.key === fc.totalKey)!;
+
+        expect(priceCol.label).toContain('(€)');
+        expect(totalCol.label).toContain('(€)');
+
+        const rawPriceCol: FormTableColumn = { key: fc.priceKey, label: 'Price', type: 'currency' };
+        const items = (eurEntry.data as Record<string, any>)['items'] as any[];
+        expect(comp.formatCellValue(items[0], rawPriceCol, 0, eurEntry)).toContain('€');
+        expect(comp.formatCellValue(items[0], rawPriceCol, 0, eurEntry)).toContain('1,500.00');
+        expect(comp.getTableNetTotalFormatted(eurEntry)).toContain('€');
+        expect(comp.getTableNetTotalFormatted(eurEntry)).toContain('3,000.00');
+        expect(comp.getTableGstAmountFormatted(eurEntry)).toContain('€');
+        expect(comp.getTableGrossTotalFormatted(eurEntry)).toContain('€');
+      }
+    });
+
+    it("should compute and format Material Details total_weight in kg (not currency) for Supplier's Packing List", () => {
+      const comp = createComponent([], 'FORM_19_SUPPLIER_PACKING_LIST');
+      const packingDef = getFormDefinition('FORM_19_SUPPLIER_PACKING_LIST')!;
+      comp.formDefinition = () => packingDef;
+
+      const packingEntry: ProjectStep = {
+        id: 920,
+        project_id: 5,
+        step_number: 19,
+        step_name: packingDef.name,
+        description: packingDef.description,
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_19_SUPPLIER_PACKING_LIST',
+        data: {
+          packing_list_no: 'PL-2026-09',
+          items: [
+            { sr_no: 1, description: 'Turbine Rotor', hsn_sac: '8411', quantity: 3, unit_weight: 40.5 },
+            { sr_no: 2, description: 'Coupling Bolt', hsn_sac: '7318', quantity: 10, unit_weight: 2.5, total_weight: 25 },
+          ],
+        },
+        remarks: [],
+      };
+
+      const totalWeightCol = packingDef.tableConfig!.columns.find((c) => c.key === 'total_weight')!;
+      const items = (packingEntry.data as Record<string, any>)['items'] as any[];
+
+      expect(comp.formatCellValue(items[0], totalWeightCol, 0, packingEntry)).toBe('121.5');
+      expect(comp.calculateTableTotal(packingEntry)).toBe(146.5);
+      expect(comp.isWeightTotalTable()).toBe(true);
+      const formattedTotal = comp.getTableTotalFormatted(packingEntry);
+      expect(formattedTotal).toBe('146.50 kg');
+      expect(formattedTotal).not.toContain('₹');
+    });
+  });
+
+  describe('Entry Numbering and Newest-First Ordering', () => {
+    it('should display newest entry on top as Entry #2 and oldest below as Entry #1, including when filtered', () => {
+      const comp = createComponent([], 'FORM_08_CUSTOMER_QUERY');
+      const firstEntry: ProjectStep = {
+        id: 11,
+        project_id: 5,
+        step_number: 8,
+        step_name: 'Query from Customer',
+        description: 'First query',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: '2026-11-26T10:00:00.000Z',
+        created_at: '2026-11-26T10:00:00.000Z',
+        form_code: 'FORM_08_CUSTOMER_QUERY',
+        data: { customer_name: 'Acme Alpha' },
+        remarks: [],
+      };
+      const secondEntry: ProjectStep = {
+        id: 12,
+        project_id: 5,
+        step_number: 8,
+        step_name: 'Query from Customer',
+        description: 'Second query',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: '2026-11-27T11:00:00.000Z',
+        created_at: '2026-11-27T11:00:00.000Z',
+        form_code: 'FORM_08_CUSTOMER_QUERY',
+        data: { customer_name: 'Acme Beta' },
+        remarks: [],
+      };
+
+      // Even if input is oldest-first, sortEntriesNewestFirst places newest at top
+      comp.allSteps.set([firstEntry, secondEntry]);
+      const sorted = comp.sortEntriesNewestFirst(comp.allSteps());
+      comp.entries = () => sorted;
+
+      expect(sorted[0].id).toBe(12);
+      expect(sorted[1].id).toBe(11);
+      expect(comp.getEntryNumber(secondEntry, 0)).toBe(2);
+      expect(comp.getEntryNumber(firstEntry, 1)).toBe(1);
+
+      // When filtered down to only the second entry (idx = 0), it should remain Entry #2
+      comp.searchQuery.set('Acme Beta');
+      let filtered = comp.filteredEntries();
+      expect(filtered).toHaveLength(1);
+      expect(comp.getEntryNumber(filtered[0], 0)).toBe(2);
+
+      // When filtered down to only the first entry (idx = 0), it should remain Entry #1
+      comp.searchQuery.set('Acme Alpha');
+      filtered = comp.filteredEntries();
+      expect(filtered).toHaveLength(1);
+      expect(comp.getEntryNumber(filtered[0], 0)).toBe(1);
+    });
+
+    it('should prepend a second entry on create even when saved step has no id and label it Entry #2', () => {
+      const firstEntry: ProjectStep = {
+        id: 11,
+        project_id: 5,
+        step_number: 8,
+        step_name: 'Query from Customer',
+        description: 'First query',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_08_CUSTOMER_QUERY',
+        data: {},
+        remarks: [],
+      };
+      const comp = createComponent([firstEntry], 'FORM_08_CUSTOMER_QUERY');
+      comp.selectedStepForDialog.set(null);
+
+      const secondSaved: ProjectStep = {
+        id: null,
+        project_id: 5,
+        step_number: 8,
+        step_name: 'Query from Customer',
+        description: 'Second query',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_08_CUSTOMER_QUERY',
+        data: {},
+        remarks: [],
+      };
+
+      comp.onStepSaved(secondSaved);
+
+      const list = comp.allSteps();
+      expect(list).toHaveLength(2);
+      expect(list[0]).toMatchObject({ description: 'Second query', form_code: 'FORM_08_CUSTOMER_QUERY' });
+      expect(list[1]).toBe(firstEntry);
+      comp.entries = () => comp.sortEntriesNewestFirst(list);
+      expect(comp.getEntryNumber(list[0], 0)).toBe(2);
+      expect(comp.getEntryNumber(firstEntry, 1)).toBe(1);
+    });
+  });
+
+  describe('Multi-entry Deletion Isolation (Global Form Entries)', () => {
+    it('should remove only the targeted RFQ card when 3 cards share the same step_number', () => {
+      const rfq1: ProjectStep = {
+        id: 101,
+        project_id: 5,
+        step_number: 9,
+        step_name: 'Request for Quotation (RFQ)',
+        description: 'RFQ 1',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        created_at: '2026-11-27T09:00:00.000Z',
+        form_code: 'FORM_09_RFQ',
+        data: { supplier_name: 'Supplier A' },
+        remarks: [],
+      };
+      const rfq2: ProjectStep = {
+        id: 102,
+        project_id: 5,
+        step_number: 9,
+        step_name: 'Request for Quotation (RFQ)',
+        description: 'RFQ 2',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        created_at: '2026-11-27T10:00:00.000Z',
+        form_code: 'FORM_09_RFQ',
+        data: { supplier_name: 'Supplier B' },
+        remarks: [],
+      };
+      const rfq3: ProjectStep = {
+        id: 103,
+        project_id: 5,
+        step_number: 9,
+        step_name: 'Request for Quotation (RFQ)',
+        description: 'RFQ 3',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        created_at: '2026-11-27T11:00:00.000Z',
+        form_code: 'FORM_09_RFQ',
+        data: { supplier_name: 'Supplier C' },
+        remarks: [],
+      };
+
+      const comp = createComponent([rfq3, rfq2, rfq1], 'FORM_09_RFQ');
+      expect(comp.entries()).toHaveLength(3);
+
+      // Remove 1st card -> 2 should remain
+      comp.confirmDeleteEntry(rfq3);
+      comp.executeDelete();
+      expect(comp.entries()).toHaveLength(2);
+      expect(comp.entries().map((e: ProjectStep) => e.id)).toEqual([102, 101]);
+
+      // Remove 2nd card -> 1 should remain
+      comp.confirmDeleteEntry(rfq2);
+      comp.executeDelete();
+      expect(comp.entries()).toHaveLength(1);
+      expect(comp.entries().map((e: ProjectStep) => e.id)).toEqual([101]);
+
+      // Remove 3rd card -> 0 should remain
+      comp.confirmDeleteEntry(rfq1);
+      comp.executeDelete();
+      expect(comp.entries()).toHaveLength(0);
+    });
+
+    it('should remove only the targeted card when entries share step_number = 0 or have null ids', () => {
+      const card1: ProjectStep = {
+        id: null,
+        project_id: 5,
+        step_number: 0,
+        step_name: 'Request for Quotation (RFQ)',
+        description: 'Offline RFQ 1',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_09_RFQ',
+        data: {},
+        remarks: [],
+      };
+      const card2: ProjectStep = {
+        ...card1,
+        description: 'Offline RFQ 2',
+      };
+      const card3: ProjectStep = {
+        ...card1,
+        description: 'Offline RFQ 3',
+      };
+
+      const comp = createComponent([card1, card2, card3], 'FORM_09_RFQ');
+      expect(comp.entries()).toHaveLength(3);
+
+      comp.confirmDeleteEntry(card1);
+      comp.executeDelete();
+      expect(comp.entries()).toHaveLength(2);
+      expect(comp.entries()).toEqual([card2, card3]);
+    });
+
+    it('should not delete sibling entries in onStepDeleted when deleted entry id equals sibling step_number', () => {
+      const cardA: ProjectStep = {
+        id: 9,
+        project_id: 5,
+        step_number: 9,
+        step_name: 'Request for Quotation (RFQ)',
+        description: 'RFQ A',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_09_RFQ',
+        data: {},
+        remarks: [],
+      };
+      const cardB: ProjectStep = {
+        id: 10,
+        project_id: 5,
+        step_number: 9,
+        step_name: 'Request for Quotation (RFQ)',
+        description: 'RFQ B',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_09_RFQ',
+        data: {},
+        remarks: [],
+      };
+      const cardC: ProjectStep = {
+        id: 11,
+        project_id: 5,
+        step_number: 9,
+        step_name: 'Request for Quotation (RFQ)',
+        description: 'RFQ C',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_09_RFQ',
+        data: {},
+        remarks: [],
+      };
+
+      const comp = createComponent([cardA, cardB, cardC], 'FORM_09_RFQ');
+      comp.openEditDialog(cardA);
+      comp.onStepDeleted(9);
+
+      expect(comp.entries()).toHaveLength(2);
+      expect(comp.entries().map((e: ProjectStep) => e.id)).toEqual([10, 11]);
+      expect(comp.dialogVisible()).toBe(false);
+    });
+
+    it('should keep entry and show error toast if deleteEntry returns false', () => {
+      const rfq1: ProjectStep = {
+        id: 101,
+        project_id: 5,
+        step_number: 9,
+        step_name: 'Request for Quotation (RFQ)',
+        description: 'RFQ 1',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_09_RFQ',
+        data: {},
+        remarks: [],
+      };
+
+      const comp = createComponent([rfq1], 'FORM_09_RFQ');
+      comp.formApiService.deleteEntry = vi.fn().mockReturnValue(of(false));
+
+      comp.confirmDeleteEntry(rfq1);
+      comp.executeDelete();
+
+      expect(comp.entries()).toHaveLength(1);
+      expect(comp.messageService.add).toHaveBeenCalledWith(
+        expect.objectContaining({ severity: 'error', summary: 'Delete Failed' }),
+      );
+    });
   });
 });

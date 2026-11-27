@@ -19,6 +19,11 @@ import { MessageService } from 'primeng/api';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
 
 import { ProjectStepService } from '../../../../core/services/project-step';
+import {
+  getStepTrackKey,
+  removeStepFromList,
+  resolveStepEntityId,
+} from '../../../../core/utils/project-step.utils';
 import { ProjectService } from '../../../../core/services/project';
 import { CustomerService } from '../../../../core/services/customer';
 import { SupplierService } from '../../../../core/services/supplier';
@@ -326,6 +331,7 @@ export class ProjectTimeline implements OnInit {
 
   // ── Ordered Steps (Kept One by One as Added by Client) ────────────
   protected readonly orderedSteps = computed(() => this.getOrderedSteps());
+  protected readonly trackStep = getStepTrackKey;
 
   ngOnInit(): void {
     this.loadProjectAndSteps();
@@ -559,9 +565,11 @@ export class ProjectTimeline implements OnInit {
   }
 
   protected onStepDeleted(stepId: number): void {
+    const editingStep = this.selectedStepForForm();
     this.steps.update((cur) =>
-      cur.filter((s) => s.id !== stepId),
+      removeStepFromList(cur, stepId, { editingStep, matchLegacyWithoutId: true }),
     );
+    this.selectedStepForForm.set(null);
     const pId = this.projectIdNumber();
     if (pId) {
       this.projectStepService.getSteps(pId).subscribe({
@@ -591,49 +599,56 @@ export class ProjectTimeline implements OnInit {
   }
 
   protected confirmDeleteStep(): void {
+    if (typeof this.isDeletingStep === 'function' && this.isDeletingStep()) return;
+
     const step = this.stepToDelete();
-    if (!step) {
-      this.cancelDeleteStep();
-      return;
-    }
-
     const projectId = this.projectIdNumber();
-    if (!projectId) {
+    if (!step || !projectId) {
       this.cancelDeleteStep();
       return;
     }
 
-    const stepId = step.id || step.step_number;
+    const stepId = resolveStepEntityId(step);
+    if (stepId === null) {
+      this.steps.update((cur) =>
+        removeStepFromList(cur, step, { matchLegacyWithoutId: true }),
+      );
+      this.cancelDeleteStep();
+      return;
+    }
+
     this.isDeletingStep.set(true);
 
-    this.projectStepService.removeStep(projectId, stepId).subscribe({
-      next: () => {
-        this.steps.update((cur) =>
-          cur.filter((s) => (s.id ? s.id !== step.id : s.step_number !== step.step_number)),
-        );
-        this.messageService?.add({
-          severity: 'success',
-          summary: 'Step Removed',
-          detail: `${step.step_name} has been removed from the project pipeline.`,
-        });
-        this.cancelDeleteStep();
-        this.projectStepService.getSteps(projectId).subscribe({
-          next: (steps) => {
-            if (steps) {
-              this.steps.set(steps);
-            }
-          },
-        });
-      },
-      error: () => {
-        this.isDeletingStep.set(false);
-        this.messageService?.add({
-          severity: 'error',
-          summary: 'Delete Failed',
-          detail: 'Could not remove step. Please try again.',
-        });
-      },
-    });
+    this.projectStepService
+      .removeStep(projectId, stepId)
+      .pipe(finalize(() => this.isDeletingStep.set(false)))
+      .subscribe({
+        next: () => {
+          this.steps.update((cur) =>
+            removeStepFromList(cur, step, { matchLegacyWithoutId: true }),
+          );
+          this.messageService?.add({
+            severity: 'success',
+            summary: 'Step Removed',
+            detail: `${step.step_name} has been removed from the project pipeline.`,
+          });
+          this.cancelDeleteStep();
+          this.projectStepService.getSteps(projectId).subscribe({
+            next: (steps) => {
+              if (steps) {
+                this.steps.set(steps);
+              }
+            },
+          });
+        },
+        error: () => {
+          this.messageService?.add({
+            severity: 'error',
+            summary: 'Delete Failed',
+            detail: 'Could not remove step. Please try again.',
+          });
+        },
+      });
   }
 
   protected setStatusFilter(status: TimelineStatusFilter): void {

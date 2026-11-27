@@ -10,7 +10,10 @@ import {
   isDateBefore,
   isProjectTitleField,
   isSupplierField,
+  isNonCurrencyTableTotal,
   isTableRowEmpty,
+  calculateRowProduct,
+  supportsCurrencySelect,
   toValidDate,
   validateDateSequence,
 } from './form.utils';
@@ -339,6 +342,45 @@ describe('form.utils', () => {
       eoiOpeningCtrl.setValue('2026-11-26T10:00:00');
       validateDateSequence(eoiFg, eoiDefs);
       expect(eoiOpeningCtrl.hasError('dateBeforeClosing')).toBe(false);
+    });
+  });
+
+  describe('supportsCurrencySelect', () => {
+    it('returns true when tableConfig.hasCurrencySelect or a field currency selector is configured', () => {
+      expect(supportsCurrencySelect({ tableConfig: { hasCurrencySelect: true }, fields: [] })).toBe(true);
+      expect(supportsCurrencySelect({ fields: [{ key: 'amount', hasCurrencySelect: true }] })).toBe(true);
+      expect(supportsCurrencySelect({ fields: [{ key: 'quotation_value' }] })).toBe(true);
+      expect(supportsCurrencySelect({ tableConfig: {}, fields: [{ key: 'tender_fee' }] })).toBe(false);
+      expect(supportsCurrencySelect(null)).toBe(false);
+    });
+  });
+
+  describe('isNonCurrencyTableTotal & calculateRowProduct', () => {
+    it('detects non-currency total columns such as total_weight', () => {
+      expect(
+        isNonCurrencyTableTotal({
+          totalKey: 'total_weight',
+          columns: [
+            { key: 'quantity', type: 'number' },
+            { key: 'unit_weight', type: 'number' },
+            { key: 'total_weight', type: 'number' },
+          ],
+        }),
+      ).toBe(true);
+
+      expect(
+        isNonCurrencyTableTotal({
+          totalKey: 'total_amount',
+          columns: [{ key: 'total_amount', type: 'currency' }],
+        }),
+      ).toBe(false);
+    });
+
+    it('calculates Quantity x Unit Weight without floating point noise', () => {
+      expect(calculateRowProduct(5, 12.5)).toBe(62.5);
+      expect(calculateRowProduct(3, 0.1)).toBe(0.3);
+      expect(calculateRowProduct('', 10)).toBeNull();
+      expect(calculateRowProduct(-1, 10)).toBeNull();
     });
   });
 });

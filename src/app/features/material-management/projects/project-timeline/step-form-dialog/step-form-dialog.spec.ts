@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { describe, expect, it, vi } from 'vitest';
 import { of, throwError } from 'rxjs';
 import { FormArray, FormControl, FormGroup } from '@angular/forms';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { StepFormDialog, CorrigendumQuantityItem } from './step-form-dialog';
 import { ProjectStep } from '../../../../../core/models/project-step.model';
 import { FormDefinition, getFormDefinition } from '../../../../../core/constants/form-catalog';
@@ -6289,6 +6289,252 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
 
       poComp.loadForPurchaseOrder(false);
       expect(poComp.poLinkedStep()).toBeNull();
+    });
+  });
+
+  describe('Currency Selection in Bid Document, NAC, and Purchase Order', () => {
+    const targetCodes = [
+      'FORM_15_BID_DOCUMENT',
+      'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
+      'FORM_31_BID_DOC_LTE',
+      'FORM_34_BID_DOC_STE',
+      'FORM_36_BID_DOC_ICB',
+      'FORM_05_NAC',
+      'FORM_14_PURCHASE_ORDER',
+    ] as const;
+
+    it('should allow selecting EUR currency, update column labels and tableCurrencySymbol, and save currency_unit', () => {
+      for (const code of targetCodes) {
+        const def = getFormDefinition(code)!;
+        const comp = Object.create(StepFormDialog.prototype);
+        const mockFormApiService = {
+          createEntry: vi.fn().mockImplementation((_d, _pId, payload) =>
+            of({
+              id: 201,
+              project_id: 10,
+              step_number: 1,
+              step_name: def.name,
+              data: payload,
+            }),
+          ),
+        };
+
+        comp.formApiService = mockFormApiService;
+        comp.projectStepService = { registerStepInsertion: vi.fn() };
+        comp.messageService = { add: vi.fn() };
+        comp.cdr = { markForCheck: vi.fn() };
+        comp.projectId = signal(10);
+        comp.step = signal(null);
+        comp.resolvedDef = signal(def);
+        comp.existingSteps = signal([]);
+        comp.selectedCurrency = signal('INR');
+        comp.selectedCurrencySymbol = computed(() => (comp.selectedCurrency() === 'EUR' ? '€' : comp.selectedCurrency() === 'USD' ? '$' : '₹'));
+        comp.tableCurrencySymbol = computed(() =>
+          comp.hasCurrencySelection(comp.resolvedDef()) ? comp.selectedCurrencySymbol() : '₹',
+        );
+        comp.formGroup = signal(new FormGroup({}));
+        comp.tableFormArray = signal(new FormArray<FormGroup>([]));
+        comp.uploadedFiles = signal([]);
+        comp.stepRemarks = signal([]);
+        comp.saving = signal(false);
+        comp.deleting = signal(false);
+        comp.loading = signal(false);
+        comp.formVersion = signal(0);
+        comp.tableVersion = signal(0);
+        comp.stepSaved = { emit: vi.fn() };
+        comp.close = vi.fn();
+
+        // Populate form with minimal required fields and switch to EUR
+        (comp as any).populateForm(def, {
+          customer_name: 'Acme Energy',
+          tender_title: 'Turbine Supply',
+          tender_no: 'TND-001',
+          nac_no: 'NAC-001',
+          nac_title: 'Award Notice',
+          po_title: 'PO-001',
+          po_no: 'PO-2026-01',
+        }, []);
+
+        expect(comp.hasCurrencySelection(def)).toBe(true);
+        expect(comp.tableCurrencySymbol()).toBe('₹');
+
+        comp.onCurrencyChange('EUR');
+        expect(comp.selectedCurrency()).toBe('EUR');
+        expect(comp.tableCurrencySymbol()).toBe('€');
+        expect(comp.formGroup().get('currency_unit')?.value).toBe('EUR');
+
+        const currencyCols = def.tableConfig!.columns.filter((c) => c.type === 'currency');
+        for (const col of currencyCols) {
+          expect(comp.getColumnLabel(col)).toBe(`${col.label} (€)`);
+        }
+
+        comp.saveStep();
+        const savedPayload = mockFormApiService.createEntry.mock.calls[0][2];
+        expect(savedPayload.currency_unit).toBe('EUR');
+        expect(savedPayload.currency_symbol).toBe('€');
+        expect(savedPayload.currency).toBe('EUR');
+      }
+    });
+
+    it('should restore saved EUR currency in edit mode for NAC and Purchase Order', () => {
+      const poDef = getFormDefinition('FORM_14_PURCHASE_ORDER')!;
+      const comp = Object.create(StepFormDialog.prototype);
+      comp.cdr = { markForCheck: vi.fn() };
+      comp.resolvedDef = signal(poDef);
+      comp.selectedCurrency = signal('INR');
+      comp.selectedCurrencySymbol = computed(() => (comp.selectedCurrency() === 'EUR' ? '€' : '₹'));
+      comp.tableCurrencySymbol = computed(() =>
+        comp.hasCurrencySelection(comp.resolvedDef()) ? comp.selectedCurrencySymbol() : '₹',
+      );
+      comp.formGroup = signal(new FormGroup({}));
+      comp.tableFormArray = signal(new FormArray<FormGroup>([]));
+      comp.uploadedFiles = signal([]);
+      comp.stepRemarks = signal([]);
+      comp.formVersion = signal(0);
+      comp.tableVersion = signal(0);
+
+      (comp as any).populateForm(poDef, {
+        customer_name: 'Acme',
+        po_title: 'Import Spares',
+        po_no: 'PO-99',
+        currency_unit: 'EUR',
+        items: [{ sr_no: 1, description: 'Rotor', quantity: 2, unit_price: 500, total_price: 1000 }],
+      }, []);
+
+      expect(comp.selectedCurrency()).toBe('EUR');
+      expect(comp.tableCurrencySymbol()).toBe('€');
+      expect(comp.getColumnLabel({ key: 'unit_price', label: 'Unit Price', type: 'currency' })).toBe('Unit Price (€)');
+    });
+
+    it('should inherit EUR currency when patching NAC or Purchase Order from a EUR Bid Document', () => {
+      const eurBidDoc: ProjectStep = {
+        id: 50,
+        project_id: 10,
+        step_number: 5,
+        form_code: 'FORM_36_BID_DOC_ICB',
+        step_name: 'Bid Document - International Competitive Bidding (ICB)',
+        description: 'ICB Bid',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        data: {
+          customer_name: 'Global Power',
+          tender_title: 'Gas Turbine Spares',
+          currency_unit: 'EUR',
+          gst_pct: 18,
+          items: [{ sr_no: 1, description: 'Nozzle', quantity: 2, unit_price: 1500, total_amount: 3000 }],
+        },
+      };
+
+      const nacDef = getFormDefinition('FORM_05_NAC')!;
+      const nacComp = Object.create(StepFormDialog.prototype);
+      nacComp.cdr = { markForCheck: vi.fn() };
+      nacComp.messageService = { add: vi.fn() };
+      nacComp.step = signal(null);
+      nacComp.resolvedDef = signal(nacDef);
+      nacComp.nacLinkedStep = signal(null);
+      nacComp.selectedCurrency = signal('INR');
+      nacComp.formGroup = signal(
+        new FormGroup({
+          gst_pct: new FormControl(null),
+          currency_unit: new FormControl('INR'),
+          currency_symbol: new FormControl('₹'),
+        }),
+      );
+      nacComp.tableFormArray = signal(new FormArray<FormGroup>([]));
+      nacComp.formVersion = signal(0);
+      nacComp.tableVersion = signal(0);
+
+      (nacComp as any).applyBidDocStepToNac(eurBidDoc, false);
+      expect(nacComp.selectedCurrency()).toBe('EUR');
+      expect(nacComp.formGroup().get('currency_unit')?.value).toBe('EUR');
+
+      const poDef = getFormDefinition('FORM_14_PURCHASE_ORDER')!;
+      const poComp = Object.create(StepFormDialog.prototype);
+      poComp.cdr = { markForCheck: vi.fn() };
+      poComp.messageService = { add: vi.fn() };
+      poComp.step = signal(null);
+      poComp.resolvedDef = signal(poDef);
+      poComp.poLinkedStep = signal(null);
+      poComp.selectedCurrency = signal('INR');
+      poComp.formGroup = signal(
+        new FormGroup({
+          delivery_terms: new FormControl(''),
+          gst_rate_pct: new FormControl(null),
+          payment_terms: new FormControl(''),
+          warranty_period: new FormControl(''),
+          customer_name: new FormControl(''),
+          po_title: new FormControl(''),
+          currency_unit: new FormControl('INR'),
+          currency_symbol: new FormControl('₹'),
+        }),
+      );
+      poComp.tableFormArray = signal(new FormArray<FormGroup>([]));
+      poComp.formVersion = signal(0);
+      poComp.tableVersion = signal(0);
+
+      (poComp as any).applyBidDocStepToPurchaseOrder(eurBidDoc, false);
+      expect(poComp.selectedCurrency()).toBe('EUR');
+      expect(poComp.formGroup().get('currency_unit')?.value).toBe('EUR');
+    });
+  });
+
+  describe("Supplier's Packing List - Auto-Calculated Total Weight (kg)", () => {
+    it("should calculate total_weight = quantity x unit_weight and aggregate tableTotalSum without saving monetary totals", () => {
+      const packingDef = getFormDefinition('FORM_19_SUPPLIER_PACKING_LIST')!;
+      const comp = Object.create(StepFormDialog.prototype);
+      const mockFormApiService = {
+        createEntry: vi.fn().mockImplementation((_d, _pId, payload) =>
+          of({
+            id: 301,
+            project_id: 10,
+            step_number: 1,
+            step_name: packingDef.name,
+            data: payload,
+          }),
+        ),
+      };
+
+      comp.formApiService = mockFormApiService;
+      comp.projectStepService = { registerStepInsertion: vi.fn() };
+      comp.messageService = { add: vi.fn() };
+      comp.cdr = { markForCheck: vi.fn() };
+      comp.projectId = signal(10);
+      comp.step = signal(null);
+      comp.resolvedDef = signal(packingDef);
+      comp.existingSteps = signal([]);
+      comp.selectedCurrency = signal('INR');
+      comp.formGroup = signal(new FormGroup({}));
+      comp.tableFormArray = signal(new FormArray<FormGroup>([]));
+      comp.uploadedFiles = signal([]);
+      comp.stepRemarks = signal([]);
+      comp.saving = signal(false);
+      comp.deleting = signal(false);
+      comp.loading = signal(false);
+      comp.formVersion = signal(0);
+      comp.tableVersion = signal(0);
+      comp.hasTableGst = () => false;
+      comp.stepSaved = { emit: vi.fn() };
+      comp.close = vi.fn();
+
+      (comp as any).populateForm(packingDef, {
+        packing_list_no: 'PL-001',
+        items: [{ sr_no: 1, description: 'Steel Flange', hsn_sac: '7307', quantity: 4, unit_weight: 12.5 }],
+      }, []);
+
+      const row = comp.tableFormArray().at(0) as FormGroup;
+      expect(row.get('total_weight')?.value).toBe(50);
+
+      // Update quantity and verify recalculation
+      row.get('quantity')?.setValue(6);
+      comp.onTableCellChange(0);
+      expect(row.get('total_weight')?.value).toBe(75);
+
+      comp.saveStep();
+      const savedPayload = mockFormApiService.createEntry.mock.calls[0][2];
+      expect(savedPayload.items[0].total_weight).toBe(75);
+      expect(savedPayload.total_net_amount).toBeUndefined();
+      expect(savedPayload.total_gross_amount).toBeUndefined();
     });
   });
 });

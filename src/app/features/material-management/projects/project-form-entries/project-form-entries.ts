@@ -35,13 +35,22 @@ import { FormApiService } from '../../../../core/services/form-api';
 import { ProjectStepService } from '../../../../core/services/project-step';
 import { formatDisplayDate } from '../../../../core/utils/date.utils';
 import {
+  calculateRowProduct,
   calculateTableTotalsWithGst,
   extractGstRate,
   getTableRowCellValue,
   hasGstConfigured,
+  isNonCurrencyTableTotal,
   isTableRowEmpty,
 } from '../../../../core/utils/form.utils';
 import { createStepRemarkItem, parseStepRemarks, serializeStepRemarks } from '../../../../core/utils/remark.utils';
+import {
+  getStepTrackKey,
+  hasPersistedStepId,
+  isSameProjectStep,
+  removeStepFromList,
+  resolveStepEntityId,
+} from '../../../../core/utils/project-step.utils';
 import { StepRemarkItem } from '../../../../core/models/step-remark.model';
 import { StepFormDialog } from '../project-timeline/step-form-dialog/step-form-dialog';
 import { StepRemarksComponent } from '../../../../shared/components/step-remarks/step-remarks';
@@ -225,6 +234,7 @@ export class ProjectFormEntries implements OnInit {
   // ── Quick Remark & Collapsible State ──────────────────────────────
   readonly quickRemarkPending = signal<boolean>(false);
   readonly openRemarksEntryIds = signal<Set<string | number>>(new Set());
+  readonly trackStep = getStepTrackKey;
 
   isRemarksOpen(entryKey: string | number): boolean {
     return this.openRemarksEntryIds().has(entryKey);
@@ -307,35 +317,83 @@ export class ProjectFormEntries implements OnInit {
     const rawCode = (this.formCode() || '').toLowerCase();
     const steps = this.allSteps();
 
-    if (!def) {
-      return steps.filter((s) => (s.form_code || '').toLowerCase() === rawCode);
-    }
+    const matched = !def
+      ? steps.filter((s) => (s.form_code || '').toLowerCase() === rawCode)
+      : (() => {
+          const defCode = def.formCode.toLowerCase();
+          const defName = def.name.toLowerCase();
 
-    const defCode = def.formCode.toLowerCase();
-    const defName = def.name.toLowerCase();
+          return steps.filter((s) => {
+            const sCode = (s.form_code || '').toLowerCase();
+            const sName = (s.step_name || '').toLowerCase();
 
-    return steps.filter((s) => {
-      const sCode = (s.form_code || '').toLowerCase();
-      const sName = (s.step_name || '').toLowerCase();
+            // If step has an explicit form_code that doesn't match defCode, don't include it
+            if (sCode && sCode !== defCode && sCode !== rawCode) {
+              return false;
+            }
 
-      // If step has an explicit form_code that doesn't match defCode, don't include it
-      if (sCode && sCode !== defCode && sCode !== rawCode) {
-        return false;
-      }
+            const legacyCode = ((s.step_number && LEGACY_STEP_TO_FORM_CODE[s.step_number]) || '').toLowerCase();
 
-      const legacyCode = (s.step_number && LEGACY_STEP_TO_FORM_CODE[s.step_number] || '').toLowerCase();
+            return (
+              sCode === defCode ||
+              sCode === rawCode ||
+              legacyCode === defCode ||
+              s.step_number === def.id ||
+              sName === defName ||
+              (defName.length > 5 && sName.includes(defName)) ||
+              (sName.length > 3 && defName.includes(sName))
+            );
+          });
+        })();
 
-      return (
-        sCode === defCode ||
-        sCode === rawCode ||
-        legacyCode === defCode ||
-        s.step_number === def.id ||
-        sName === defName ||
-        (defName.length > 5 && sName.includes(defName)) ||
-        (sName.length > 3 && defName.includes(sName))
-      );
-    });
+    return this.sortEntriesNewestFirst(matched);
   });
+
+  private getEntryCreatedTimestamp(entry: ProjectStep): number {
+    const data = this.getNormalizedEntryData(entry);
+    const entryRec = entry as unknown as Record<string, unknown>;
+    const raw =
+      entry.created_at ||
+      (data?.['created_at'] as string | undefined) ||
+      (data?.['createdAt'] as string | undefined) ||
+      (entryRec['createdAt'] as string | undefined);
+    if (raw) {
+      const ts = new Date(raw).getTime();
+      if (!isNaN(ts) && ts > 0) return ts;
+    }
+    return 0;
+  }
+
+  sortEntriesNewestFirst(list: ProjectStep[]): ProjectStep[] {
+    return list
+      .map((entry, originalIndex) => ({ entry, originalIndex }))
+      .sort((a, b) => {
+        const tsA = this.getEntryCreatedTimestamp(a.entry);
+        const tsB = this.getEntryCreatedTimestamp(b.entry);
+        if (tsA > 0 && tsB > 0 && tsA !== tsB) {
+          return tsB - tsA;
+        }
+        const idA = typeof a.entry.id === 'number' && a.entry.id > 0 ? a.entry.id : 0;
+        const idB = typeof b.entry.id === 'number' && b.entry.id > 0 ? b.entry.id : 0;
+        if (idA > 0 && idB > 0 && idA !== idB) {
+          return idB - idA;
+        }
+        return a.originalIndex - b.originalIndex;
+      })
+      .map(({ entry }) => entry);
+  }
+
+  getEntryNumber(entry: ProjectStep, fallbackIdx = 0): number {
+    const list = typeof this.entries === 'function' ? this.entries() : [];
+    if (!list.length) return fallbackIdx + 1;
+    const exactIdx = list.indexOf(entry);
+    if (exactIdx >= 0) return list.length - exactIdx;
+    if (entry?.id) {
+      const idIdx = list.findIndex((e) => e.id === entry.id);
+      if (idIdx >= 0) return list.length - idIdx;
+    }
+    return Math.max(1, list.length - fallbackIdx);
+  }
 
   readonly filteredEntries = computed<ProjectStep[]>(() => {
     const q = this.searchQuery().trim().toLowerCase();
@@ -505,9 +563,12 @@ export class ProjectFormEntries implements OnInit {
     this.dialogVisible.set(true);
   }
 
-  onStepSaved(savedStep: ProjectStep): void {
+  onStepSaved(savedStep: ProjectStep, targetEntry?: ProjectStep): void {
     const pId = this.projectId();
     const def = this.formDefinition();
+    const editingStep =
+      targetEntry ??
+      (typeof this.selectedStepForDialog === 'function' ? this.selectedStepForDialog() : null);
     const stepWithMeta: ProjectStep = {
       ...savedStep,
       form_code: savedStep.form_code || def?.formCode,
@@ -516,17 +577,21 @@ export class ProjectFormEntries implements OnInit {
     };
 
     this.allSteps.update((current) => {
-      const idx = current.findIndex(
-        (s) =>
-          (s.id && stepWithMeta.id && s.id === stepWithMeta.id) ||
-          (!stepWithMeta.id && s.step_number === stepWithMeta.step_number && s.form_code === stepWithMeta.form_code),
-      );
+      const idx = editingStep
+        ? current.findIndex(
+            (s) =>
+              isSameProjectStep(s, editingStep) ||
+              (hasPersistedStepId(stepWithMeta) && hasPersistedStepId(s) && s.id === stepWithMeta.id),
+          )
+        : hasPersistedStepId(stepWithMeta)
+          ? current.findIndex((s) => hasPersistedStepId(s) && s.id === stepWithMeta.id)
+          : -1;
       if (idx >= 0) {
         const copy = [...current];
         copy[idx] = stepWithMeta;
         return copy;
       }
-      return [...current, stepWithMeta];
+      return [stepWithMeta, ...current];
     });
 
     if (pId && this.projectStepService && typeof this.projectStepService.getSteps === 'function') {
@@ -543,18 +608,24 @@ export class ProjectFormEntries implements OnInit {
         });
     }
 
-    this.messageService.add({
-      severity: 'success',
-      summary: 'Entry Saved',
-      detail: `Successfully saved ${stepWithMeta.step_name || 'entry'}.`,
-    });
-    this.dialogVisible.set(false);
+    if (!targetEntry) {
+      this.messageService.add({
+        severity: 'success',
+        summary: 'Entry Saved',
+        detail: `Successfully saved ${stepWithMeta.step_name || 'entry'}.`,
+      });
+      this.selectedStepForDialog?.set?.(null);
+      this.dialogVisible.set(false);
+    }
   }
 
   onStepDeleted(stepId: number): void {
+    const editingStep =
+      typeof this.selectedStepForDialog === 'function' ? this.selectedStepForDialog() : null;
     this.allSteps.update((current) =>
-      current.filter((s) => s.id !== stepId && s.step_number !== stepId),
+      removeStepFromList(current, stepId, { editingStep }),
     );
+    this.clearDeletedEntryUiState(editingStep, stepId);
     this.dialogVisible.set(false);
   }
 
@@ -571,6 +642,8 @@ export class ProjectFormEntries implements OnInit {
   }
 
   executeDelete(): void {
+    if (typeof this.deleting === 'function' && this.deleting()) return;
+
     const step = this.stepToDelete();
     const pId = this.projectId();
     if (!step || !pId) {
@@ -578,15 +651,28 @@ export class ProjectFormEntries implements OnInit {
       return;
     }
 
-    const stepId = step.id || step.step_number;
-    this.deleting.set(true);
+    const stepId = resolveStepEntityId(step);
     const def = this.formDefinition();
 
-    const delete$ = def
-      ? this.formApiService.deleteEntry(def, pId, stepId)
-      : of(false);
+    // Unsaved local-only entries (no persisted ID or positive step_number) can be removed directly.
+    if (stepId === null) {
+      this.allSteps.update((current) => removeStepFromList(current, step));
+      this.clearDeletedEntryUiState(step, null);
+      this.cancelDelete();
+      this.notifyDeleteSuccess();
+      return;
+    }
 
-    delete$
+    if (!def) {
+      this.cancelDelete();
+      this.notifyDeleteError();
+      return;
+    }
+
+    this.deleting.set(true);
+
+    this.formApiService
+      .deleteEntry(def, pId, stepId)
       .pipe(
         this.safeUntilDestroyed(),
         finalize(() => {
@@ -595,25 +681,58 @@ export class ProjectFormEntries implements OnInit {
         }),
       )
       .subscribe({
-        next: () => {
-          this.allSteps.update((current) =>
-            current.filter((s) => s.id !== step.id && s.step_number !== step.step_number),
-          );
-          this.messageService.add({
-            severity: 'success',
-            summary: 'Entry Deleted',
-            detail: `Entry has been successfully removed.`,
-            life: 3000,
-          });
+        next: (deleted) => {
+          if (deleted === false) {
+            this.notifyDeleteError();
+            return;
+          }
+          this.allSteps.update((current) => removeStepFromList(current, step));
+          this.clearDeletedEntryUiState(step, stepId);
+          this.notifyDeleteSuccess();
         },
         error: () => {
-          this.messageService.add({
-            severity: 'error',
-            summary: 'Delete Failed',
-            detail: 'Could not delete entry. Please try again.',
-          });
+          this.notifyDeleteError();
         },
       });
+  }
+
+  private clearDeletedEntryUiState(deletedStep: ProjectStep | null, stepId: number | null): void {
+    const editingStep =
+      typeof this.selectedStepForDialog === 'function' ? this.selectedStepForDialog() : null;
+    if (
+      editingStep &&
+      ((deletedStep && isSameProjectStep(editingStep, deletedStep)) ||
+        (stepId !== null && hasPersistedStepId(editingStep) && editingStep.id === stepId))
+    ) {
+      this.selectedStepForDialog?.set?.(null);
+    }
+
+    const entryKey = deletedStep ? (deletedStep.id ?? deletedStep.step_number) : stepId;
+    if (entryKey != null && typeof this.openRemarksEntryIds?.update === 'function') {
+      this.openRemarksEntryIds.update((set) => {
+        if (!set.has(entryKey)) return set;
+        const next = new Set(set);
+        next.delete(entryKey);
+        return next;
+      });
+    }
+  }
+
+  private notifyDeleteSuccess(): void {
+    this.messageService.add({
+      severity: 'success',
+      summary: 'Entry Deleted',
+      detail: 'Entry has been successfully removed.',
+      life: 3000,
+    });
+  }
+
+  private notifyDeleteError(): void {
+    this.messageService.add({
+      severity: 'error',
+      summary: 'Delete Failed',
+      detail: 'Could not delete entry. Please try again.',
+    });
   }
 
   // ── Quick Remark Support ────────────────────────────────────
@@ -650,7 +769,7 @@ export class ProjectFormEntries implements OnInit {
       )
       .subscribe({
         next: (updated) => {
-          this.onStepSaved(updated);
+          this.onStepSaved(updated, entry);
           const entryKey = entry.id ?? entry.step_number;
           if (entryKey) {
             this.openRemarksEntryIds.update((set) => new Set(set).add(entryKey));
@@ -699,7 +818,7 @@ export class ProjectFormEntries implements OnInit {
       .pipe(this.safeUntilDestroyed())
       .subscribe({
         next: (updated) => {
-          this.onStepSaved(updated);
+          this.onStepSaved(updated, entry);
           this.messageService.add({
             severity: 'info',
             summary: 'Remark Removed',
@@ -762,6 +881,13 @@ export class ProjectFormEntries implements OnInit {
       const sym = getQuotationCurrencySymbol(data['quotation_value'] as string | number);
       if (sym) return sym;
     }
+    if (Array.isArray(data['items']) && data['items'].length > 0) {
+      const firstItem = data['items'][0] as Record<string, unknown> | undefined;
+      const itemUnit = (firstItem?.['currency_unit'] || firstItem?.['currency']) as string | undefined;
+      if (typeof itemUnit === 'string' && itemUnit.trim()) {
+        return getCurrencySymbol(itemUnit.trim());
+      }
+    }
     return '₹';
   }
 
@@ -776,6 +902,13 @@ export class ProjectFormEntries implements OnInit {
     if (data['quotation_value']) {
       const parsed = parseCurrencyAmount(String(data['quotation_value']));
       if (parsed.currency) return parsed.currency.toUpperCase();
+    }
+    if (Array.isArray(data['items']) && data['items'].length > 0) {
+      const firstItem = data['items'][0] as Record<string, unknown> | undefined;
+      const itemUnit = (firstItem?.['currency_unit'] || firstItem?.['currency']) as string | undefined;
+      if (typeof itemUnit === 'string' && itemUnit.trim()) {
+        return itemUnit.trim().toUpperCase();
+      }
     }
     const sym = this.getEntryCurrencySymbol(entry);
     for (const [code, s] of Object.entries(CURRENCY_SYMBOLS)) {
@@ -814,15 +947,23 @@ export class ProjectFormEntries implements OnInit {
     }
     let val = getTableRowCellValue(row, col.key);
 
-    // If total column is blank/dash, check if we can compute from quantity * unit_price
+    // If total column is blank/dash, check if we can compute from quantity * unit_price (or unit_weight)
     if (
       (val === undefined || val === null || val === '') &&
-      (col.key === 'total_amount' || col.key === 'total_price' || col.key === 'total')
+      (col.key === 'total_amount' || col.key === 'total_price' || col.key === 'total_weight' || col.key === 'total')
     ) {
-      const q = Number(row['quantity'] ?? row['qty']);
-      const up = Number(row['unit_price'] ?? row['rate'] ?? row['price']);
-      if (!isNaN(q) && !isNaN(up) && q > 0 && up > 0) {
-        val = q * up;
+      const def = typeof this.formDefinition === 'function' ? this.formDefinition() : null;
+      const qKey = def?.tableConfig?.quantityKey || 'quantity';
+      const pKey =
+        col.key === 'total_weight'
+          ? 'unit_weight'
+          : def?.tableConfig?.unitPriceKey || 'unit_price';
+      const product = calculateRowProduct(
+        row[qKey] ?? row['quantity'] ?? row['qty'],
+        row[pKey] ?? row['unit_price'] ?? row['unit_weight'] ?? row['rate'] ?? row['price'],
+      );
+      if (product !== null && product > 0) {
+        val = product;
       }
     }
 
@@ -848,23 +989,28 @@ export class ProjectFormEntries implements OnInit {
         col.label.toLowerCase().includes('€') ||
         col.label.toLowerCase().includes('[eur]');
 
+      const isCostSheet =
+        entry?.form_code === 'FORM_10_COST_SHEET' ||
+        (typeof this.isCostSheet === 'function' ? this.isCostSheet() : false);
+
       let sym = '₹';
       let locale = 'en-IN';
 
       if (isEur) {
         sym = '€';
         locale = 'en-US';
+      } else if (isCostSheet) {
+        sym = '₹';
+        locale = 'en-IN';
       } else {
-        let currencyUnit = (row['currency_unit'] || row['currency'] || '') as string;
-        if (currencyUnit && currencyUnit !== 'EUR') {
+        const currencyUnit = String(row['currency_unit'] || row['currency'] || '').trim().toUpperCase();
+        if (currencyUnit) {
           sym = getCurrencySymbol(currencyUnit);
           locale = currencyUnit === 'INR' ? 'en-IN' : 'en-US';
-        } else if (entry && this.getEntryCurrencyUnit(entry) !== 'EUR') {
+        } else if (entry) {
+          const entryUnit = this.getEntryCurrencyUnit(entry);
           sym = this.getEntryCurrencySymbol(entry);
-          locale = this.getEntryCurrencyUnit(entry) === 'INR' ? 'en-IN' : 'en-US';
-        } else {
-          sym = '₹';
-          locale = 'en-IN';
+          locale = entryUnit === 'INR' ? 'en-IN' : 'en-US';
         }
       }
 
@@ -920,16 +1066,21 @@ export class ProjectFormEntries implements OnInit {
       totalColKey = cols.find((c) => c.type === 'currency')?.key;
     }
 
+    const qKey = def?.tableConfig?.quantityKey || 'quantity';
+    const pKey = def?.tableConfig?.unitPriceKey || 'unit_price';
+
     let sum = 0;
     let hasValid = false;
     for (const it of items) {
       let val = totalColKey ? Number(it[totalColKey]) : NaN;
       if (isNaN(val) || val === 0) {
-        // Fallback: quantity * unit_price if item row only has quantity & unit_price
-        const q = Number(it['quantity'] ?? it['qty']);
-        const up = Number(it['unit_price'] ?? it['rate'] ?? it['price']);
-        if (!isNaN(q) && !isNaN(up) && q > 0 && up > 0) {
-          val = q * up;
+        // Fallback: quantity * unit_price / unit_weight if item row only has quantity & unit value
+        const product = calculateRowProduct(
+          it[qKey] ?? it['quantity'] ?? it['qty'],
+          it[pKey] ?? it['unit_price'] ?? it['unit_weight'] ?? it['rate'] ?? it['price'],
+        );
+        if (product !== null && product > 0) {
+          val = product;
         }
       }
       if (!isNaN(val)) {
@@ -940,9 +1091,17 @@ export class ProjectFormEntries implements OnInit {
     return hasValid ? sum : null;
   }
 
+  isWeightTotalTable(): boolean {
+    const def = typeof this.formDefinition === 'function' ? this.formDefinition() : null;
+    return isNonCurrencyTableTotal(def?.tableConfig) && def?.tableConfig?.totalKey === 'total_weight';
+  }
+
   getTableTotalFormatted(entry: ProjectStep): string | null {
     const total = this.calculateTableTotal(entry);
     if (total === null) return null;
+    if (this.isWeightTotalTable()) {
+      return `${total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} kg`;
+    }
     const sym = this.getEntryCurrencySymbol(entry);
     const unit = this.getEntryCurrencyUnit(entry);
     const locale = sym === '₹' || unit === 'INR' ? 'en-IN' : 'en-US';

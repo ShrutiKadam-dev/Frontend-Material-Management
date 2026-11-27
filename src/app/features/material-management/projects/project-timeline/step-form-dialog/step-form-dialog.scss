@@ -421,6 +421,25 @@
   flex: 1 1 auto;
 }
 
+.table-currency-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  .table-currency-label {
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  :deep(.table-currency-select) {
+    min-width: 112px;
+    height: 32px;
+    font-size: 12.5px;
+  }
+}
+
 .table-totals-group {
   display: flex;
   align-items: center;

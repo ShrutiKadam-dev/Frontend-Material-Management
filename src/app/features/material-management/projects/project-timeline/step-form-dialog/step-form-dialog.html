@@ -348,6 +348,16 @@
           }
         </div>
         }
+
+        @if (def.tableConfig?.hasCurrencySelect) {
+        <div class="input-col col-span-2">
+          <label for="field_currency_unit" class="input-label">Currency</label>
+          <p-select inputId="field_currency_unit" [options]="currencyOptions" optionLabel="label" optionValue="value"
+            formControlName="currency_unit" (onChange)="onCurrencyChange($event.value)" appendTo="body"
+            styleClass="w-full" ariaLabel="Select currency for material values">
+          </p-select>
+        </div>
+        }
       </form>
     </div>
     }
@@ -642,6 +652,11 @@
               <span class="total-lbl">Gross (Incl. GST):</span>
               <strong class="total-amt">{{ tableCurrencySymbol() }}{{ tableGrossTotalSum() | number:'1.2-2' }}</strong>
             </div>
+            } @else if (isWeightTable()) {
+            <div class="table-total-pill" title="Total Material Weight (kg)">
+              <span class="total-lbl">Total Weight:</span>
+              <strong class="total-amt">{{ tableTotalSum() | number:'1.2-2' }} kg</strong>
+            </div>
             } @else {
             <div class="table-total-pill" [title]="isCostSheet() ? 'Total Net Amount' : 'Net Total'">
               <span class="total-lbl">{{ isCostSheet() ? 'Total Net Amount:' : 'Net Total:' }}</span>
@@ -652,6 +667,16 @@
           }
 
           <div class="table-actions-group">
+            @if (hasCurrencySelection(def)) {
+            <div class="table-currency-control">
+              <label for="table-currency-select" class="table-currency-label">Currency</label>
+              <p-select inputId="table-currency-select" [options]="currencyOptions" optionLabel="label"
+                optionValue="value" [ngModel]="selectedCurrency()" [ngModelOptions]="{ standalone: true }"
+                (onChange)="onCurrencyChange($event.value)" appendTo="body" styleClass="table-currency-select"
+                ariaLabel="Select currency for material values">
+              </p-select>
+            </div>
+            }
             @if (def.formCode === 'FORM_02_PQB_BID_DOCUMENT' || def.formCode === 'FORM_04_LTE' || def.formCode === 'FORM_33_STE') {
             <button pButton type="button" icon="pi pi-sync" [label]="pqbFetchButtonLabel()"
               class="p-button-outlined p-button-secondary p-button-sm fetch-quotation-btn"
@@ -732,7 +757,11 @@
                 <span class="row-seq-num">{{ rIdx + 1 }}</span>
                 } @else if (col.key === tbl.totalKey && tbl.autoCalculateTotal) {
                 <span class="row-total-display">
-                  {{ tableCurrencySymbol() }} {{ (rowGroup.get(col.key)?.value || 0) | number:'1.2-2' }}
+                  @if (isWeightTable()) {
+                    {{ (rowGroup.get(col.key)?.value || 0) | number:'1.2-2' }} kg
+                  } @else {
+                    {{ tableCurrencySymbol() }} {{ (rowGroup.get(col.key)?.value || 0) | number:'1.2-2' }}
+                  }
                 </span>
                 } @else if (col.type === 'currency' || col.type === 'number') {
                 <input type="number" [formControlName]="col.key" (input)="onTableCellChange(rIdx)"
@@ -837,6 +866,16 @@
               </td>
               <td class="text-right total-cell-val gross-val">
                 <strong>{{ tableCurrencySymbol() }} {{ tableGrossTotalSum() | number:'1.2-2' }}</strong>
+              </td>
+              <td></td>
+            </tr>
+            } @else if (isWeightTable()) {
+            <tr class="table-summary-row">
+              <td [attr.colspan]="tbl.columns.length - 1" class="text-right">
+                <strong>Total Weight (kg):</strong>
+              </td>
+              <td class="text-right total-cell-val">
+                <strong>{{ tableTotalSum() | number:'1.2-2' }} kg</strong>
               </td>
               <td></td>
             </tr>

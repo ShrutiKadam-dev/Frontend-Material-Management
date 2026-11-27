@@ -399,6 +399,32 @@
   }
 }
 
+.card-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.table-currency-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  .table-currency-label {
+    color: #475569;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  :deep(.table-currency-select) {
+    min-width: 118px;
+    height: 34px;
+    font-size: 13px;
+  }
+}
+
 .currency-compound-wrap {
   align-items: center;
   display: flex;

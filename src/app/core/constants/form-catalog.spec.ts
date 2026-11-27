@@ -807,5 +807,40 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       expect(resolveStepFormCode({ step_name: 'Bid Document - Pre-Qualification Bid' })).toBe('FORM_02_PQB_BID_DOCUMENT');
       expect(resolveStepFormCode({ step_number: 8 })).toBe('FORM_14_PURCHASE_ORDER');
     });
+
+    it('should enable tableConfig.hasCurrencySelect on Bid Document, NAC, and Purchase Order forms', () => {
+      const currencyEnabledCodes = [
+        'FORM_05_NAC',
+        'FORM_14_PURCHASE_ORDER',
+        'FORM_15_BID_DOCUMENT',
+        'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
+        'FORM_31_BID_DOC_LTE',
+        'FORM_34_BID_DOC_STE',
+        'FORM_36_BID_DOC_ICB',
+      ];
+
+      for (const code of currencyEnabledCodes) {
+        const def = getFormDefinition(code);
+        expect(def?.tableConfig?.hasCurrencySelect, `${code} should enable tableConfig.hasCurrencySelect`).toBe(true);
+      }
+    });
+
+    it("should configure FORM_19_SUPPLIER_PACKING_LIST Material Details with Quantity and auto-calculated Total Weight (kg)", () => {
+      const def = getFormDefinition('FORM_19_SUPPLIER_PACKING_LIST')!;
+      expect(def).toBeDefined();
+      expect(def.tableConfig?.title).toBe('Material Details');
+      expect(def.tableConfig?.autoCalculateTotal).toBe(true);
+      expect(def.tableConfig?.quantityKey).toBe('quantity');
+      expect(def.tableConfig?.unitPriceKey).toBe('unit_weight');
+      expect(def.tableConfig?.totalKey).toBe('total_weight');
+      expect(def.tableConfig?.columns.map((c) => c.key)).toEqual([
+        'sr_no',
+        'description',
+        'hsn_sac',
+        'quantity',
+        'unit_weight',
+        'total_weight',
+      ]);
+    });
   });
 });

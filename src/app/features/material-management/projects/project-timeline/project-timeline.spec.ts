@@ -635,5 +635,50 @@ describe('ProjectTimeline getStepDate', () => {
         'Step 3',
       ]);
     });
+
+    it('should not remove steps without ids that share step_number when deleting a step with an id', () => {
+      const comp = Object.create(ProjectTimeline.prototype);
+      const stepWithId: ProjectStep = {
+        id: 10,
+        project_id: 1,
+        step_number: 2,
+        form_code: 'FORM_09_RFQ',
+        step_name: 'RFQ 1',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        data: null,
+      };
+      const stepWithoutId: ProjectStep = {
+        id: null,
+        project_id: 1,
+        step_number: 2,
+        form_code: 'FORM_11_SUPPLIER_QUOTATION',
+        step_name: 'Quotation',
+        description: '',
+        status: 'pending',
+        progress_percentage: 0,
+        completed_at: null,
+        data: null,
+      };
+
+      let currentSteps = [stepWithId, stepWithoutId];
+      comp.steps = {
+        update: (fn: (cur: ProjectStep[]) => ProjectStep[]) => {
+          currentSteps = fn(currentSteps);
+        },
+        set: (next: ProjectStep[]) => {
+          currentSteps = next;
+        },
+      };
+      comp.selectedStepForForm = () => stepWithId;
+      comp.selectedStepForForm.set = () => {};
+      comp.projectIdNumber = () => 0;
+
+      (comp as any).onStepDeleted(10);
+
+      expect(currentSteps).toEqual([stepWithoutId]);
+    });
   });
 });

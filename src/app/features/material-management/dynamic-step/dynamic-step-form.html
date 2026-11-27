@@ -249,9 +249,21 @@
           </div>
         </div>
 
-        <button pButton type="button" icon="pi pi-plus" label="Add Item Row"
-          class="p-button-outlined p-button-sm add-row-btn" (click)="addTableRow()">
-        </button>
+        <div class="card-header-actions">
+          @if (hasCurrencySelection(def)) {
+          <div class="table-currency-control">
+            <label for="dynamic-table-currency" class="table-currency-label">Currency</label>
+            <p-select inputId="dynamic-table-currency" [options]="currencyOptions" optionLabel="label"
+              optionValue="value" [ngModel]="selectedCurrency()" [ngModelOptions]="{ standalone: true }"
+              (onChange)="onCurrencyChange($event.value)" appendTo="body" styleClass="table-currency-select"
+              ariaLabel="Select currency for material values">
+            </p-select>
+          </div>
+          }
+          <button pButton type="button" icon="pi pi-plus" label="Add Item Row"
+            class="p-button-outlined p-button-sm add-row-btn" (click)="addTableRow()">
+          </button>
+        </div>
       </div>
 
       <div class="table-container">
@@ -269,6 +281,15 @@
             <tr [formGroup]="$any(rowGroup)">
               @for (col of tableCfg.columns; track col.key) {
               <td>
+                @if (col.key === tableCfg.totalKey && tableCfg.autoCalculateTotal) {
+                  <span class="row-total-display">
+                    @if (isWeightTable()) {
+                      {{ (rowGroup.get(col.key)?.value || 0) | number:'1.2-2' }} kg
+                    } @else {
+                      {{ tableCurrencySymbol() }} {{ (rowGroup.get(col.key)?.value || 0) | number:'1.2-2' }}
+                    }
+                  </span>
+                } @else {
                 @switch (col.type) {
                 @case ('number') {
                 <input pInputText type="number" [formControlName]="col.key" (input)="onTableCellChange(rIdx)"
@@ -284,6 +305,7 @@
                 }
                 @default {
                 <input pInputText type="text" [formControlName]="col.key" class="table-cell-input" />
+                }
                 }
                 }
               </td>
@@ -339,6 +361,16 @@
               </td>
               <td class="total-value-cell gross-val-highlight">
                 <strong>{{ tableCurrencySymbol() }} {{ tableGrossTotalSum() | number:'1.2-2' }}</strong>
+              </td>
+              <td></td>
+            </tr>
+            } @else if (isWeightTable()) {
+            <tr class="table-summary-row">
+              <td [attr.colspan]="tableCfg.columns.length - 1" class="text-right">
+                <strong>Total Weight (kg):</strong>
+              </td>
+              <td class="total-value-cell">
+                <strong>{{ tableTotalSum() | number:'1.2-2' }} kg</strong>
               </td>
               <td></td>
             </tr>

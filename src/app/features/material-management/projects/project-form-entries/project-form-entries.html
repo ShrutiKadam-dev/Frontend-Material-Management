@@ -214,7 +214,8 @@
 
     <!-- ── 4. Entries Cards List ─────────────────────────────────────── -->
     <div class="entries-list-container" role="feed" [attr.aria-label]="(formDefinition()?.name || 'Form') + ' entries'">
-      @for (entry of filteredEntries(); track (entry.id || entry.step_number); let idx = $index) {
+      @for (entry of filteredEntries(); track trackStep(entry); let idx = $index) {
+        @let entryNum = getEntryNumber(entry, idx);
         @if (isCostSheet()) {
           @let cs = getCostSheetData(entry);
           <article class="entry-card app-panel" [attr.aria-labelledby]="'entry-heading-' + (entry.id || idx)">
@@ -224,10 +225,10 @@
               <div class="ec-header-left">
                 <span class="ec-num-badge">
                   <i class="pi pi-calculator" aria-hidden="true"></i>
-                  <span>Cost Sheet #{{ idx + 1 }}</span>
+                  <span>Cost Sheet #{{ entryNum }}</span>
                 </span>
                 <h2 [id]="'entry-heading-' + (entry.id || idx)" class="ec-entry-title">
-                  {{ cs.title || (formDefinition()?.name + ' (Entry #' + (idx + 1) + ')') }}
+                  {{ cs.title || (formDefinition()?.name + ' (Entry #' + entryNum + ')') }}
                 </h2>
                 <span class="ec-meta-pill ec-meta-pill--date">
                   <i class="pi pi-calendar" aria-hidden="true"></i>
@@ -499,10 +500,10 @@
             <div class="ec-header-left">
               <span class="ec-num-badge">
                 <i class="pi pi-bookmark" aria-hidden="true"></i>
-                <span>Entry #{{ idx + 1 }}</span>
+                <span>Entry #{{ entryNum }}</span>
               </span>
               <h2 [id]="'entry-heading-' + (entry.id || idx)" class="ec-entry-title">
-                {{ entry.step_name || (formDefinition()?.name + ' (Entry #' + (idx + 1) + ')') }}
+                {{ entry.step_name || (formDefinition()?.name + ' (Entry #' + entryNum + ')') }}
               </h2>
               <span class="ec-meta-pill ec-meta-pill--date">
                 <i class="pi pi-calendar" aria-hidden="true"></i>
@@ -613,7 +614,7 @@
                         <span class="strip-title">Attached Documents ({{ getEntryAttachments(entry).length }})</span>
                       </div>
                       <div class="strip-chips-list">
-                        @for (att of getEntryAttachments(entry); track att.name) {
+                        @for (att of getEntryAttachments(entry); track $index) {
                           <div class="modern-att-chip">
                             <i [class]="getFileIcon(att.name)" class="mac-icon" aria-hidden="true"></i>
                             <span class="mac-filename" [title]="att.name">{{ att.name }}</span>
@@ -768,7 +769,7 @@
                         } @else {
                           <tr class="table-total-row">
                             <td [attr.colspan]="getEntryTableColumns(entry).length - 1" class="total-label-cell">
-                              Total ({{ getTableItems(entry).length }} {{ getTableItems(entry).length === 1 ? 'item' : 'items' }})
+                              {{ isWeightTotalTable() ? 'Total Weight' : 'Total' }} ({{ getTableItems(entry).length }} {{ getTableItems(entry).length === 1 ? 'item' : 'items' }})
                             </td>
                             <td class="total-val-cell">
                               {{ getTableTotalFormatted(entry) }}

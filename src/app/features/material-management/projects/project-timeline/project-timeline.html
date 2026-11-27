@@ -150,7 +150,7 @@
   <!-- ── 3. High-Density, Perfectly Aligned Vertical Timeline ─────────── -->
   <div class="vertical-timeline-card app-panel">
     <ol class="project-steps-timeline">
-      @for (step of orderedSteps(); track (step.id || step.step_number); let i = $index; let isLastStep = $last; let isFirstStep = $first) {
+      @for (step of orderedSteps(); track trackStep(step); let i = $index; let isLastStep = $last; let isFirstStep = $first) {
       <li class="timeline-row" [class.timeline-row--completed]="step.status === 'completed'"
         [class.timeline-row--active]="step.status === 'in_progress'"
         [class.timeline-row--pending]="step.status === 'pending' || step.status === 'skipped'"

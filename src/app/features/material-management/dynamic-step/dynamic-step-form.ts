@@ -66,6 +66,7 @@ import {
   sanitizePayloadDates,
 } from '../../../core/utils/date.utils';
 import {
+  calculateRowProduct,
   calculateTableTotalsWithGst,
   cleanTableItems,
   extractGstRate,
@@ -73,9 +74,11 @@ import {
   getTableRowCellValue,
   hasGstConfigured,
   isCustomerField,
+  isNonCurrencyTableTotal,
   isProjectTitleField,
   isSupplierField,
   isTableRowEmpty,
+  supportsCurrencySelect,
   toValidDate,
   validateDateSequence,
 } from '../../../core/utils/form.utils';
@@ -302,10 +305,18 @@ export class DynamicStepForm implements OnInit {
     return calculateTableTotalsWithGst(net, this.tableGstRate(), explicitGst).total_gross_amount;
   });
 
+  protected readonly isNonCurrencyTotal = computed(() =>
+    isNonCurrencyTableTotal(this.formDefinition()?.tableConfig),
+  );
+
+  protected readonly isWeightTable = computed(
+    () => this.isNonCurrencyTotal() && this.formDefinition()?.tableConfig?.totalKey === 'total_weight',
+  );
+
   protected readonly hasTableGst = computed(() => {
     this.formVersion();
     const def = this.formDefinition();
-    if (def?.formCode === 'FORM_10_COST_SHEET') {
+    if (def?.formCode === 'FORM_10_COST_SHEET' || isNonCurrencyTableTotal(def?.tableConfig)) {
       return false;
     }
     const formVals = (this.formGroup()?.value || {}) as Record<string, unknown>;
@@ -323,8 +334,7 @@ export class DynamicStepForm implements OnInit {
     if (def?.formCode === 'FORM_10_COST_SHEET') {
       return '€';
     }
-    const hasCurrencySelect = def?.fields.some((f) => this.isCurrencyWithSelect(f));
-    if (hasCurrencySelect) {
+    if (supportsCurrencySelect(def)) {
       return this.selectedCurrencySymbol();
     }
     return '₹';
@@ -332,6 +342,10 @@ export class DynamicStepForm implements OnInit {
 
   protected isCurrencyWithSelect(field: FormFieldDefinition): boolean {
     return Boolean(field.hasCurrencySelect || field.key === 'quotation_value');
+  }
+
+  protected hasCurrencySelection(def: FormDefinition | null = this.formDefinition()): boolean {
+    return supportsCurrencySelect(def);
   }
 
   protected onCurrencyChange(newCurrency: string): void {
@@ -342,6 +356,7 @@ export class DynamicStepForm implements OnInit {
     if (fg) {
       fg.get('currency_unit')?.setValue(clean, { emitEvent: false });
       fg.get('currency_symbol')?.setValue(getCurrencySymbol(clean), { emitEvent: false });
+      fg.markAsDirty?.();
     }
     this.formVersion.update((v) => v + 1);
   }
@@ -546,7 +561,7 @@ export class DynamicStepForm implements OnInit {
 
   private buildDynamicForm(def: FormDefinition, savedData: Record<string, unknown>): void {
     const controls: Record<string, FormControl> = {};
-    const hasCurrencySelectField = def.fields.some((f) => this.isCurrencyWithSelect(f));
+    const hasCurrencySelectField = supportsCurrencySelect(def);
     let detectedCurrency = 'INR';
 
     if (hasCurrencySelectField) {
@@ -776,11 +791,12 @@ export class DynamicStepForm implements OnInit {
     const pKey = def.tableConfig.unitPriceKey || 'unit_price';
     const tKey = def.tableConfig.totalKey || 'total_amount';
 
-    const qty = Number(row.get(qKey)?.value) || 0;
-    const price = Number(row.get(pKey)?.value) || 0;
+    const qtyVal = row.get(qKey)?.value;
+    const priceVal = row.get(pKey)?.value;
+    const product = calculateRowProduct(qtyVal, priceVal);
+    const total = product !== null ? product : (Number(qtyVal) || 0) * (Number(priceVal) || 0);
 
-    if (qty >= 0 && price >= 0) {
-      const total = qty * price;
+    if ((Number(qtyVal) || 0) >= 0 && (Number(priceVal) || 0) >= 0) {
       row.patchValue({ [tKey]: total }, { emitEvent: false });
     }
     this.tableVersion.update((v) => v + 1);
@@ -961,14 +977,14 @@ export class DynamicStepForm implements OnInit {
       form_code: cur.form_code,
     };
 
-    if (def?.fields.some((f) => this.isCurrencyWithSelect(f))) {
+    if (supportsCurrencySelect(def)) {
       const curVal = this.selectedCurrency();
       combinedData['currency_unit'] = curVal;
       combinedData['currency_symbol'] = getCurrencySymbol(curVal);
       combinedData['currency'] = curVal;
     }
 
-    if (def?.tableConfig?.autoCalculateTotal) {
+    if (def?.tableConfig?.autoCalculateTotal && !isNonCurrencyTableTotal(def.tableConfig)) {
       const net =
         typeof this.tableNetAmount === 'function'
           ? this.tableNetAmount()

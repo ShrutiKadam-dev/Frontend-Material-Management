@@ -708,5 +708,53 @@ describe('FormApiService', () => {
       expect(mockHttp.delete).toHaveBeenCalledWith('http://localhost:5000/api/v1/pac-tenders/101');
       expect(result).toBe(true);
     });
+
+    it('normalizeBackendEntityToStep should assign unique fallback IDs when backend records omit id', () => {
+      const rfqDef = getFormDefinition('FORM_09_RFQ')!;
+      const s1 = normalizeBackendEntityToStep({ project_id: 5, supplier_name: 'A' }, rfqDef, 5);
+      const s2 = normalizeBackendEntityToStep({ project_id: 5, supplier_name: 'B' }, rfqDef, 5);
+      const s3 = normalizeBackendEntityToStep({ project_id: 5, supplier_name: 'C' }, rfqDef, 5);
+
+      expect(s1.id).not.toBe(s2.id);
+      expect(s2.id).not.toBe(s3.id);
+      expect(s1.id).not.toBe(s3.id);
+    });
+
+    it("should compute total_weight = quantity x unit_weight for FORM_19_SUPPLIER_PACKING_LIST without injecting monetary totals", async () => {
+      const packingDef = getFormDefinition('FORM_19_SUPPLIER_PACKING_LIST')!;
+      const mockHttp = {
+        get: vi.fn(),
+        post: vi.fn().mockReturnValue(
+          of({
+            id: 202,
+            project_id: 7,
+            packing_list_no: 'PL-2026-01',
+            items: [{ sr_no: 1, description: 'Gearbox', hsn_sac: '8483', quantity: 4, unit_weight: 25.5, total_weight: 102 }],
+          }),
+        ),
+        patch: vi.fn(),
+        delete: vi.fn(),
+      };
+
+      const service = Object.create(FormApiService.prototype);
+      service.http = mockHttp;
+      service.apiBaseUrl = 'http://localhost:5000';
+
+      const created = await new Promise<ProjectStep>((resolve) => {
+        service
+          .createEntry(packingDef, 7, {
+            packing_list_no: 'PL-2026-01',
+            items: [{ sr_no: 1, description: 'Gearbox', hsn_sac: '8483', quantity: 4, unit_weight: 25.5 }],
+          })
+          .subscribe(resolve);
+      });
+
+      const [, fd] = mockHttp.post.mock.calls[0];
+      const sentData = JSON.parse(fd.get('data') as string);
+      expect(sentData.items[0].total_weight).toBe(102);
+      expect(sentData.total_net_amount).toBeUndefined();
+      expect(sentData.total_gross_amount).toBeUndefined();
+      expect(created.data?.['total_net_amount']).toBeUndefined();
+    });
   });
 });

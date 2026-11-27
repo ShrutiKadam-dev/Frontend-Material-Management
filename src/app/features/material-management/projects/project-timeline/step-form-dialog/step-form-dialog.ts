@@ -59,6 +59,7 @@ import {
   sanitizePayloadDates,
 } from '../../../../../core/utils/date.utils';
 import {
+  calculateRowProduct,
   calculateTableTotalsWithGst,
   cleanTableItems,
   extractGstRate,
@@ -66,13 +67,16 @@ import {
   getTableRowCellValue,
   hasGstConfigured,
   isCustomerField,
+  isNonCurrencyTableTotal,
   isProjectTitleField,
   isSupplierField,
   isTableRowEmpty,
+  supportsCurrencySelect,
   toValidDate,
   validateDateSequence,
 } from '../../../../../core/utils/form.utils';
 import { unwrapLatestApiRecord } from '../../../../../core/utils/api-response.utils';
+import { resolveStepEntityId } from '../../../../../core/utils/project-step.utils';
 import { Project } from '../../../../../core/models/project.model';
 import { Customer } from '../../../../../core/models/customer.model';
 import { Supplier } from '../../../../../core/models/supplier.model';
@@ -571,10 +575,18 @@ export class StepFormDialog {
     return calculateTableTotalsWithGst(net, this.tableGstRate(), explicitGst).total_gross_amount;
   });
 
+  readonly isNonCurrencyTotal = computed(() =>
+    isNonCurrencyTableTotal(this.resolvedDef()?.tableConfig),
+  );
+
+  readonly isWeightTable = computed(
+    () => this.isNonCurrencyTotal() && this.resolvedDef()?.tableConfig?.totalKey === 'total_weight',
+  );
+
   readonly hasTableGst = computed(() => {
     this.formVersion();
     const def = this.resolvedDef();
-    if (def?.formCode === 'FORM_10_COST_SHEET') {
+    if (def?.formCode === 'FORM_10_COST_SHEET' || isNonCurrencyTableTotal(def?.tableConfig)) {
       return false;
     }
     const formVals = (this.formGroup()?.value || {}) as Record<string, unknown>;
@@ -592,8 +604,7 @@ export class StepFormDialog {
     if (def?.formCode === 'FORM_10_COST_SHEET') {
       return '€';
     }
-    const hasCurrencySelect = def?.fields.some((f) => this.isCurrencyWithSelect(f));
-    if (hasCurrencySelect) {
+    if (supportsCurrencySelect(def)) {
       return this.selectedCurrencySymbol();
     }
     return '₹';
@@ -601,6 +612,10 @@ export class StepFormDialog {
 
   isCurrencyWithSelect(field: FormFieldDefinition): boolean {
     return Boolean(field.hasCurrencySelect || field.key === 'quotation_value');
+  }
+
+  hasCurrencySelection(def: FormDefinition | null = this.resolvedDef()): boolean {
+    return supportsCurrencySelect(def);
   }
 
   onCurrencyChange(newCurrency: string): void {
@@ -611,8 +626,34 @@ export class StepFormDialog {
     if (fg) {
       fg.get('currency_unit')?.setValue(clean, { emitEvent: false });
       fg.get('currency_symbol')?.setValue(getCurrencySymbol(clean), { emitEvent: false });
+      fg.markAsDirty?.();
     }
     this.formVersion.update((v) => v + 1);
+  }
+
+  private extractStepCurrencyCode(data: Record<string, unknown> | null | undefined): string | null {
+    if (!data) return null;
+    const rawUnit = data['currency_unit'] || data['currency'];
+    if (typeof rawUnit === 'string' && rawUnit.trim()) {
+      return rawUnit.trim().toUpperCase();
+    }
+    if (typeof data['quotation_value'] === 'string' && data['quotation_value'].trim()) {
+      const parsed = parseCurrencyAmount(data['quotation_value'], 'INR');
+      if (parsed.currency) return parsed.currency.toUpperCase();
+    }
+    if (data['currency_symbol']) {
+      const sym = String(data['currency_symbol']).trim();
+      const found = Object.keys(CURRENCY_SYMBOLS).find((k) => CURRENCY_SYMBOLS[k] === sym);
+      if (found) return found;
+    }
+    if (Array.isArray(data['items']) && data['items'].length > 0) {
+      const firstItem = data['items'][0] as Record<string, unknown> | undefined;
+      const itemUnit = firstItem?.['currency_unit'] || firstItem?.['currency'];
+      if (typeof itemUnit === 'string' && itemUnit.trim()) {
+        return itemUnit.trim().toUpperCase();
+      }
+    }
+    return null;
   }
 
   getColumnLabel(col: FormTableColumn): string {
@@ -2936,6 +2977,17 @@ export class StepFormDialog {
     const fg = this.formGroup();
     let patchedGst = false;
 
+    const sourceCurrency =
+      typeof this.extractStepCurrencyCode === 'function'
+        ? this.extractStepCurrencyCode(merged)
+        : null;
+    if (sourceCurrency && fg && fg.get('currency_unit') && typeof this.onCurrencyChange === 'function') {
+      const isDefaultOrPristine = !this.step?.() && Boolean(fg.get('currency_unit')?.pristine);
+      if (showNotification || isDefaultOrPristine) {
+        this.onCurrencyChange(sourceCurrency);
+      }
+    }
+
     if (fg && gstRate !== null && fg.get('gst_pct')) {
       const curGst = fg.get('gst_pct')?.value;
       const isEmptyGst = curGst === null || curGst === undefined || curGst === '';
@@ -3887,6 +3939,17 @@ export class StepFormDialog {
         Object.keys(patchPayload).forEach((k) => fg.get(k)?.markAsDirty());
         this.formVersion.update((v) => v + 1);
         this.cdr?.markForCheck?.();
+      }
+
+      const sourceCurrency =
+        typeof this.extractStepCurrencyCode === 'function'
+          ? this.extractStepCurrencyCode(data)
+          : null;
+      if (sourceCurrency && fg.get('currency_unit') && typeof this.onCurrencyChange === 'function') {
+        const isDefaultOrPristine = !this.step?.() && Boolean(fg.get('currency_unit')?.pristine);
+        if (showNotification || isDefaultOrPristine) {
+          this.onCurrencyChange(sourceCurrency);
+        }
       }
     }
 
@@ -5790,22 +5853,11 @@ export class StepFormDialog {
   ): void {
     // 1. Dynamic Catalog Form Controls
     const controls: Record<string, FormControl> = {};
-    const hasCurrencySelectField = def.fields.some((f) => this.isCurrencyWithSelect(f));
+    const hasCurrencySelectField = supportsCurrencySelect(def);
     let detectedCurrency = 'INR';
 
     if (hasCurrencySelectField) {
-      const rawUnit = savedData['currency_unit'] || savedData['currency'];
-      const rawVal = savedData['quotation_value'];
-      if (typeof rawUnit === 'string' && rawUnit.trim()) {
-        detectedCurrency = rawUnit.trim().toUpperCase();
-      } else if (typeof rawVal === 'string' && rawVal.trim()) {
-        const parsed = parseCurrencyAmount(rawVal, 'INR');
-        if (parsed.currency) detectedCurrency = parsed.currency;
-      } else if (savedData['currency_symbol']) {
-        const sym = String(savedData['currency_symbol']).trim();
-        const found = Object.keys(CURRENCY_SYMBOLS).find((k) => CURRENCY_SYMBOLS[k] === sym);
-        if (found) detectedCurrency = found;
-      }
+      detectedCurrency = this.extractStepCurrencyCode(savedData) || 'INR';
       this.selectedCurrency.set(detectedCurrency);
     }
 
@@ -6060,12 +6112,25 @@ export class StepFormDialog {
       rowControls['id'] = new FormControl(initialData['id']);
     }
 
-    if (def.tableConfig.totalKey && !rowControls[def.tableConfig.totalKey]) {
-      const qVal = Number(initialData[def.tableConfig.quantityKey || 'quantity']) || 0;
-      const pVal = Number(initialData[def.tableConfig.unitPriceKey || 'unit_price']) || 0;
-      const initTot =
-        initialData[def.tableConfig.totalKey] !== undefined ? initialData[def.tableConfig.totalKey] : qVal * pVal;
-      rowControls[def.tableConfig.totalKey] = new FormControl(initTot);
+    if (def.tableConfig.autoCalculateTotal && def.tableConfig.totalKey) {
+      const qVal = initialData[def.tableConfig.quantityKey || 'quantity'];
+      const pVal = initialData[def.tableConfig.unitPriceKey || 'unit_price'];
+      const existingTotal = initialData[def.tableConfig.totalKey];
+      const computed =
+        existingTotal !== undefined && existingTotal !== null && existingTotal !== ''
+          ? existingTotal
+          : (calculateRowProduct(qVal, pVal) ?? (rowControls[def.tableConfig.totalKey] ? '' : 0));
+
+      if (!rowControls[def.tableConfig.totalKey]) {
+        rowControls[def.tableConfig.totalKey] = new FormControl(computed);
+      } else if (
+        (rowControls[def.tableConfig.totalKey].value === '' ||
+          rowControls[def.tableConfig.totalKey].value === null ||
+          rowControls[def.tableConfig.totalKey].value === undefined) &&
+        computed !== ''
+      ) {
+        rowControls[def.tableConfig.totalKey].setValue(computed, { emitEvent: false });
+      }
     }
 
     return new FormGroup(rowControls);
@@ -6080,7 +6145,9 @@ export class StepFormDialog {
     if (key === 'unit') return '90px';
     if (key === 'quantity') return '110px';
     if (key === 'unit_price') return '130px';
+    if (key === 'unit_weight') return '135px';
     if (key === 'total_price' || key === 'total_amount') return '140px';
+    if (key === 'total_weight') return '145px';
     if (key === 'delivery_date') return '150px';
     return defaultWidth || 'auto';
   }
@@ -6093,7 +6160,9 @@ export class StepFormDialog {
     if (key === 'unit') return '80px';
     if (key === 'quantity') return '100px';
     if (key === 'unit_price') return '120px';
+    if (key === 'unit_weight') return '125px';
     if (key === 'total_price' || key === 'total_amount') return '130px';
+    if (key === 'total_weight') return '135px';
     if (key === 'delivery_date') return '140px';
     return '100px';
   }
@@ -6139,11 +6208,12 @@ export class StepFormDialog {
     const pKey = def.tableConfig.unitPriceKey || 'unit_price';
     const tKey = def.tableConfig.totalKey || 'total_amount';
 
-    const qty = Number(row.get(qKey)?.value) || 0;
-    const price = Number(row.get(pKey)?.value) || 0;
+    const qtyVal = row.get(qKey)?.value;
+    const priceVal = row.get(pKey)?.value;
+    const product = calculateRowProduct(qtyVal, priceVal);
+    const total = product !== null ? product : (Number(qtyVal) || 0) * (Number(priceVal) || 0);
 
-    if (qty >= 0 && price >= 0) {
-      const total = qty * price;
+    if ((Number(qtyVal) || 0) >= 0 && (Number(priceVal) || 0) >= 0) {
       if (!row.contains(tKey)) {
         row.addControl(tKey, new FormControl(total));
       } else {
@@ -6405,14 +6475,14 @@ export class StepFormDialog {
       combinedData['quantity_items'] = this.corrigendumQuantityItems();
     }
 
-    if (def.fields.some((f) => this.isCurrencyWithSelect(f))) {
+    if (supportsCurrencySelect(def)) {
       const cur = this.selectedCurrency();
       combinedData['currency_unit'] = cur;
       combinedData['currency_symbol'] = getCurrencySymbol(cur);
       combinedData['currency'] = cur;
     }
 
-    if (def.tableConfig?.autoCalculateTotal) {
+    if (def.tableConfig?.autoCalculateTotal && !isNonCurrencyTableTotal(def.tableConfig)) {
       const net =
         typeof this.tableNetAmount === 'function'
           ? this.tableNetAmount()
@@ -6715,39 +6785,56 @@ export class StepFormDialog {
   }
 
   confirmDelete(): void {
+    if (typeof this.deleting === 'function' && this.deleting()) return;
+
     const pId = this.projectId();
     const existingStep = this.step();
     if (!pId || !existingStep) return;
 
-    this.deleting.set(true);
-    const stepId = existingStep.id || existingStep.step_number;
+    const stepId = resolveStepEntityId(existingStep);
     const def = this.resolvedDef();
+    if (stepId === null || !def) {
+      this.deleteConfirmVisible.set(false);
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Delete Failed',
+        detail: 'Could not remove step. Please try again.',
+      });
+      return;
+    }
 
-    const delete$ = def
-      ? this.formApiService.deleteEntry(def, pId, stepId)
-      : of(false);
+    this.deleting.set(true);
 
-    delete$.subscribe({
-      next: () => {
-        this.deleting.set(false);
-        this.deleteConfirmVisible.set(false);
-        this.messageService.add({
-          severity: 'info',
-          summary: 'Step Removed',
-          detail: `${existingStep.step_name} was removed from the project.`,
-        });
-        this.stepDeleted.emit(stepId);
-        this.close();
-      },
-      error: () => {
-        this.deleting.set(false);
-        this.messageService.add({
-          severity: 'error',
-          summary: 'Delete Failed',
-          detail: 'Could not remove step. Please try again.',
-        });
-      },
-    });
+    this.formApiService
+      .deleteEntry(def, pId, stepId)
+      .pipe(finalize(() => this.deleting.set(false)))
+      .subscribe({
+        next: (deleted) => {
+          if (deleted === false) {
+            this.messageService.add({
+              severity: 'error',
+              summary: 'Delete Failed',
+              detail: 'Could not remove step. Please try again.',
+            });
+            return;
+          }
+          this.deleteConfirmVisible.set(false);
+          this.messageService.add({
+            severity: 'info',
+            summary: 'Step Removed',
+            detail: `${existingStep.step_name} was removed from the project.`,
+          });
+          this.stepDeleted.emit(stepId);
+          this.close();
+        },
+        error: () => {
+          this.messageService.add({
+            severity: 'error',
+            summary: 'Delete Failed',
+            detail: 'Could not remove step. Please try again.',
+          });
+        },
+      });
   }
 
   close(): void {

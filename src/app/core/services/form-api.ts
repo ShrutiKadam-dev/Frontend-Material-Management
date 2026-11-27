@@ -7,19 +7,104 @@ import { ProjectStep, ProjectStepRemark, StepStatus } from '../models/project-st
 import { FormDefinition, getFormDefinition } from '../constants/form-catalog';
 import { formatLocalDate, sanitizePayloadDates } from '../utils/date.utils';
 import {
+  calculateRowProduct,
   calculateTableTotalsWithGst,
   cleanTableItems,
   extractGstRate,
+  isNonCurrencyTableTotal,
   isTableRowEmpty,
 } from '../utils/form.utils';
 import { unwrapLatestApiRecord } from '../utils/api-response.utils';
+
+let fallbackEntityCounter = 0;
+
+function nextFallbackStepId(): number {
+  fallbackEntityCounter = (fallbackEntityCounter + 1) % 1000;
+  return Date.now() * 1000 + fallbackEntityCounter;
+}
+
+function enrichAutoCalculatedItems(
+  items: Array<Record<string, unknown>>,
+  formDef: FormDefinition,
+): Array<Record<string, unknown>> {
+  const cfg = formDef.tableConfig;
+  if (!cfg?.autoCalculateTotal || !cfg.quantityKey || !cfg.unitPriceKey || !cfg.totalKey) {
+    return items;
+  }
+  const qKey = cfg.quantityKey;
+  const pKey = cfg.unitPriceKey;
+  const tKey = cfg.totalKey;
+
+  return items.map((row) => {
+    const existingTotal = row[tKey];
+    if (existingTotal !== undefined && existingTotal !== null && existingTotal !== '') {
+      return row;
+    }
+    const product = calculateRowProduct(row[qKey], row[pKey]);
+    return product !== null ? { ...row, [tKey]: product } : row;
+  });
+}
+
+function applyAutoCalculatedTableTotals(
+  target: Record<string, unknown>,
+  items: Array<Record<string, unknown>>,
+  formDef: FormDefinition,
+  includeTotalAmountFallback: boolean,
+): void {
+  if (!formDef.tableConfig?.autoCalculateTotal || isNonCurrencyTableTotal(formDef.tableConfig)) {
+    return;
+  }
+
+  const tKey = formDef.tableConfig.totalKey || 'total_amount';
+  const computedNet = items.reduce((sum, row) => sum + (Number(row[tKey]) || 0), 0);
+  const existingNet =
+    target['total_net_amount'] !== undefined && target['total_net_amount'] !== null && target['total_net_amount'] !== ''
+      ? Number(target['total_net_amount'])
+      : undefined;
+  const netTotal = existingNet !== undefined && !isNaN(existingNet) ? existingNet : computedNet;
+  target['total_net_amount'] = netTotal;
+
+  if (formDef.formCode !== 'FORM_10_COST_SHEET') {
+    const rate = extractGstRate(target, formDef.fields);
+    const explicitGst =
+      target['gst_amount'] !== undefined && target['gst_amount'] !== null && target['gst_amount'] !== ''
+        ? Number(target['gst_amount'])
+        : null;
+    const totals = calculateTableTotalsWithGst(netTotal, rate, explicitGst);
+
+    if (
+      target['total_gross_amount'] === undefined ||
+      target['total_gross_amount'] === null ||
+      target['total_gross_amount'] === '' ||
+      isNaN(Number(target['total_gross_amount']))
+    ) {
+      target['total_gross_amount'] = totals.total_gross_amount;
+    }
+    if (
+      totals.has_gst &&
+      (target['gst_amount'] === undefined ||
+        target['gst_amount'] === null ||
+        target['gst_amount'] === '' ||
+        isNaN(Number(target['gst_amount'])))
+    ) {
+      target['gst_amount'] = totals.gst_amount;
+    }
+    if (includeTotalAmountFallback && target['total_amount'] === undefined) {
+      target['total_amount'] = totals.has_gst ? totals.total_gross_amount : netTotal;
+    }
+  } else {
+    if (target['total_amount_eur'] === undefined || target['total_amount_eur'] === null || target['total_amount_eur'] === 0) {
+      target['total_amount_eur'] = netTotal;
+    }
+  }
+}
 
 export function normalizeBackendEntityToStep(
   item: Record<string, unknown>,
   formDef: FormDefinition,
   projectId: number,
 ): ProjectStep {
-  const stepId = Number(item['id']) || Date.now();
+  const stepId = Number(item['id']) || nextFallbackStepId();
   const rawStatus = String(item['status'] || 'completed').toLowerCase();
   const status: StepStatus =
     rawStatus === 'in_progress' || rawStatus === 'pending' || rawStatus === 'skipped'
@@ -77,11 +162,14 @@ export function normalizeBackendEntityToStep(
     rawTableItems = (item['output'] as Record<string, unknown>)['items'] as unknown[];
   }
 
-  const normalizedTableItems: Array<Record<string, unknown>> = Array.isArray(rawTableItems)
-    ? (rawTableItems as Array<Record<string, unknown>>)
-        .filter((r) => !isTableRowEmpty(r))
-        .map((r, idx): Record<string, unknown> => ({ ...r, sr_no: r['sr_no'] ?? idx + 1 }))
-    : [];
+  const normalizedTableItems: Array<Record<string, unknown>> = enrichAutoCalculatedItems(
+    Array.isArray(rawTableItems)
+      ? (rawTableItems as Array<Record<string, unknown>>)
+          .filter((r) => !isTableRowEmpty(r))
+          .map((r, idx): Record<string, unknown> => ({ ...r, sr_no: r['sr_no'] ?? idx + 1 }))
+      : [],
+    formDef,
+  );
   const rawAttachments = (item['attachments'] || []) as unknown[];
   const rawRemarks = (item['remarks'] || []) as unknown[];
 
@@ -129,48 +217,8 @@ export function normalizeBackendEntityToStep(
     if (item['hasRateIncrease'] !== undefined) combinedData['hasRateIncrease'] = item['hasRateIncrease'];
   }
 
-  // Calculate total_net_amount and total_gross_amount for tables with autoCalculateTotal
-  if (formDef.tableConfig?.autoCalculateTotal) {
-    const tKey = formDef.tableConfig.totalKey || 'total_amount';
-    const computedNet = normalizedTableItems.reduce((sum, row) => sum + (Number(row[tKey]) || 0), 0);
-    const existingNet =
-      combinedData['total_net_amount'] !== undefined && combinedData['total_net_amount'] !== null && combinedData['total_net_amount'] !== ''
-        ? Number(combinedData['total_net_amount'])
-        : undefined;
-    const netTotal = existingNet !== undefined && !isNaN(existingNet) ? existingNet : computedNet;
-    combinedData['total_net_amount'] = netTotal;
-
-    if (formDef.formCode !== 'FORM_10_COST_SHEET') {
-      const rate = extractGstRate(combinedData, formDef.fields);
-      const explicitGst =
-        combinedData['gst_amount'] !== undefined && combinedData['gst_amount'] !== null && combinedData['gst_amount'] !== ''
-          ? Number(combinedData['gst_amount'])
-          : null;
-      const totals = calculateTableTotalsWithGst(netTotal, rate, explicitGst);
-
-      if (
-        combinedData['total_gross_amount'] === undefined ||
-        combinedData['total_gross_amount'] === null ||
-        combinedData['total_gross_amount'] === '' ||
-        isNaN(Number(combinedData['total_gross_amount']))
-      ) {
-        combinedData['total_gross_amount'] = totals.total_gross_amount;
-      }
-      if (
-        totals.has_gst &&
-        (combinedData['gst_amount'] === undefined ||
-          combinedData['gst_amount'] === null ||
-          combinedData['gst_amount'] === '' ||
-          isNaN(Number(combinedData['gst_amount'])))
-      ) {
-        combinedData['gst_amount'] = totals.gst_amount;
-      }
-    } else {
-      if (combinedData['total_amount_eur'] === undefined || combinedData['total_amount_eur'] === null || combinedData['total_amount_eur'] === 0) {
-        combinedData['total_amount_eur'] = netTotal;
-      }
-    }
-  }
+  // Calculate total_net_amount and total_gross_amount for monetary tables with autoCalculateTotal
+  applyAutoCalculatedTableTotals(combinedData, normalizedTableItems, formDef, false);
 
   const rawStepNumber = item['step_number'] ?? item['step_order'];
   const stepNumber =
@@ -360,7 +408,7 @@ export class FormApiService {
 
     const endpointUrl = `${this.apiBaseUrl}${formDef.apiEndpoint}`;
     const rawItems = (payload['items'] ?? []) as Array<Record<string, unknown>>;
-    const cleanedItems = cleanTableItems(rawItems);
+    const cleanedItems = enrichAutoCalculatedItems(cleanTableItems(rawItems), formDef);
     const bodyPayload: Record<string, unknown> = {
       project_id: projectId,
       ...payload,
@@ -387,37 +435,7 @@ export class FormApiService {
       };
     }
 
-    if (formDef.tableConfig?.autoCalculateTotal) {
-      const tKey = formDef.tableConfig.totalKey || 'total_amount';
-      const computedNet = cleanedItems.reduce((sum, row) => sum + (Number(row[tKey]) || 0), 0);
-      const existingNet =
-        bodyPayload['total_net_amount'] !== undefined && bodyPayload['total_net_amount'] !== null && bodyPayload['total_net_amount'] !== ''
-          ? Number(bodyPayload['total_net_amount'])
-          : undefined;
-      const netTotal = existingNet !== undefined && !isNaN(existingNet) ? existingNet : computedNet;
-      bodyPayload['total_net_amount'] = netTotal;
-
-      if (formDef.formCode !== 'FORM_10_COST_SHEET') {
-        const rate = extractGstRate(bodyPayload, formDef.fields);
-        const explicitGst =
-          bodyPayload['gst_amount'] !== undefined && bodyPayload['gst_amount'] !== null && bodyPayload['gst_amount'] !== ''
-            ? Number(bodyPayload['gst_amount'])
-            : null;
-        const totals = calculateTableTotalsWithGst(netTotal, rate, explicitGst);
-
-        if (bodyPayload['total_gross_amount'] === undefined || bodyPayload['total_gross_amount'] === null || bodyPayload['total_gross_amount'] === '') {
-          bodyPayload['total_gross_amount'] = totals.total_gross_amount;
-        }
-        if (totals.has_gst && (bodyPayload['gst_amount'] === undefined || bodyPayload['gst_amount'] === null || bodyPayload['gst_amount'] === '')) {
-          bodyPayload['gst_amount'] = totals.gst_amount;
-        }
-        if (bodyPayload['total_amount'] === undefined) {
-          bodyPayload['total_amount'] = totals.has_gst ? totals.total_gross_amount : netTotal;
-        }
-      } else {
-        bodyPayload['total_amount_eur'] = netTotal;
-      }
-    }
+    applyAutoCalculatedTableTotals(bodyPayload, cleanedItems, formDef, true);
 
     const sanitizedBody = sanitizePayloadDates(bodyPayload, formDef.fields, formDef.tableConfig?.columns);
 
@@ -453,7 +471,7 @@ export class FormApiService {
 
     const endpointUrl = `${this.apiBaseUrl}${formDef.apiEndpoint}/${stepId}`;
     const rawItems = (payload['items'] ?? []) as Array<Record<string, unknown>>;
-    const cleanedItems = cleanTableItems(rawItems);
+    const cleanedItems = enrichAutoCalculatedItems(cleanTableItems(rawItems), formDef);
     const bodyPayload: Record<string, unknown> = {
       project_id: projectId,
       ...payload,
@@ -480,37 +498,7 @@ export class FormApiService {
       };
     }
 
-    if (formDef.tableConfig?.autoCalculateTotal) {
-      const tKey = formDef.tableConfig.totalKey || 'total_amount';
-      const computedNet = cleanedItems.reduce((sum, row) => sum + (Number(row[tKey]) || 0), 0);
-      const existingNet =
-        bodyPayload['total_net_amount'] !== undefined && bodyPayload['total_net_amount'] !== null && bodyPayload['total_net_amount'] !== ''
-          ? Number(bodyPayload['total_net_amount'])
-          : undefined;
-      const netTotal = existingNet !== undefined && !isNaN(existingNet) ? existingNet : computedNet;
-      bodyPayload['total_net_amount'] = netTotal;
-
-      if (formDef.formCode !== 'FORM_10_COST_SHEET') {
-        const rate = extractGstRate(bodyPayload, formDef.fields);
-        const explicitGst =
-          bodyPayload['gst_amount'] !== undefined && bodyPayload['gst_amount'] !== null && bodyPayload['gst_amount'] !== ''
-            ? Number(bodyPayload['gst_amount'])
-            : null;
-        const totals = calculateTableTotalsWithGst(netTotal, rate, explicitGst);
-
-        if (bodyPayload['total_gross_amount'] === undefined || bodyPayload['total_gross_amount'] === null || bodyPayload['total_gross_amount'] === '') {
-          bodyPayload['total_gross_amount'] = totals.total_gross_amount;
-        }
-        if (totals.has_gst && (bodyPayload['gst_amount'] === undefined || bodyPayload['gst_amount'] === null || bodyPayload['gst_amount'] === '')) {
-          bodyPayload['gst_amount'] = totals.gst_amount;
-        }
-        if (bodyPayload['total_amount'] === undefined) {
-          bodyPayload['total_amount'] = totals.has_gst ? totals.total_gross_amount : netTotal;
-        }
-      } else {
-        bodyPayload['total_amount_eur'] = netTotal;
-      }
-    }
+    applyAutoCalculatedTableTotals(bodyPayload, cleanedItems, formDef, true);
 
     const sanitizedBody = sanitizePayloadDates(bodyPayload, formDef.fields, formDef.tableConfig?.columns);
 
