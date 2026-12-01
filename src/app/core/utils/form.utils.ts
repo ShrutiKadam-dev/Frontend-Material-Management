@@ -15,6 +15,132 @@ export function getTableRowCellValue(
 }
 
 /**
+ * Normalizes a single Cost Sheet line item by merging backend `output.items`
+ * (camelCase calculated columns) with input `items` (snake_case model columns).
+ */
+export function normalizeCostSheetItemRow(
+  outIt: Record<string, unknown>,
+  match: Record<string, unknown> = {},
+  idx = 0,
+): Record<string, unknown> {
+  return {
+    ...match,
+    ...outIt,
+    sr_no: match['sr_no'] ?? outIt['sr_no'] ?? idx + 1,
+    description:
+      outIt['itemDescription'] ||
+      outIt['description'] ||
+      match['description'] ||
+      match['itemDescription'] ||
+      '',
+    item_code:
+      outIt['itemCode'] ||
+      outIt['item_code'] ||
+      match['item_code'] ||
+      match['itemCode'] ||
+      '',
+    price_per_unit_eur:
+      outIt['pricePerUnitEur'] ??
+      outIt['price_per_unit_eur'] ??
+      match['price_per_unit_eur'] ??
+      match['pricePerUnitEur'],
+    quantity: outIt['quantity'] ?? match['quantity'],
+    total_price_eur:
+      outIt['totalPriceEur'] ??
+      outIt['total_price_eur'] ??
+      match['total_price_eur'] ??
+      match['totalPriceEur'],
+    insurance_freight_eur:
+      outIt['insuranceFreightEur'] ??
+      outIt['insurance_freight_eur'] ??
+      match['insurance_freight_eur'] ??
+      match['insuranceFreightEur'],
+    landed_cost_eur:
+      outIt['landedCostEur'] ??
+      outIt['landed_cost_eur'] ??
+      match['landed_cost_eur'] ??
+      match['landedCostEur'],
+    landed_cost_inr:
+      outIt['landedCostInr'] ??
+      outIt['landed_cost_inr'] ??
+      match['landed_cost_inr'] ??
+      match['landedCostInr'],
+    customs_duty_inr:
+      outIt['customsDutyInr'] ??
+      outIt['customs_duty_inr'] ??
+      match['customs_duty_inr'] ??
+      match['customsDutyInr'],
+    igst_inr:
+      outIt['igstInr'] ??
+      outIt['igst_inr'] ??
+      match['igst_inr'] ??
+      match['igstInr'],
+    transportation_inr:
+      outIt['transportationInr'] ??
+      outIt['transportation_inr'] ??
+      match['transportation_inr'] ??
+      match['transportationInr'],
+    financing_charges_inr:
+      outIt['financingChargesInr'] ??
+      outIt['financing_charges_inr'] ??
+      match['financing_charges_inr'] ??
+      match['financingChargesInr'],
+    total_cost_inr:
+      outIt['totalCostInr'] ??
+      outIt['total_cost_inr'] ??
+      match['total_cost_inr'] ??
+      match['totalCostInr'],
+    less_igst_inr:
+      outIt['lessIgstInr'] ??
+      outIt['less_igst_inr'] ??
+      match['less_igst_inr'] ??
+      match['lessIgstInr'],
+    margin_inr:
+      outIt['marginInr'] ??
+      outIt['margin_inr'] ??
+      match['margin_inr'] ??
+      match['marginInr'],
+    selling_price_excl_gst:
+      outIt['sellingPriceExclGst'] ??
+      outIt['selling_price_excl_gst'] ??
+      match['selling_price_excl_gst'] ??
+      match['sellingPriceExclGst'],
+    selling_price_incl_gst:
+      outIt['sellingPriceInclGst'] ??
+      outIt['selling_price_incl_gst'] ??
+      match['selling_price_incl_gst'] ??
+      match['sellingPriceInclGst'],
+  };
+}
+
+/**
+ * Merges Cost Sheet `output.items` and model `items` into canonical snake_case rows.
+ */
+export function mergeCostSheetItems(
+  outputItems: Array<Record<string, unknown>> | null | undefined,
+  modelItems: Array<Record<string, unknown>> | null | undefined,
+): Array<Record<string, unknown>> {
+  const outArr = Array.isArray(outputItems) ? outputItems : [];
+  const modArr = Array.isArray(modelItems) ? modelItems : [];
+
+  if (outArr.length > 0) {
+    return outArr.map((outIt, idx) => {
+      const match =
+        modArr.find(
+          (m) =>
+            (m['itemCode'] && (m['itemCode'] === outIt['itemCode'] || m['itemCode'] === outIt['item_code'])) ||
+            (m['item_code'] && (m['item_code'] === outIt['itemCode'] || m['item_code'] === outIt['item_code'])),
+        ) ||
+        modArr[idx] ||
+        {};
+      return normalizeCostSheetItemRow(outIt, match, idx);
+    });
+  }
+
+  return modArr.map((m, idx) => normalizeCostSheetItemRow(m, m, idx));
+}
+
+/**
  * Checks if a dynamic form line-item table row is empty (i.e. contains no actual user input).
  * Ignores metadata/sequence keys like 'sr_no' or 'id'.
  */

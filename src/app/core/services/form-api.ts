@@ -13,6 +13,7 @@ import {
   extractGstRate,
   isNonCurrencyTableTotal,
   isTableRowEmpty,
+  mergeCostSheetItems,
 } from '../utils/form.utils';
 import { unwrapLatestApiRecord } from '../utils/api-response.utils';
 
@@ -114,44 +115,18 @@ export function normalizeBackendEntityToStep(
         : 'completed';
 
   let rawTableItems: unknown[] = [];
-  if (
-    formDef.formCode === 'FORM_10_COST_SHEET' &&
-    item['output'] &&
-    typeof item['output'] === 'object' &&
-    Array.isArray((item['output'] as Record<string, unknown>)['items']) &&
-    ((item['output'] as Record<string, unknown>)['items'] as unknown[]).length > 0
-  ) {
-    const outputItems = (item['output'] as Record<string, unknown>)['items'] as Array<Record<string, unknown>>;
-    const modelItems = Array.isArray(item['items']) ? (item['items'] as Array<Record<string, unknown>>) : [];
-    rawTableItems = outputItems.map((outIt, idx) => {
-      const match = modelItems.find(
-        (m) =>
-          (m['itemCode'] && (m['itemCode'] === outIt['itemCode'] || m['itemCode'] === outIt['item_code'])) ||
-          (m['item_code'] && (m['item_code'] === outIt['itemCode'] || m['item_code'] === outIt['item_code'])),
-      ) || modelItems[idx] || {};
-      return {
-        ...match,
-        ...outIt,
-        sr_no: idx + 1,
-        description: outIt['itemDescription'] || outIt['description'] || match['description'] || '',
-        item_code: outIt['itemCode'] || outIt['item_code'] || match['item_code'] || '',
-        price_per_unit_eur: outIt['pricePerUnitEur'] ?? outIt['price_per_unit_eur'] ?? match['price_per_unit_eur'],
-        quantity: outIt['quantity'] ?? match['quantity'],
-        total_price_eur: outIt['totalPriceEur'] ?? outIt['total_price_eur'],
-        insurance_freight_eur: outIt['insuranceFreightEur'] ?? outIt['insurance_freight_eur'],
-        landed_cost_eur: outIt['landedCostEur'] ?? outIt['landed_cost_eur'],
-        landed_cost_inr: outIt['landedCostInr'] ?? outIt['landed_cost_inr'],
-        customs_duty_inr: outIt['customsDutyInr'] ?? outIt['customs_duty_inr'],
-        igst_inr: outIt['igstInr'] ?? outIt['igst_inr'],
-        transportation_inr: outIt['transportationInr'] ?? outIt['transportation_inr'],
-        financing_charges_inr: outIt['financingChargesInr'] ?? outIt['financing_charges_inr'],
-        total_cost_inr: outIt['totalCostInr'] ?? outIt['total_cost_inr'],
-        less_igst_inr: outIt['lessIgstInr'] ?? outIt['less_igst_inr'],
-        margin_inr: outIt['marginInr'] ?? outIt['margin_inr'],
-        selling_price_excl_gst: outIt['sellingPriceExclGst'] ?? outIt['selling_price_excl_gst'],
-        selling_price_incl_gst: outIt['sellingPriceInclGst'] ?? outIt['selling_price_incl_gst'],
-      };
-    });
+  if (formDef.formCode === 'FORM_10_COST_SHEET') {
+    const outObj =
+      item['output'] && typeof item['output'] === 'object'
+        ? (item['output'] as Record<string, unknown>)
+        : null;
+    const outputItems = Array.isArray(outObj?.['items'])
+      ? (outObj['items'] as Array<Record<string, unknown>>)
+      : [];
+    const modelItems = Array.isArray(item['items'])
+      ? (item['items'] as Array<Record<string, unknown>>)
+      : [];
+    rawTableItems = mergeCostSheetItems(outputItems, modelItems);
   } else if (Array.isArray(item['items'])) {
     rawTableItems = item['items'] as unknown[];
   } else if (
@@ -226,6 +201,9 @@ export function normalizeBackendEntityToStep(
       ? Number(rawStepNumber)
       : 0;
 
+  const createdAtRaw = item['created_at'] ?? item['createdAt'];
+  const updatedAtRaw = item['updated_at'] ?? item['updatedAt'];
+
   return {
     id: stepId,
     project_id: Number(item['project_id']) || projectId,
@@ -239,16 +217,16 @@ export function normalizeBackendEntityToStep(
     completed_at: item['completed_at']
       ? String(item['completed_at'])
       : status === 'completed'
-        ? item['created_at']
-          ? String(item['created_at'])
+        ? createdAtRaw
+          ? String(createdAtRaw)
           : new Date().toISOString()
         : null,
     form_code: formDef.formCode,
     category: formDef.category,
     data: combinedData,
     remarks: Array.isArray(rawRemarks) ? (rawRemarks as ProjectStepRemark[]) : [],
-    created_at: item['created_at'] ? String(item['created_at']) : undefined,
-    updated_at: item['updated_at'] ? String(item['updated_at']) : undefined,
+    created_at: createdAtRaw ? String(createdAtRaw) : undefined,
+    updated_at: updatedAtRaw ? String(updatedAtRaw) : undefined,
   };
 }
 

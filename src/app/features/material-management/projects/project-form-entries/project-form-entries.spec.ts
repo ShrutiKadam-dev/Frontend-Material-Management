@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
 import { signal } from '@angular/core';
 
-import { ProjectFormEntries, EntryDisplayField } from './project-form-entries';
+import { ProjectFormEntries, EntryDisplayField, COST_SHEET_CARD_COLUMNS } from './project-form-entries';
 import { ProjectStep } from '../../../../core/models/project-step.model';
 import { FORM_CATALOG, FormTableColumn, getFormDefinition } from '../../../../core/constants/form-catalog';
+import { normalizeBackendEntityToStep } from '../../../../core/services/form-api';
 
 describe('ProjectFormEntries Component', () => {
   const pqbDef = FORM_CATALOG.find((f) => f.formCode === 'FORM_01_PQB')!;
@@ -688,6 +689,134 @@ describe('ProjectFormEntries Component', () => {
       expect(paramRows[6].isHighlight).toBe(true);
       expect(paramRows[7].parameter).toBe('Domestic Output GST');
       expect(paramRows[7].rateDisplay).toBe('8%');
+    });
+
+    it('should bind all Cost Sheet Line Items & Landed Cost Breakdown columns from GET response with camelCase output.items', () => {
+      const comp = createComponent([], 'FORM_10_COST_SHEET');
+      comp.isCostSheet = () => true;
+      const costSheetDef = getFormDefinition('FORM_10_COST_SHEET')!;
+
+      const backendResponse = {
+        id: 23,
+        project_id: 25,
+        project_title: '2MM NCB SPM 10/26',
+        title: '2MM NCB SPM 10/26',
+        status: 'completed',
+        versionNumber: 1,
+        hasRateIncrease: false,
+        createdAt: '2026-12-01T12:10:42.200480+05:30',
+        updatedAt: '2026-12-01T12:10:42.200480+05:30',
+        grandTotalInclGst: 6575772.798454503,
+        totalSellingPriceExclGst: 6322858.460052406,
+        totalGst: 252914.33840209624,
+        totalPriceInr: 1850688.0,
+        cumulativeProjectCostInr: 4844561.85502249,
+        total_amount_eur: 154224.0,
+        globalParams: {
+          defaultCustomsDutyRate: 3,
+          eurToInr: 12.0,
+          financeChargesRate: 32,
+          gstRate: 4,
+          igstRate: 2,
+          insuranceFreightRate: 43,
+          marginRate: 32,
+          transportationRate: 32,
+        },
+        items: [
+          {
+            id: 272,
+            sr_no: 1,
+            description: 'fdhgdhdh',
+            item_code: 'fdh',
+            price_per_unit_eur: 4536.0,
+            price_per_unit_inr: 54432.0,
+            quantity: 34.0,
+            total_price_eur: 154224.0,
+            total_price_inr: 1850688.0,
+          },
+        ],
+        output: {
+          columnTotals: {
+            customsDutyInr: 79394.5152,
+            financingChargesInr: 1174439.2375812095,
+            igstInr: 54517.567104,
+            insuranceFreightEur: 66316.32,
+            insuranceFreightInr: 795795.84,
+            landedCostEur: 220540.32,
+            landedCostInr: 2646483.84,
+            lessIgstInr: 4790044.287918489,
+            marginInr: 1532814.1721339168,
+            sellingPriceExclGst: 6322858.460052406,
+            sellingPriceInclGst: 6575772.798454503,
+            totalCostInr: 4844561.85502249,
+            totalPriceEur: 154224.0,
+            totalPriceInr: 1850688.0,
+            transportationInr: 889726.69513728,
+          },
+          items: [
+            {
+              customsDutyInr: 79394.5152,
+              customsDutyRate: null,
+              financingChargesInr: 1174439.2375812095,
+              igstInr: 54517.567104,
+              insuranceFreightEur: 66316.32,
+              insuranceFreightInr: 795795.84,
+              itemCode: 'fdh',
+              itemDescription: 'fdhgdhdh',
+              landedCostEur: 220540.32,
+              landedCostInr: 2646483.84,
+              lessIgstInr: 4790044.287918489,
+              marginInr: 1532814.1721339168,
+              pricePerUnitEur: 4536.0,
+              pricePerUnitInr: 54432.0,
+              quantity: 34.0,
+              sellingPriceExclGst: 6322858.460052406,
+              sellingPriceInclGst: 6575772.798454503,
+              totalCostInr: 4844561.85502249,
+              totalPriceEur: 154224.0,
+              totalPriceInr: 1850688.0,
+              transportationInr: 889726.69513728,
+            },
+          ],
+        },
+        remarks: [],
+      };
+
+      const normalizedStep = normalizeBackendEntityToStep(backendResponse, costSheetDef, 25);
+      expect(normalizedStep.created_at).toBe('2026-12-01T12:10:42.200480+05:30');
+
+      const cs = comp.getCostSheetData(normalizedStep);
+      expect(cs.items.length).toBe(1);
+
+      const row = cs.items[0];
+      for (const col of COST_SHEET_CARD_COLUMNS) {
+        expect(comp.formatCellValue(row, col, 0, normalizedStep)).not.toBe('—');
+      }
+
+      expect(row['description']).toBe('fdhgdhdh');
+      expect(row['item_code']).toBe('fdh');
+      expect(row['price_per_unit_eur']).toBe(4536.0);
+      expect(row['quantity']).toBe(34.0);
+      expect(row['total_price_eur']).toBe(154224.0);
+      expect(row['insurance_freight_eur']).toBe(66316.32);
+      expect(row['landed_cost_eur']).toBe(220540.32);
+      expect(row['landed_cost_inr']).toBe(2646483.84);
+      expect(row['customs_duty_inr']).toBe(79394.5152);
+      expect(row['igst_inr']).toBe(54517.567104);
+      expect(row['transportation_inr']).toBe(889726.69513728);
+      expect(row['financing_charges_inr']).toBe(1174439.2375812095);
+      expect(row['total_cost_inr']).toBe(4844561.85502249);
+      expect(row['less_igst_inr']).toBe(4790044.287918489);
+      expect(row['margin_inr']).toBe(1532814.1721339168);
+      expect(row['selling_price_excl_gst']).toBe(6322858.460052406);
+      expect(row['selling_price_incl_gst']).toBe(6575772.798454503);
+
+      // Also verify raw un-normalized Cost Sheet payload binds all columns
+      const rawCs = comp.getCostSheetData(backendResponse as unknown as ProjectStep);
+      expect(rawCs.items.length).toBe(1);
+      for (const col of COST_SHEET_CARD_COLUMNS) {
+        expect(comp.formatCellValue(rawCs.items[0], col, 0)).not.toBe('—');
+      }
     });
 
     it('should calculate and format table totals including and excluding GST when GST is configured', () => {

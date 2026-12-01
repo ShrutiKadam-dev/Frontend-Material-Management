@@ -42,6 +42,7 @@ import {
   hasGstConfigured,
   isNonCurrencyTableTotal,
   isTableRowEmpty,
+  mergeCostSheetItems,
 } from '../../../../core/utils/form.utils';
 import { createStepRemarkItem, parseStepRemarks, serializeStepRemarks } from '../../../../core/utils/remark.utils';
 import {
@@ -1392,13 +1393,20 @@ export class ProjectFormEntries implements OnInit {
     const data = this.getNormalizedEntryData(entry);
     const entryRec = entry as unknown as Record<string, unknown>;
 
-    // For Cost Sheet, prioritize output.items if present as it contains all calculated columns
+    // For Cost Sheet, merge output.items (camelCase calculated columns) with model items into snake_case keys
     const isCostSheet = typeof this.isCostSheet === 'function' ? this.isCostSheet() : this.formDefinition?.()?.formCode === 'FORM_10_COST_SHEET';
     if (isCostSheet || entry.form_code === 'FORM_10_COST_SHEET') {
       const outRaw = ((data && data['output']) || entryRec['output'] || {}) as Record<string, unknown>;
-      if (Array.isArray(outRaw['items']) && outRaw['items'].length > 0) {
-        raw = outRaw['items'] as Array<Record<string, unknown>>;
-      }
+      const outputItems = Array.isArray(outRaw['items'])
+        ? (outRaw['items'] as Array<Record<string, unknown>>)
+        : [];
+      const modelItems =
+        data && Array.isArray(data['items'])
+          ? (data['items'] as Array<Record<string, unknown>>)
+          : Array.isArray(entryRec['items'])
+            ? (entryRec['items'] as Array<Record<string, unknown>>)
+            : [];
+      return mergeCostSheetItems(outputItems, modelItems).filter((r) => !isTableRowEmpty(r));
     }
 
     if (!raw.length && data) {
@@ -1593,16 +1601,16 @@ export class ProjectFormEntries implements OnInit {
     const ctRaw = (outRaw['columnTotals'] || data['columnTotals'] || rawEntry['columnTotals'] || {}) as Record<string, unknown>;
 
     const columnTotals: CostSheetColumnTotals = {
-      totalPriceEur: Number(ctRaw['totalPriceEur'] ?? data['total_amount_eur'] ?? 0),
+      totalPriceEur: Number(ctRaw['totalPriceEur'] ?? data['total_amount_eur'] ?? rawEntry['total_amount_eur'] ?? 0),
       insuranceFreightEur: Number(ctRaw['insuranceFreightEur'] ?? 0),
       landedCostEur: Number(ctRaw['landedCostEur'] ?? 0),
-      totalPriceInr: Number(ctRaw['totalPriceInr'] ?? data['total_price_inr'] ?? 0),
+      totalPriceInr: Number(ctRaw['totalPriceInr'] ?? data['total_price_inr'] ?? data['totalPriceInr'] ?? rawEntry['totalPriceInr'] ?? 0),
       insuranceFreightInr: Number(ctRaw['insuranceFreightInr'] ?? data['freight_insurance_amount'] ?? 0),
       customsDutyInr: Number(ctRaw['customsDutyInr'] ?? data['custom_duty_amount'] ?? 0),
       landedCostInr: Number(ctRaw['landedCostInr'] ?? 0),
       transportationInr: Number(ctRaw['transportationInr'] ?? data['transportation_amount'] ?? 0),
       financingChargesInr: Number(ctRaw['financingChargesInr'] ?? data['finance_charges_amount'] ?? 0),
-      totalCostInr: Number(ctRaw['totalCostInr'] ?? data['total_cost_inr'] ?? 0),
+      totalCostInr: Number(ctRaw['totalCostInr'] ?? data['total_cost_inr'] ?? data['cumulativeProjectCostInr'] ?? rawEntry['cumulativeProjectCostInr'] ?? 0),
       marginInr: Number(ctRaw['marginInr'] ?? data['margin_amount'] ?? 0),
       sellingPriceExclGst: Number(ctRaw['sellingPriceExclGst'] ?? data['selling_price_excl_gst'] ?? 0),
       igstInr: Number(ctRaw['igstInr'] ?? data['igst_amount'] ?? 0),

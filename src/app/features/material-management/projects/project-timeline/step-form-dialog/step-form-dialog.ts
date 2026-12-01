@@ -71,6 +71,7 @@ import {
   isProjectTitleField,
   isSupplierField,
   isTableRowEmpty,
+  mergeCostSheetItems,
   supportsCurrencySelect,
   toValidDate,
   validateDateSequence,
@@ -5600,6 +5601,27 @@ export class StepFormDialog {
         savedData['items'] = activeRec['items'];
       }
 
+      if (def?.formCode === 'FORM_10_COST_SHEET') {
+        const outObj =
+          (savedData['output'] && typeof savedData['output'] === 'object'
+            ? (savedData['output'] as Record<string, unknown>)
+            : activeRec['output'] && typeof activeRec['output'] === 'object'
+              ? (activeRec['output'] as Record<string, unknown>)
+              : null);
+        const outItems = Array.isArray(outObj?.['items'])
+          ? (outObj['items'] as Array<Record<string, unknown>>)
+          : [];
+        const modelItems = Array.isArray(savedData['items'])
+          ? (savedData['items'] as Array<Record<string, unknown>>)
+          : [];
+        if (outItems.length > 0 || modelItems.length > 0) {
+          savedData['items'] = mergeCostSheetItems(outItems, modelItems);
+        }
+        if (!savedData['project_title'] && (savedData['title'] || activeRec['title'])) {
+          savedData['project_title'] = savedData['title'] || activeRec['title'];
+        }
+      }
+
       if (def?.formCode === 'FORM_09_RFQ') {
         const rDate = formatLocalDate(
           (savedData['request_date'] ?? activeRec['request_date']) as string | Date,
@@ -6535,6 +6557,20 @@ export class StepFormDialog {
           .subscribe({
             next: (updatedStep) => {
               this.saving.set(false);
+              const updatedData = (updatedStep.data as Record<string, unknown>) || {};
+              const mergedData: Record<string, unknown> = {
+                ...((existingStep.data as Record<string, unknown>) || {}),
+                ...updatedData,
+                ...combinedData,
+              };
+              if (
+                def.formCode === 'FORM_10_COST_SHEET' &&
+                updatedData['output'] &&
+                Array.isArray(updatedData['items']) &&
+                updatedData['items'].length > 0
+              ) {
+                mergedData['items'] = updatedData['items'];
+              }
               const stepResult: ProjectStep = {
                 ...existingStep,
                 ...updatedStep,
@@ -6542,11 +6578,7 @@ export class StepFormDialog {
                 project_id: pId,
                 form_code: def.formCode,
                 step_name: def.name,
-                data: {
-                  ...((existingStep.data as Record<string, unknown>) || {}),
-                  ...((updatedStep.data as Record<string, unknown>) || {}),
-                  ...combinedData,
-                },
+                data: mergedData,
               };
 
               this.messageService?.add({
@@ -6573,6 +6605,20 @@ export class StepFormDialog {
           .subscribe({
             next: (updatedStep) => {
               this.saving.set(false);
+              const updatedData = (updatedStep.data as Record<string, unknown>) || {};
+              const mergedData: Record<string, unknown> = {
+                ...((existingStep.data as Record<string, unknown>) || {}),
+                ...updatedData,
+                ...combinedData,
+              };
+              if (
+                def.formCode === 'FORM_10_COST_SHEET' &&
+                updatedData['output'] &&
+                Array.isArray(updatedData['items']) &&
+                updatedData['items'].length > 0
+              ) {
+                mergedData['items'] = updatedData['items'];
+              }
               const stepResult: ProjectStep = {
                 ...existingStep,
                 ...updatedStep,
@@ -6580,11 +6626,7 @@ export class StepFormDialog {
                 project_id: pId,
                 form_code: def.formCode,
                 step_name: def.name,
-                data: {
-                  ...((existingStep.data as Record<string, unknown>) || {}),
-                  ...((updatedStep.data as Record<string, unknown>) || {}),
-                  ...combinedData,
-                },
+                data: mergedData,
               };
 
               this.messageService?.add({
