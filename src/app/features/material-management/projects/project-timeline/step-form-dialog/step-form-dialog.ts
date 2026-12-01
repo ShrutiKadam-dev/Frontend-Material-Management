@@ -71,7 +71,6 @@ import {
   isProjectTitleField,
   isSupplierField,
   isTableRowEmpty,
-  mergeCostSheetItems,
   supportsCurrencySelect,
   toValidDate,
   validateDateSequence,
@@ -5600,26 +5599,8 @@ export class StepFormDialog {
       if (!savedData['items'] && Array.isArray(activeRec['items'])) {
         savedData['items'] = activeRec['items'];
       }
-
-      if (def?.formCode === 'FORM_10_COST_SHEET') {
-        const outObj =
-          (savedData['output'] && typeof savedData['output'] === 'object'
-            ? (savedData['output'] as Record<string, unknown>)
-            : activeRec['output'] && typeof activeRec['output'] === 'object'
-              ? (activeRec['output'] as Record<string, unknown>)
-              : null);
-        const outItems = Array.isArray(outObj?.['items'])
-          ? (outObj['items'] as Array<Record<string, unknown>>)
-          : [];
-        const modelItems = Array.isArray(savedData['items'])
-          ? (savedData['items'] as Array<Record<string, unknown>>)
-          : [];
-        if (outItems.length > 0 || modelItems.length > 0) {
-          savedData['items'] = mergeCostSheetItems(outItems, modelItems);
-        }
-        if (!savedData['project_title'] && (savedData['title'] || activeRec['title'])) {
-          savedData['project_title'] = savedData['title'] || activeRec['title'];
-        }
+      if (def?.formCode === 'FORM_10_COST_SHEET' && !savedData['project_title'] && (savedData['title'] || activeRec['title'])) {
+        savedData['project_title'] = savedData['title'] || activeRec['title'];
       }
 
       if (def?.formCode === 'FORM_09_RFQ') {
@@ -6026,6 +6007,38 @@ export class StepFormDialog {
       }
     }
     this.stepRemarks.set(remarksList);
+  }
+
+  private handleStepUpdateSuccess(
+    existingStep: ProjectStep,
+    updatedStep: ProjectStep,
+    projectId: number,
+    def: FormDefinition,
+    combinedData: Record<string, unknown>,
+  ): void {
+    this.saving.set(false);
+    const updatedData = (updatedStep.data as Record<string, unknown>) || {};
+    const stepResult: ProjectStep = {
+      ...existingStep,
+      ...updatedStep,
+      id: updatedStep.id || existingStep.id,
+      project_id: projectId,
+      form_code: def.formCode,
+      step_name: def.name,
+      data: {
+        ...((existingStep.data as Record<string, unknown>) || {}),
+        ...updatedData,
+        ...combinedData,
+      },
+    };
+
+    this.messageService?.add({
+      severity: 'success',
+      summary: 'Changes Saved',
+      detail: `${updatedStep.step_name || def.name} has been updated successfully.`,
+    });
+    this.stepSaved.emit(stepResult);
+    this.close();
   }
 
   private getDefaultFieldValue(field: FormFieldDefinition): unknown {
@@ -6550,103 +6563,22 @@ export class StepFormDialog {
         def.apiEndpoint || getFormDefinition(def.formCode)?.apiEndpoint || (this.formApiService as any)?.updateEntry,
       );
 
-      if (hasDedicatedEndpoint && this.formApiService) {
-        // Dedicated endpoint uses PATCH only (no PUT)
-        this.formApiService
-          .updateEntry(def, pId, stepId, combinedData, rawFiles)
-          .subscribe({
-            next: (updatedStep) => {
-              this.saving.set(false);
-              const updatedData = (updatedStep.data as Record<string, unknown>) || {};
-              const mergedData: Record<string, unknown> = {
-                ...((existingStep.data as Record<string, unknown>) || {}),
-                ...updatedData,
-                ...combinedData,
-              };
-              if (
-                def.formCode === 'FORM_10_COST_SHEET' &&
-                updatedData['output'] &&
-                Array.isArray(updatedData['items']) &&
-                updatedData['items'].length > 0
-              ) {
-                mergedData['items'] = updatedData['items'];
-              }
-              const stepResult: ProjectStep = {
-                ...existingStep,
-                ...updatedStep,
-                id: updatedStep.id || existingStep.id,
-                project_id: pId,
-                form_code: def.formCode,
-                step_name: def.name,
-                data: mergedData,
-              };
+      const update$ =
+        hasDedicatedEndpoint && this.formApiService
+          ? this.formApiService.updateEntry(def, pId, stepId, combinedData, rawFiles)
+          : this.projectStepService.updateStep(pId, stepId, combinedData, 'completed', 100);
 
-              this.messageService?.add({
-                severity: 'success',
-                summary: 'Changes Saved',
-                detail: `${updatedStep.step_name || def.name} has been updated successfully.`,
-              });
-              this.stepSaved.emit(stepResult);
-              this.close();
-            },
-            error: () => {
-              this.saving.set(false);
-              this.messageService?.add({
-                severity: 'error',
-                summary: 'Save Failed',
-                detail: 'Could not update step data on the server. Please try again.',
-              });
-            },
+      update$.subscribe({
+        next: (updatedStep) => this.handleStepUpdateSuccess(existingStep, updatedStep, pId, def, combinedData),
+        error: () => {
+          this.saving.set(false);
+          this.messageService?.add({
+            severity: 'error',
+            summary: 'Save Failed',
+            detail: 'Could not update step data on the server. Please try again.',
           });
-      } else {
-        // Fallback for steps without dedicated endpoint
-        this.projectStepService
-          .updateStep(pId, stepId, combinedData, 'completed', 100)
-          .subscribe({
-            next: (updatedStep) => {
-              this.saving.set(false);
-              const updatedData = (updatedStep.data as Record<string, unknown>) || {};
-              const mergedData: Record<string, unknown> = {
-                ...((existingStep.data as Record<string, unknown>) || {}),
-                ...updatedData,
-                ...combinedData,
-              };
-              if (
-                def.formCode === 'FORM_10_COST_SHEET' &&
-                updatedData['output'] &&
-                Array.isArray(updatedData['items']) &&
-                updatedData['items'].length > 0
-              ) {
-                mergedData['items'] = updatedData['items'];
-              }
-              const stepResult: ProjectStep = {
-                ...existingStep,
-                ...updatedStep,
-                id: updatedStep.id || existingStep.id,
-                project_id: pId,
-                form_code: def.formCode,
-                step_name: def.name,
-                data: mergedData,
-              };
-
-              this.messageService?.add({
-                severity: 'success',
-                summary: 'Changes Saved',
-                detail: `${updatedStep.step_name || def.name} has been updated successfully.`,
-              });
-              this.stepSaved.emit(stepResult);
-              this.close();
-            },
-            error: () => {
-              this.saving.set(false);
-              this.messageService?.add({
-                severity: 'error',
-                summary: 'Save Failed',
-                detail: 'Could not update step data on the server. Please try again.',
-              });
-            },
-          });
-      }
+        },
+      });
     } else {
       // ── CREATE OPERATION: Create new step directly via dedicated endpoint or projectStepService ──
       const existing =

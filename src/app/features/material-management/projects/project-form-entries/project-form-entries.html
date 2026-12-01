@@ -463,7 +463,7 @@
                                 <span class="currency-cell-val">{{ formatCellValue(item, col, itemIdx, entry) }}</span>
                               } @else if (col.type === 'number') {
                                 <span class="qty-badge-pill">{{ formatCellValue(item, col, itemIdx, entry) }}</span>
-                              } @else if (col.key === 'item_code') {
+                              } @else if (col.key === 'item_code' || col.key === 'itemCode') {
                                 <span class="hsn-code-pill">{{ formatCellValue(item, col, itemIdx, entry) }}</span>
                               } @else {
                                 <span class="cell-desc-text">{{ formatCellValue(item, col, itemIdx, entry) }}</span>

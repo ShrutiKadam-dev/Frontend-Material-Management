@@ -13,7 +13,6 @@ import {
   extractGstRate,
   isNonCurrencyTableTotal,
   isTableRowEmpty,
-  mergeCostSheetItems,
 } from '../utils/form.utils';
 import { unwrapLatestApiRecord } from '../utils/api-response.utils';
 
@@ -115,19 +114,7 @@ export function normalizeBackendEntityToStep(
         : 'completed';
 
   let rawTableItems: unknown[] = [];
-  if (formDef.formCode === 'FORM_10_COST_SHEET') {
-    const outObj =
-      item['output'] && typeof item['output'] === 'object'
-        ? (item['output'] as Record<string, unknown>)
-        : null;
-    const outputItems = Array.isArray(outObj?.['items'])
-      ? (outObj['items'] as Array<Record<string, unknown>>)
-      : [];
-    const modelItems = Array.isArray(item['items'])
-      ? (item['items'] as Array<Record<string, unknown>>)
-      : [];
-    rawTableItems = mergeCostSheetItems(outputItems, modelItems);
-  } else if (Array.isArray(item['items'])) {
+  if (Array.isArray(item['items'])) {
     rawTableItems = item['items'] as unknown[];
   } else if (
     item['output'] &&
@@ -155,7 +142,7 @@ export function normalizeBackendEntityToStep(
     remarks: rawRemarks,
   };
 
-  // Bridge FORM_10_COST_SHEET globalParams and output columnTotals for Cost Sheet calculator
+  // Backfill FORM_10_COST_SHEET snake_case form fields from globalParams/output when omitted at top level
   if (formDef.formCode === 'FORM_10_COST_SHEET') {
     const gp = (item['globalParams'] || {}) as Record<string, unknown>;
     const out = (item['output'] || {}) as Record<string, unknown>;
@@ -166,28 +153,27 @@ export function normalizeBackendEntityToStep(
       combinedData['project_title'] = sheetTitle;
     }
 
-    if (gp['eurToInr'] !== undefined) combinedData['eur_to_inr_rate_prep'] = gp['eurToInr'];
-    if (gp['insuranceFreightRate'] !== undefined) combinedData['freight_insurance_pct'] = gp['insuranceFreightRate'];
-    if (gp['defaultCustomsDutyRate'] !== undefined) combinedData['custom_duty_pct'] = gp['defaultCustomsDutyRate'];
-    if (gp['igstRate'] !== undefined) combinedData['igst_pct'] = gp['igstRate'];
-    if (gp['transportationRate'] !== undefined) combinedData['transportation_pct'] = gp['transportationRate'];
-    if (gp['financeChargesRate'] !== undefined) combinedData['finance_charges_pct'] = gp['financeChargesRate'];
-    if (gp['marginRate'] !== undefined) combinedData['margin_pct'] = gp['marginRate'];
-    if (gp['gstRate'] !== undefined) combinedData['gst_pct'] = gp['gstRate'];
+    combinedData['eur_to_inr_rate_prep'] ??= gp['eurToInr'];
+    combinedData['freight_insurance_pct'] ??= gp['insuranceFreightRate'];
+    combinedData['custom_duty_pct'] ??= gp['defaultCustomsDutyRate'];
+    combinedData['igst_pct'] ??= gp['igstRate'];
+    combinedData['transportation_pct'] ??= gp['transportationRate'];
+    combinedData['finance_charges_pct'] ??= gp['financeChargesRate'];
+    combinedData['margin_pct'] ??= gp['marginRate'];
+    combinedData['gst_pct'] ??= gp['gstRate'];
 
-    if (ct['totalPriceEur'] !== undefined) combinedData['total_amount_eur'] = ct['totalPriceEur'];
-    if (ct['insuranceFreightInr'] !== undefined) combinedData['freight_insurance_amount'] = ct['insuranceFreightInr'];
-    if (ct['customsDutyInr'] !== undefined) combinedData['custom_duty_amount'] = ct['customsDutyInr'];
-    if (ct['igstInr'] !== undefined) combinedData['igst_amount'] = ct['igstInr'];
-    if (ct['transportationInr'] !== undefined) combinedData['transportation_amount'] = ct['transportationInr'];
-    if (ct['financingChargesInr'] !== undefined) combinedData['finance_charges_amount'] = ct['financingChargesInr'];
-    if (ct['marginInr'] !== undefined) combinedData['margin_amount'] = ct['marginInr'];
-    if (ct['totalPriceInr'] !== undefined) combinedData['total_price_inr'] = ct['totalPriceInr'];
-    if (ct['totalCostInr'] !== undefined) combinedData['total_cost_inr'] = ct['totalCostInr'];
-    if (ct['sellingPriceExclGst'] !== undefined) combinedData['selling_price_excl_gst'] = ct['sellingPriceExclGst'];
-    if (ct['sellingPriceInclGst'] !== undefined) combinedData['grand_total_incl_gst'] = ct['sellingPriceInclGst'];
-    if (item['grandTotalInclGst'] !== undefined) combinedData['grand_total_incl_gst'] = item['grandTotalInclGst'];
-    if (item['totalGst'] !== undefined) combinedData['gst_amount'] = item['totalGst'];
+    combinedData['total_amount_eur'] ??= ct['totalPriceEur'];
+    combinedData['freight_insurance_amount'] ??= ct['insuranceFreightInr'];
+    combinedData['custom_duty_amount'] ??= ct['customsDutyInr'];
+    combinedData['igst_amount'] ??= ct['igstInr'];
+    combinedData['transportation_amount'] ??= ct['transportationInr'];
+    combinedData['finance_charges_amount'] ??= ct['financingChargesInr'];
+    combinedData['margin_amount'] ??= ct['marginInr'];
+    combinedData['total_price_inr'] ??= ct['totalPriceInr'] ?? item['totalPriceInr'];
+    combinedData['total_cost_inr'] ??= ct['totalCostInr'] ?? item['cumulativeProjectCostInr'];
+    combinedData['selling_price_excl_gst'] ??= ct['sellingPriceExclGst'] ?? item['totalSellingPriceExclGst'];
+    combinedData['grand_total_incl_gst'] ??= item['grandTotalInclGst'] ?? ct['sellingPriceInclGst'];
+    combinedData['gst_amount'] ??= item['totalGst'];
     if (item['versionNumber'] !== undefined) combinedData['versionNumber'] = item['versionNumber'];
     if (item['hasRateIncrease'] !== undefined) combinedData['hasRateIncrease'] = item['hasRateIncrease'];
   }
@@ -371,20 +357,12 @@ export class FormApiService {
     );
   }
 
-  /**
-   * Creates a new entry using the dedicated REST endpoint (multipart/form-data or json).
-   */
-  createEntry(
+  private prepareEntryMultipart(
     formDef: FormDefinition,
     projectId: number,
     payload: Record<string, unknown>,
-    files: File[] = [],
-  ): Observable<ProjectStep> {
-    if (!formDef.apiEndpoint) {
-      return throwError(() => new Error(`No individual API endpoint for ${formDef.name}`));
-    }
-
-    const endpointUrl = `${this.apiBaseUrl}${formDef.apiEndpoint}`;
+    files: File[],
+  ): { sanitizedBody: Record<string, unknown>; formData: FormData } {
     const rawItems = (payload['items'] ?? []) as Array<Record<string, unknown>>;
     const cleanedItems = enrichAutoCalculatedItems(cleanTableItems(rawItems), formDef);
     const bodyPayload: Record<string, unknown> = {
@@ -416,12 +394,30 @@ export class FormApiService {
     applyAutoCalculatedTableTotals(bodyPayload, cleanedItems, formDef, true);
 
     const sanitizedBody = sanitizePayloadDates(bodyPayload, formDef.fields, formDef.tableConfig?.columns);
+    const formData = new FormData();
+    formData.append('data', JSON.stringify(sanitizedBody));
+    files.forEach((file) => formData.append('file', file, file.name));
 
-    const fd = new FormData();
-    fd.append('data', JSON.stringify(sanitizedBody));
-    files.forEach((file) => fd.append('file', file, file.name));
+    return { sanitizedBody, formData };
+  }
 
-    return this.http.post<Record<string, unknown>>(endpointUrl, fd).pipe(
+  /**
+   * Creates a new entry using the dedicated REST endpoint (multipart/form-data or json).
+   */
+  createEntry(
+    formDef: FormDefinition,
+    projectId: number,
+    payload: Record<string, unknown>,
+    files: File[] = [],
+  ): Observable<ProjectStep> {
+    if (!formDef.apiEndpoint) {
+      return throwError(() => new Error(`No individual API endpoint for ${formDef.name}`));
+    }
+
+    const endpointUrl = `${this.apiBaseUrl}${formDef.apiEndpoint}`;
+    const { sanitizedBody, formData } = this.prepareEntryMultipart(formDef, projectId, payload, files);
+
+    return this.http.post<Record<string, unknown>>(endpointUrl, formData).pipe(
       map((res) => {
         const item = (res && typeof res === 'object' && 'data' in res ? res['data'] : res) as Record<string, unknown>;
         return normalizeBackendEntityToStep(item || sanitizedBody, formDef, projectId);
@@ -448,52 +444,18 @@ export class FormApiService {
     }
 
     const endpointUrl = `${this.apiBaseUrl}${formDef.apiEndpoint}/${stepId}`;
-    const rawItems = (payload['items'] ?? []) as Array<Record<string, unknown>>;
-    const cleanedItems = enrichAutoCalculatedItems(cleanTableItems(rawItems), formDef);
-    const bodyPayload: Record<string, unknown> = {
-      project_id: projectId,
-      ...payload,
-      items: cleanedItems,
-    };
+    const { sanitizedBody, formData } = this.prepareEntryMultipart(formDef, projectId, payload, files);
 
-    if (formDef.formCode === 'FORM_09_RFQ' && bodyPayload['request_date']) {
-      const rDate = formatLocalDate(bodyPayload['request_date'] as string | Date);
-      if (rDate) bodyPayload['request_date'] = rDate;
-    }
-
-    if (formDef.formCode === 'FORM_10_COST_SHEET') {
-      const existingGp = (payload['globalParams'] || {}) as Record<string, unknown>;
-      bodyPayload['title'] = payload['project_title'] || payload['title'] || 'Cost Sheet';
-      bodyPayload['globalParams'] = {
-        eurToInr: Number(payload['eur_to_inr_rate_prep'] ?? existingGp['eurToInr'] ?? 1),
-        insuranceFreightRate: Number(payload['freight_insurance_pct'] ?? existingGp['insuranceFreightRate'] ?? 0),
-        defaultCustomsDutyRate: Number(payload['custom_duty_pct'] ?? existingGp['defaultCustomsDutyRate'] ?? 0),
-        igstRate: Number(payload['igst_pct'] ?? existingGp['igstRate'] ?? 0),
-        transportationRate: Number(payload['transportation_pct'] ?? existingGp['transportationRate'] ?? 0),
-        financeChargesRate: Number(payload['finance_charges_pct'] ?? existingGp['financeChargesRate'] ?? 0),
-        marginRate: Number(payload['margin_pct'] ?? existingGp['marginRate'] ?? 0),
-        gstRate: Number(payload['gst_pct'] ?? existingGp['gstRate'] ?? 0),
-      };
-    }
-
-    applyAutoCalculatedTableTotals(bodyPayload, cleanedItems, formDef, true);
-
-    const sanitizedBody = sanitizePayloadDates(bodyPayload, formDef.fields, formDef.tableConfig?.columns);
-
-    const fd = new FormData();
-    fd.append('data', JSON.stringify(sanitizedBody));
-    files.forEach((file) => fd.append('file', file, file.name));
-
-    return this.http.patch<Record<string, unknown>>(endpointUrl, fd).pipe(
+    return this.http.patch<Record<string, unknown>>(endpointUrl, formData).pipe(
       catchError((err: unknown) => {
         if (err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 405) {
-          return this.http.put<Record<string, unknown>>(endpointUrl, fd);
+          return this.http.put<Record<string, unknown>>(endpointUrl, formData);
         }
         return throwError(() => err);
       }),
       map((res) => {
         const item = (res && typeof res === 'object' && 'data' in res ? res['data'] : res) as Record<string, unknown>;
-        return normalizeBackendEntityToStep(item || bodyPayload, formDef, projectId);
+        return normalizeBackendEntityToStep(item || sanitizedBody, formDef, projectId);
       }),
     );
   }

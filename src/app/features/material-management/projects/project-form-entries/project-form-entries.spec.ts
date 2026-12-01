@@ -784,39 +784,55 @@ describe('ProjectFormEntries Component', () => {
 
       const normalizedStep = normalizeBackendEntityToStep(backendResponse, costSheetDef, 25);
       expect(normalizedStep.created_at).toBe('2026-12-01T12:10:42.200480+05:30');
+      // Editable form items remain in snake_case without key translation
+      const formItems = normalizedStep.data?.['items'] as Array<Record<string, unknown>>;
+      expect(formItems[0]['description']).toBe('fdhgdhdh');
+      expect(formItems[0]['item_code']).toBe('fdh');
+      expect(formItems[0]['price_per_unit_eur']).toBe(4536.0);
 
+      // Card breakdown binds directly to output.items camelCase keys without conversion
       const cs = comp.getCostSheetData(normalizedStep);
       expect(cs.items.length).toBe(1);
+      expect(comp.getEntryTableColumns(normalizedStep)).toBe(COST_SHEET_CARD_COLUMNS);
 
       const row = cs.items[0];
       for (const col of COST_SHEET_CARD_COLUMNS) {
         expect(comp.formatCellValue(row, col, 0, normalizedStep)).not.toBe('—');
       }
 
-      expect(row['description']).toBe('fdhgdhdh');
-      expect(row['item_code']).toBe('fdh');
-      expect(row['price_per_unit_eur']).toBe(4536.0);
+      expect(row['itemDescription']).toBe('fdhgdhdh');
+      expect(row['itemCode']).toBe('fdh');
+      expect(row['pricePerUnitEur']).toBe(4536.0);
       expect(row['quantity']).toBe(34.0);
-      expect(row['total_price_eur']).toBe(154224.0);
-      expect(row['insurance_freight_eur']).toBe(66316.32);
-      expect(row['landed_cost_eur']).toBe(220540.32);
-      expect(row['landed_cost_inr']).toBe(2646483.84);
-      expect(row['customs_duty_inr']).toBe(79394.5152);
-      expect(row['igst_inr']).toBe(54517.567104);
-      expect(row['transportation_inr']).toBe(889726.69513728);
-      expect(row['financing_charges_inr']).toBe(1174439.2375812095);
-      expect(row['total_cost_inr']).toBe(4844561.85502249);
-      expect(row['less_igst_inr']).toBe(4790044.287918489);
-      expect(row['margin_inr']).toBe(1532814.1721339168);
-      expect(row['selling_price_excl_gst']).toBe(6322858.460052406);
-      expect(row['selling_price_incl_gst']).toBe(6575772.798454503);
+      expect(row['totalPriceEur']).toBe(154224.0);
+      expect(row['insuranceFreightEur']).toBe(66316.32);
+      expect(row['landedCostEur']).toBe(220540.32);
+      expect(row['landedCostInr']).toBe(2646483.84);
+      expect(row['customsDutyInr']).toBe(79394.5152);
+      expect(row['igstInr']).toBe(54517.567104);
+      expect(row['transportationInr']).toBe(889726.69513728);
+      expect(row['financingChargesInr']).toBe(1174439.2375812095);
+      expect(row['totalCostInr']).toBe(4844561.85502249);
+      expect(row['lessIgstInr']).toBe(4790044.287918489);
+      expect(row['marginInr']).toBe(1532814.1721339168);
+      expect(row['sellingPriceExclGst']).toBe(6322858.460052406);
+      expect(row['sellingPriceInclGst']).toBe(6575772.798454503);
 
-      // Also verify raw un-normalized Cost Sheet payload binds all columns
+      // Raw un-normalized Cost Sheet payload also binds directly
       const rawCs = comp.getCostSheetData(backendResponse as unknown as ProjectStep);
       expect(rawCs.items.length).toBe(1);
       for (const col of COST_SHEET_CARD_COLUMNS) {
         expect(comp.formatCellValue(rawCs.items[0], col, 0)).not.toBe('—');
       }
+
+      // Draft Cost Sheet without output.items falls back to form tableConfig.columns (snake_case)
+      const draftStep = normalizeBackendEntityToStep(
+        { id: 24, project_id: 25, items: backendResponse.items },
+        costSheetDef,
+        25,
+      );
+      expect(comp.getEntryTableColumns(draftStep)).toEqual(costSheetDef.tableConfig!.columns);
+      expect(comp.getTableItems(draftStep)[0]['description']).toBe('fdhgdhdh');
     });
 
     it('should calculate and format table totals including and excluding GST when GST is configured', () => {

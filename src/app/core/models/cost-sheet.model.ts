@@ -9,17 +9,72 @@ export interface CostSheetGlobalParams {
   gstRate: number;
 }
 
-export interface CostSheetItemInput {
-  quotationNumber?: string;
-  quotationIndex?: string;
-  itemDescription?: string;
-  itemCode?: string;
-  pricePerUnitEur?: number;
+export interface CostSheetColumnTotals {
+  totalPriceEur: number;
+  insuranceFreightEur: number;
+  landedCostEur: number;
+  totalPriceInr: number;
+  insuranceFreightInr: number;
+  customsDutyInr: number;
+  landedCostInr: number;
+  transportationInr: number;
+  financingChargesInr: number;
+  totalCostInr: number;
+  marginInr: number;
+  sellingPriceExclGst: number;
+  igstInr: number;
+  lessIgstInr: number;
+  sellingPriceInclGst: number;
+}
+
+export interface CostSheetOutputItem {
+  quotationIndex?: string | null;
+  quotationNumber?: string | null;
+  itemDescription: string;
+  itemCode: string;
+  pricePerUnitEur: number;
+  pricePerUnitInr?: number;
   quantity: number;
-  customsDutyRate?: number;
-  pricePeeUnitInrExclGst?: number;
-  pricePerUnitInrExclGst?: number;
-  sellingPriceExclGst?: number;
+  totalPriceEur: number;
+  totalPriceInr?: number;
+  insuranceFreightEur: number;
+  insuranceFreightInr?: number;
+  landedCostEur: number;
+  landedCostInr: number;
+  customsDutyRate?: number | null;
+  customsDutyInr: number;
+  igstInr: number;
+  transportationInr: number;
+  financingChargesInr: number;
+  totalCostInr: number;
+  lessIgstInr: number;
+  marginInr: number;
+  sellingPriceExclGst: number;
+  sellingPriceInclGst: number;
+}
+
+export interface CostSheetOutput {
+  columnTotals: CostSheetColumnTotals;
+  globalParams: CostSheetGlobalParams;
+  items: CostSheetOutputItem[];
+  grandTotalInclGst: number;
+  totalGst: number;
+  totalSellingPriceExclGst: number;
+}
+
+export interface CostSheetItemInput {
+  sr_no?: number;
+  description?: string;
+  item_code?: string;
+  price_per_unit_eur?: number;
+  price_per_unit_inr?: number;
+  quantity: number;
+  total_price_eur?: number;
+  total_price_inr?: number;
+  customs_duty_rate?: number | null;
+  customsDutyRate?: number | null;
+  quotationNumber?: string | null;
+  quotationIndex?: string | null;
 }
 
 export interface CostSheetPriceChange {
@@ -36,26 +91,9 @@ export interface CostSheetPriceChange {
 export interface CostSheetItem extends CostSheetItemInput {
   id?: number;
   hasRateIncrease?: boolean;
-  latestPriceChange?: CostSheetPriceChange | Record<string, unknown>;
+  latestPriceChange?: CostSheetPriceChange | Record<string, unknown> | null;
   createdAt?: string;
   updatedAt?: string;
-
-  // Client-side computed landed cost properties for display
-  cifBaseInr?: number;
-  insuranceFreightInr?: number;
-  assessableValueInr?: number;
-  customsDutyInr?: number;
-  igstInr?: number;
-  landedCostInr?: number;
-  transportationInr?: number;
-  financeChargesInr?: number;
-  totalCostPerUnitInr?: number;
-  marginInr?: number;
-  sellingPricePerUnitInr?: number;
-  pricePerUnitInr?: number;
-  totalPriceInr?: number;
-  totalLineEur?: number;
-  totalLineInr?: number;
 }
 
 export interface CostSheetCreateInput {
@@ -78,11 +116,15 @@ export interface CostSheet {
   product_id?: number;
   versionNumber?: number;
   title: string;
+  project_title?: string;
   gstRate?: number;
   sellingPriceExclGst?: number;
   sellingPriceInclGst?: number;
+  grandTotalInclGst?: number;
+  totalSellingPriceExclGst?: number;
+  totalGst?: number;
   globalParams?: CostSheetGlobalParams;
-  output?: Record<string, unknown>;
+  output?: CostSheetOutput;
   status?: string;
   createdBy?: number;
   createdAt?: string;
@@ -91,7 +133,7 @@ export interface CostSheet {
   cumulativeProjectCostInr?: number;
   totalPriceInr?: number;
   hasRateIncrease?: boolean;
-  latestPriceChange?: CostSheetPriceChange | Record<string, unknown>;
+  latestPriceChange?: CostSheetPriceChange | Record<string, unknown> | null;
   recentPriceChanges?: CostSheetPriceChange[];
   items: CostSheetItem[];
 }

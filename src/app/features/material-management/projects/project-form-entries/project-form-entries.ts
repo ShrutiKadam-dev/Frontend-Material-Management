@@ -42,8 +42,11 @@ import {
   hasGstConfigured,
   isNonCurrencyTableTotal,
   isTableRowEmpty,
-  mergeCostSheetItems,
 } from '../../../../core/utils/form.utils';
+import {
+  CostSheetColumnTotals,
+  CostSheetGlobalParams,
+} from '../../../../core/models/cost-sheet.model';
 import { createStepRemarkItem, parseStepRemarks, serializeStepRemarks } from '../../../../core/utils/remark.utils';
 import {
   getStepTrackKey,
@@ -73,34 +76,7 @@ export interface EntryDisplayField {
   isDate?: boolean;
 }
 
-export interface CostSheetGlobalParams {
-  eurToInr: number;
-  insuranceFreightRate: number;
-  defaultCustomsDutyRate: number;
-  igstRate: number;
-  transportationRate: number;
-  financeChargesRate: number;
-  marginRate: number;
-  gstRate: number;
-}
-
-export interface CostSheetColumnTotals {
-  totalPriceEur: number;
-  insuranceFreightEur: number;
-  landedCostEur: number;
-  totalPriceInr: number;
-  insuranceFreightInr: number;
-  customsDutyInr: number;
-  landedCostInr: number;
-  transportationInr: number;
-  financingChargesInr: number;
-  totalCostInr: number;
-  marginInr: number;
-  sellingPriceExclGst: number;
-  igstInr: number;
-  lessIgstInr: number;
-  sellingPriceInclGst: number;
-}
+export type { CostSheetColumnTotals, CostSheetGlobalParams };
 
 export interface CostSheetBreakdownPct {
   basePct: number;
@@ -120,25 +96,29 @@ export interface CostSheetParamRow {
   isHighlight?: boolean;
 }
 
+/**
+ * Canonical column definitions for Cost Sheet calculated breakdown (`output.items`).
+ * Keys match the backend `CostSheetOutputItem` camelCase contract directly with no key translation.
+ */
 export const COST_SHEET_CARD_COLUMNS: FormTableColumn[] = [
   { key: 'sr_no', label: 'SR. NO.', type: 'number', width: '70px' },
-  { key: 'description', label: 'DESCRIPTION', type: 'text', width: '240px' },
-  { key: 'item_code', label: 'ITEM CODE', type: 'text', width: '130px' },
-  { key: 'price_per_unit_eur', label: 'PRICE PER UNIT [EUR]', type: 'currency', width: '160px' },
+  { key: 'itemDescription', label: 'DESCRIPTION', type: 'text', width: '240px' },
+  { key: 'itemCode', label: 'ITEM CODE', type: 'text', width: '130px' },
+  { key: 'pricePerUnitEur', label: 'PRICE PER UNIT [EUR]', type: 'currency', width: '160px' },
   { key: 'quantity', label: 'QUANTITY', type: 'number', width: '95px' },
-  { key: 'total_price_eur', label: 'TOTAL PRICE [EUR]', type: 'currency', width: '150px' },
-  { key: 'insurance_freight_eur', label: 'INSURANCE & FREIGHT [EUR]', type: 'currency', width: '175px' },
-  { key: 'landed_cost_eur', label: 'LANDED COST [EUR]', type: 'currency', width: '160px' },
-  { key: 'landed_cost_inr', label: 'LANDED COST [INR]', type: 'currency', width: '160px' },
-  { key: 'customs_duty_inr', label: 'CUSTOMS & DUTY', type: 'currency', width: '150px' },
-  { key: 'igst_inr', label: 'IGST', type: 'currency', width: '130px' },
-  { key: 'transportation_inr', label: 'TRANSPORTATION', type: 'currency', width: '150px' },
-  { key: 'financing_charges_inr', label: 'FINANCING CHARGES', type: 'currency', width: '165px' },
-  { key: 'total_cost_inr', label: 'TOTAL COST', type: 'currency', width: '150px' },
-  { key: 'less_igst_inr', label: 'COST WITHOUT IGST', type: 'currency', width: '165px' },
-  { key: 'margin_inr', label: 'MARGIN', type: 'currency', width: '140px' },
-  { key: 'selling_price_excl_gst', label: 'SELLING PRICE (WITHOUT GST)', type: 'currency', width: '190px' },
-  { key: 'selling_price_incl_gst', label: 'SELLING PRICE (WITH GST)', type: 'currency', width: '190px' },
+  { key: 'totalPriceEur', label: 'TOTAL PRICE [EUR]', type: 'currency', width: '150px' },
+  { key: 'insuranceFreightEur', label: 'INSURANCE & FREIGHT [EUR]', type: 'currency', width: '175px' },
+  { key: 'landedCostEur', label: 'LANDED COST [EUR]', type: 'currency', width: '160px' },
+  { key: 'landedCostInr', label: 'LANDED COST [INR]', type: 'currency', width: '160px' },
+  { key: 'customsDutyInr', label: 'CUSTOMS & DUTY', type: 'currency', width: '150px' },
+  { key: 'igstInr', label: 'IGST', type: 'currency', width: '130px' },
+  { key: 'transportationInr', label: 'TRANSPORTATION', type: 'currency', width: '150px' },
+  { key: 'financingChargesInr', label: 'FINANCING CHARGES', type: 'currency', width: '165px' },
+  { key: 'totalCostInr', label: 'TOTAL COST', type: 'currency', width: '150px' },
+  { key: 'lessIgstInr', label: 'COST WITHOUT IGST', type: 'currency', width: '165px' },
+  { key: 'marginInr', label: 'MARGIN', type: 'currency', width: '140px' },
+  { key: 'sellingPriceExclGst', label: 'SELLING PRICE (WITHOUT GST)', type: 'currency', width: '190px' },
+  { key: 'sellingPriceInclGst', label: 'SELLING PRICE (WITH GST)', type: 'currency', width: '190px' },
 ];
 
 export interface CostSheetMatrixRow {
@@ -918,10 +898,31 @@ export class ProjectFormEntries implements OnInit {
     return 'INR';
   }
 
+  private isCostSheetEntry(entry?: ProjectStep | null): boolean {
+    const isCostSheetDef =
+      typeof this.isCostSheet === 'function'
+        ? this.isCostSheet()
+        : this.formDefinition?.()?.formCode === 'FORM_10_COST_SHEET';
+    return isCostSheetDef || entry?.form_code === 'FORM_10_COST_SHEET';
+  }
+
+  private getCostSheetOutputItems(entry: ProjectStep): Array<Record<string, unknown>> {
+    const data = this.getNormalizedEntryData(entry);
+    const entryRec = entry as unknown as Record<string, unknown>;
+    const outRaw = ((data && data['output']) || entryRec['output'] || {}) as Record<string, unknown>;
+    return Array.isArray(outRaw['items'])
+      ? (outRaw['items'] as Array<Record<string, unknown>>).filter((r) => !isTableRowEmpty(r))
+      : [];
+  }
+
   getEntryTableColumns(entry: ProjectStep): FormTableColumn[] {
-    const isCostSheet = typeof this.isCostSheet === 'function' ? this.isCostSheet() : this.formDefinition?.()?.formCode === 'FORM_10_COST_SHEET';
-    if (isCostSheet || entry.form_code === 'FORM_10_COST_SHEET') {
-      return COST_SHEET_CARD_COLUMNS;
+    if (this.isCostSheetEntry(entry)) {
+      if (this.getCostSheetOutputItems(entry).length > 0) {
+        return COST_SHEET_CARD_COLUMNS;
+      }
+      const defCols =
+        typeof this.formDefinition === 'function' ? this.formDefinition()?.tableConfig?.columns : undefined;
+      return defCols && defCols.length > 0 ? defCols : COST_SHEET_CARD_COLUMNS;
     }
     const def = this.formDefinition();
     const baseCols =
@@ -1393,20 +1394,12 @@ export class ProjectFormEntries implements OnInit {
     const data = this.getNormalizedEntryData(entry);
     const entryRec = entry as unknown as Record<string, unknown>;
 
-    // For Cost Sheet, merge output.items (camelCase calculated columns) with model items into snake_case keys
-    const isCostSheet = typeof this.isCostSheet === 'function' ? this.isCostSheet() : this.formDefinition?.()?.formCode === 'FORM_10_COST_SHEET';
-    if (isCostSheet || entry.form_code === 'FORM_10_COST_SHEET') {
-      const outRaw = ((data && data['output']) || entryRec['output'] || {}) as Record<string, unknown>;
-      const outputItems = Array.isArray(outRaw['items'])
-        ? (outRaw['items'] as Array<Record<string, unknown>>)
-        : [];
-      const modelItems =
-        data && Array.isArray(data['items'])
-          ? (data['items'] as Array<Record<string, unknown>>)
-          : Array.isArray(entryRec['items'])
-            ? (entryRec['items'] as Array<Record<string, unknown>>)
-            : [];
-      return mergeCostSheetItems(outputItems, modelItems).filter((r) => !isTableRowEmpty(r));
+    // For Cost Sheet, bind directly to output.items (camelCase calculated breakdown) when present
+    if (this.isCostSheetEntry(entry)) {
+      const outputItems = this.getCostSheetOutputItems(entry);
+      if (outputItems.length > 0) {
+        return outputItems;
+      }
     }
 
     if (!raw.length && data) {
