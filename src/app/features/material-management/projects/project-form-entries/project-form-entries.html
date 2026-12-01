@@ -429,9 +429,10 @@
                     </div>
                   </div>
 
-                  <div class="modern-table-frame">
+                  <div class="modern-table-frame" appHorizontalScrollClass [class.is-horizontally-scrollable]="true">
                     <p-table
                       [value]="cs.items"
+                      [scrollable]="true"
                       [paginator]="cs.items.length > 8"
                       [rows]="8"
                       [rowsPerPageOptions]="[8, 15, 25, 50]"
@@ -444,7 +445,10 @@
                           @for (col of getEntryTableColumns(entry); track col.key) {
                             <th
                               scope="col"
-                              [style.width]="col.width || 'auto'"
+                              pFrozenColumn
+                              [frozen]="isFrozenColumn(col.key)"
+                              [style.width]="(col.key === 'itemDescription' || col.key === 'description') ? 'auto' : (col.width || 'auto')"
+                              [style.min-width]="col.width || 'auto'"
                               [style.text-align]="col.key === 'sr_no' ? 'center' : (col.type === 'number' || col.type === 'currency' ? 'right' : 'left')">
                               {{ col.label }}
                             </th>
@@ -456,6 +460,8 @@
                         <tr class="modern-table-row">
                           @for (col of getEntryTableColumns(entry); track col.key) {
                             <td
+                              pFrozenColumn
+                              [frozen]="isFrozenColumn(col.key)"
                               [style.text-align]="col.key === 'sr_no' ? 'center' : (col.type === 'number' || col.type === 'currency' ? 'right' : 'left')">
                               @if (col.key === 'sr_no') {
                                 <span class="sr-badge-pill">{{ formatCellValue(item, col, itemIdx, entry) }}</span>
@@ -466,7 +472,7 @@
                               } @else if (col.key === 'item_code' || col.key === 'itemCode') {
                                 <span class="hsn-code-pill">{{ formatCellValue(item, col, itemIdx, entry) }}</span>
                               } @else {
-                                <span class="cell-desc-text">{{ formatCellValue(item, col, itemIdx, entry) }}</span>
+                                <span class="cell-desc-text" [title]="formatCellValue(item, col, itemIdx, entry)">{{ formatCellValue(item, col, itemIdx, entry) }}</span>
                               }
                             </td>
                           }
@@ -685,9 +691,10 @@
                   </div>
                 </div>
 
-                <div class="modern-table-frame">
+                <div class="modern-table-frame" appHorizontalScrollClass>
                   <p-table
                     [value]="getTableItems(entry)"
+                    [scrollable]="true"
                     [paginator]="getTableItems(entry).length > 8"
                     [rows]="8"
                     [rowsPerPageOptions]="[8, 15, 25, 50]"
@@ -700,6 +707,8 @@
                         @for (col of getEntryTableColumns(entry); track col.key) {
                           <th
                             scope="col"
+                            pFrozenColumn
+                            [frozen]="isFrozenColumn(col.key)"
                             [style.width]="col.width || 'auto'"
                             [style.min-width]="col.type === 'currency' ? '150px' : (col.key === 'description' ? '220px' : 'auto')"
                             [style.text-align]="col.key === 'sr_no' ? 'center' : (col.type === 'number' || col.type === 'currency' ? 'right' : 'left')">
@@ -713,6 +722,8 @@
                       <tr class="modern-table-row">
                         @for (col of getEntryTableColumns(entry); track col.key) {
                           <td
+                            pFrozenColumn
+                            [frozen]="isFrozenColumn(col.key)"
                             [style.text-align]="col.key === 'sr_no' ? 'center' : (col.type === 'number' || col.type === 'currency' ? 'right' : 'left')"
                             [style.white-space]="col.type === 'currency' ? 'nowrap' : 'normal'">
                             @if (col.key === 'sr_no') {

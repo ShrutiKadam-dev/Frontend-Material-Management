@@ -58,6 +58,15 @@ import {
 import { StepRemarkItem } from '../../../../core/models/step-remark.model';
 import { StepFormDialog } from '../project-timeline/step-form-dialog/step-form-dialog';
 import { StepRemarksComponent } from '../../../../shared/components/step-remarks/step-remarks';
+import { HorizontalScrollClassDirective } from '../../../../shared/directives/horizontal-scroll-class.directive';
+
+const FROZEN_TABLE_COLUMN_KEYS = new Set([
+  'sr_no',
+  'description',
+  'itemDescription',
+  'item_code',
+  'itemCode',
+]);
 
 export interface EntryDisplayField {
   key: string;
@@ -163,6 +172,7 @@ export interface CostSheetViewData {
     DialogModule,
     StepFormDialog,
     StepRemarksComponent,
+    HorizontalScrollClassDirective,
   ],
   templateUrl: './project-form-entries.html',
   styleUrl: './project-form-entries.scss',
@@ -913,6 +923,10 @@ export class ProjectFormEntries implements OnInit {
     return Array.isArray(outRaw['items'])
       ? (outRaw['items'] as Array<Record<string, unknown>>).filter((r) => !isTableRowEmpty(r))
       : [];
+  }
+
+  isFrozenColumn(colKey: string): boolean {
+    return FROZEN_TABLE_COLUMN_KEYS.has(colKey);
   }
 
   getEntryTableColumns(entry: ProjectStep): FormTableColumn[] {

@@ -1221,8 +1221,22 @@
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-  overflow-x: auto;
+  overflow: hidden;
   max-width: 100%;
+
+  ::ng-deep .p-datatable-table-container {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  &.is-horizontally-scrollable {
+    .cell-desc-text {
+      white-space: nowrap;
+      max-width: 420px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
 }
 
 .modern-items-datatable {
