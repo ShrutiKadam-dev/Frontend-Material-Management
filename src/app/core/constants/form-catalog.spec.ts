@@ -845,6 +845,19 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       ]);
     });
 
+    it('should configure FORM_20_PAYMENT_TO_SUPPLIER with currency selector on total_contract_value and dynamic currency fields', () => {
+      const def = getFormDefinition('FORM_20_PAYMENT_TO_SUPPLIER')!;
+      expect(def).toBeDefined();
+      const contractField = def.fields.find((f) => f.key === 'total_contract_value');
+      const paymentAmtField = def.fields.find((f) => f.key === 'payment_amount');
+      const pendingAmtField = def.fields.find((f) => f.key === 'pending_amount');
+      const inrField = def.fields.find((f) => f.key === 'payment_amount_inr');
+      expect(contractField?.hasCurrencySelect).toBe(true);
+      expect(paymentAmtField?.prefix).toBeUndefined();
+      expect(pendingAmtField?.prefix).toBeUndefined();
+      expect(inrField?.prefix).toBe('₹');
+    });
+
     it("should configure FORM_19_SUPPLIER_PACKING_LIST Material Details with Quantity and auto-calculated Total Weight (kg)", () => {
       const def = getFormDefinition('FORM_19_SUPPLIER_PACKING_LIST')!;
       expect(def).toBeDefined();

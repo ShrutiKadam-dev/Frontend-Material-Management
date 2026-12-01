@@ -189,7 +189,7 @@
           [class.col-span-4]="field.colSpan === 4">
 
           <label [for]="'field_' + field.key" class="input-label">
-            {{ field.label }}
+            {{ getFieldLabel(field) }}
             @if (field.required) {
             <span class="req-star" aria-hidden="true">*</span>
             }
@@ -247,7 +247,7 @@
           <div class="currency-compound-wrap">
             <div class="currency-select-container">
               <p-select [options]="currencyOptions" optionLabel="label" optionValue="value"
-                formControlName="currency_unit" (onChange)="onCurrencyChange($event.value)" appendTo="body"
+                formControlName="currency" (onChange)="onCurrencyChange($event.value)" appendTo="body"
                 styleClass="w-full currency-select-box" [ariaLabel]="'Currency for ' + field.label">
               </p-select>
             </div>
@@ -259,8 +259,7 @@
           </div>
           } @else {
           <div class="currency-input-wrap">
-            <span class="currency-prefix">{{ field.prefix || (field.key.toLowerCase().includes('eur') ? '€' : '₹')
-              }}</span>
+            <span class="currency-prefix">{{ getCurrencyFieldPrefix(field) }}</span>
             <input pInputText type="number" [id]="'field_' + field.key" [formControlName]="field.key"
               [placeholder]="field.placeholder || '0.00'" class="form-control-input w-full with-prefix" />
           </div>
@@ -351,9 +350,9 @@
 
         @if (def.tableConfig?.hasCurrencySelect) {
         <div class="input-col col-span-2">
-          <label for="field_currency_unit" class="input-label">Currency</label>
-          <p-select inputId="field_currency_unit" [options]="currencyOptions" optionLabel="label" optionValue="value"
-            formControlName="currency_unit" (onChange)="onCurrencyChange($event.value)" appendTo="body"
+          <label for="field_currency" class="input-label">Currency</label>
+          <p-select inputId="field_currency" [options]="currencyOptions" optionLabel="label" optionValue="value"
+            formControlName="currency" (onChange)="onCurrencyChange($event.value)" appendTo="body"
             styleClass="w-full" ariaLabel="Select currency for material values">
           </p-select>
         </div>

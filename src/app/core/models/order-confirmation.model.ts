@@ -12,8 +12,6 @@ export interface OrderConfirmationItem {
 }
 
 export interface LatestSupplierQuotation {
-  currency_unit?: string;
-  currency_symbol?: string;
   currency?: string;
   incoterms?: string;
   payment_terms?: string;
@@ -31,8 +29,6 @@ export interface LatestSupplierQuotation {
 
 export interface LatestOrderConfirmation {
   total_amount?: number;
-  currency_unit?: string;
-  currency_symbol?: string;
   currency?: string;
   payment_terms?: string;
   warranty_period?: string;
@@ -55,8 +51,6 @@ export interface OrderConfirmation {
   order_confirmation_no: string;
   order_confirmation_date: string;
   email?: string;
-  currency_unit?: string;
-  currency_symbol?: string;
   currency?: string;
   incoterms: string;
   warranty_period: string;
@@ -80,8 +74,6 @@ export interface OrderConfirmationCreateInput {
   order_confirmation_no: string;
   order_confirmation_date: string;
   email?: string;
-  currency_unit?: string;
-  currency_symbol?: string;
   currency?: string;
   incoterms: string;
   warranty_period: string;

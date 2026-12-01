@@ -44,7 +44,6 @@ import {
 } from '../../../../../core/constants/form-catalog';
 import {
   CURRENCY_OPTIONS,
-  CURRENCY_SYMBOLS,
   getCurrencySymbol,
   parseCurrencyAmount,
   SelectOption,
@@ -59,10 +58,12 @@ import {
   sanitizePayloadDates,
 } from '../../../../../core/utils/date.utils';
 import {
+  applyCurrencyAndTotalsToPayload,
   calculateRowProduct,
   calculateTableTotalsWithGst,
   cleanTableItems,
   extractGstRate,
+  extractStepCurrencyCode,
   getClosingDateKeyForField,
   getTableRowCellValue,
   hasGstConfigured,
@@ -71,6 +72,8 @@ import {
   isProjectTitleField,
   isSupplierField,
   isTableRowEmpty,
+  resolveCurrencyFieldPrefix,
+  resolveDynamicFieldLabel,
   supportsCurrencySelect,
   toValidDate,
   validateDateSequence,
@@ -618,42 +621,34 @@ export class StepFormDialog {
     return supportsCurrencySelect(def);
   }
 
+  getFieldLabel(field: FormFieldDefinition): string {
+    this.formVersion();
+    const def = this.resolvedDef();
+    return resolveDynamicFieldLabel(
+      field,
+      this.hasCurrencySelection(def) ? this.selectedCurrency() : null,
+    );
+  }
+
+  getCurrencyFieldPrefix(field: FormFieldDefinition): string {
+    this.formVersion();
+    const def = this.resolvedDef();
+    return resolveCurrencyFieldPrefix(
+      field,
+      this.hasCurrencySelection(def) ? this.selectedCurrencySymbol() : null,
+    );
+  }
+
   onCurrencyChange(newCurrency: string): void {
     if (!newCurrency) return;
     const clean = newCurrency.trim().toUpperCase();
     this.selectedCurrency.set(clean);
     const fg = this.formGroup();
     if (fg) {
-      fg.get('currency_unit')?.setValue(clean, { emitEvent: false });
-      fg.get('currency_symbol')?.setValue(getCurrencySymbol(clean), { emitEvent: false });
+      fg.get('currency')?.setValue(clean, { emitEvent: false });
       fg.markAsDirty?.();
     }
     this.formVersion.update((v) => v + 1);
-  }
-
-  private extractStepCurrencyCode(data: Record<string, unknown> | null | undefined): string | null {
-    if (!data) return null;
-    const rawUnit = data['currency_unit'] || data['currency'];
-    if (typeof rawUnit === 'string' && rawUnit.trim()) {
-      return rawUnit.trim().toUpperCase();
-    }
-    if (typeof data['quotation_value'] === 'string' && data['quotation_value'].trim()) {
-      const parsed = parseCurrencyAmount(data['quotation_value'], 'INR');
-      if (parsed.currency) return parsed.currency.toUpperCase();
-    }
-    if (data['currency_symbol']) {
-      const sym = String(data['currency_symbol']).trim();
-      const found = Object.keys(CURRENCY_SYMBOLS).find((k) => CURRENCY_SYMBOLS[k] === sym);
-      if (found) return found;
-    }
-    if (Array.isArray(data['items']) && data['items'].length > 0) {
-      const firstItem = data['items'][0] as Record<string, unknown> | undefined;
-      const itemUnit = firstItem?.['currency_unit'] || firstItem?.['currency'];
-      if (typeof itemUnit === 'string' && itemUnit.trim()) {
-        return itemUnit.trim().toUpperCase();
-      }
-    }
-    return null;
   }
 
   getColumnLabel(col: FormTableColumn): string {
@@ -2977,12 +2972,9 @@ export class StepFormDialog {
     const fg = this.formGroup();
     let patchedGst = false;
 
-    const sourceCurrency =
-      typeof this.extractStepCurrencyCode === 'function'
-        ? this.extractStepCurrencyCode(merged)
-        : null;
-    if (sourceCurrency && fg && fg.get('currency_unit') && typeof this.onCurrencyChange === 'function') {
-      const isDefaultOrPristine = !this.step?.() && Boolean(fg.get('currency_unit')?.pristine);
+    const sourceCurrency = extractStepCurrencyCode(merged);
+    if (sourceCurrency && fg && fg.get('currency') && typeof this.onCurrencyChange === 'function') {
+      const isDefaultOrPristine = !this.step?.() && Boolean(fg.get('currency')?.pristine);
       if (showNotification || isDefaultOrPristine) {
         this.onCurrencyChange(sourceCurrency);
       }
@@ -3941,12 +3933,9 @@ export class StepFormDialog {
         this.cdr?.markForCheck?.();
       }
 
-      const sourceCurrency =
-        typeof this.extractStepCurrencyCode === 'function'
-          ? this.extractStepCurrencyCode(data)
-          : null;
-      if (sourceCurrency && fg.get('currency_unit') && typeof this.onCurrencyChange === 'function') {
-        const isDefaultOrPristine = !this.step?.() && Boolean(fg.get('currency_unit')?.pristine);
+      const sourceCurrency = extractStepCurrencyCode(data);
+      if (sourceCurrency && fg.get('currency') && typeof this.onCurrencyChange === 'function') {
+        const isDefaultOrPristine = !this.step?.() && Boolean(fg.get('currency')?.pristine);
         if (showNotification || isDefaultOrPristine) {
           this.onCurrencyChange(sourceCurrency);
         }
@@ -5860,7 +5849,7 @@ export class StepFormDialog {
     let detectedCurrency = 'INR';
 
     if (hasCurrencySelectField) {
-      detectedCurrency = this.extractStepCurrencyCode(savedData) || 'INR';
+      detectedCurrency = extractStepCurrencyCode(savedData) || 'INR';
       this.selectedCurrency.set(detectedCurrency);
     }
 
@@ -5903,8 +5892,7 @@ export class StepFormDialog {
     }
 
     if (hasCurrencySelectField) {
-      controls['currency_unit'] = new FormControl(detectedCurrency);
-      controls['currency_symbol'] = new FormControl(getCurrencySymbol(detectedCurrency));
+      controls['currency'] = new FormControl(detectedCurrency);
     }
 
     const fg = new FormGroup(controls);
@@ -5920,11 +5908,10 @@ export class StepFormDialog {
     });
 
     if (hasCurrencySelectField) {
-      fg.get('currency_unit')?.valueChanges?.subscribe((val) => {
+      fg.get('currency')?.valueChanges?.subscribe((val) => {
         if (val && typeof val === 'string' && val.trim().toUpperCase() !== this.selectedCurrency()) {
           const code = val.trim().toUpperCase();
           this.selectedCurrency.set(code);
-          fg.get('currency_symbol')?.setValue(getCurrencySymbol(code), { emitEvent: false });
           this.formVersion.update((v) => v + 1);
         }
       });
@@ -6510,36 +6497,20 @@ export class StepFormDialog {
       combinedData['quantity_items'] = this.corrigendumQuantityItems();
     }
 
-    if (supportsCurrencySelect(def)) {
-      const cur = this.selectedCurrency();
-      combinedData['currency_unit'] = cur;
-      combinedData['currency_symbol'] = getCurrencySymbol(cur);
-      combinedData['currency'] = cur;
-    }
-
-    if (def.tableConfig?.autoCalculateTotal && !isNonCurrencyTableTotal(def.tableConfig)) {
-      const net =
-        typeof this.tableNetAmount === 'function'
-          ? this.tableNetAmount()
-          : typeof this.tableTotalSum === 'function'
-            ? this.tableTotalSum()
-            : 0;
-      combinedData['total_net_amount'] = net;
-      if (typeof this.hasTableGst === 'function' && this.hasTableGst()) {
-        const gross = typeof this.tableGrossTotalSum === 'function' ? this.tableGrossTotalSum() : net;
-        const gstAmt = typeof this.tableGstAmount === 'function' ? this.tableGstAmount() : 0;
-        combinedData['total_gross_amount'] = gross;
-        combinedData['gst_amount'] = gstAmt;
-        combinedData['total_amount'] = gross;
-      } else {
-        if (def.formCode === 'FORM_10_COST_SHEET') {
-          combinedData['total_amount_eur'] = net;
-        } else {
-          combinedData['total_gross_amount'] = net;
-          combinedData['total_amount'] = net;
-        }
-      }
-    }
+    const netAmount =
+      typeof this.tableNetAmount === 'function'
+        ? this.tableNetAmount()
+        : typeof this.tableTotalSum === 'function'
+          ? this.tableTotalSum()
+          : 0;
+    const hasGst = typeof this.hasTableGst === 'function' && this.hasTableGst();
+    applyCurrencyAndTotalsToPayload(combinedData, def, {
+      selectedCurrency: typeof this.selectedCurrency === 'function' ? this.selectedCurrency() : undefined,
+      netAmount,
+      hasGst,
+      grossAmount: hasGst && typeof this.tableGrossTotalSum === 'function' ? this.tableGrossTotalSum() : netAmount,
+      gstAmount: hasGst && typeof this.tableGstAmount === 'function' ? this.tableGstAmount() : 0,
+    });
 
     if (def.formCode === 'FORM_09_RFQ' && (combinedData['request_date'] || rawFormData['request_date'])) {
       const rDate = formatLocalDate(

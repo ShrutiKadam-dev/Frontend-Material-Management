@@ -878,7 +878,7 @@ export const FORM_CATALOG: FormDefinition[] = [
     description: 'Forex remittance transfer, SWIFT debit advice, exchange rates, and balances',
     apiEndpoint: '/api/v1/supplier-payments',
     fields: [
-      { key: 'total_contract_value', label: 'Total Contract Value', type: 'currency', colSpan: 2 },
+      { key: 'total_contract_value', label: 'Total Contract Value', type: 'currency', hasCurrencySelect: true, colSpan: 2 },
       { key: 'payment_pct', label: 'Payment (%)', type: 'number', suffix: '%', colSpan: 1 },
       { key: 'payment_amount', label: 'Payment Amount', type: 'currency', colSpan: 1 },
       { key: 'payment_date', label: 'Payment Date', type: 'date', colSpan: 1 },

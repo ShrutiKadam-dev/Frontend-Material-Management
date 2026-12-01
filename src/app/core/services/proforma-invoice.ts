@@ -57,8 +57,7 @@ export class ProformaInvoiceService {
             payment_terms: String(data['payment_terms'] || ''),
             warranty_period: String(data['warranty_period'] || ''),
             total_amount: totalAmount,
-            currency: String(data['currency'] || data['currency_unit'] || ''),
-            currency_unit: String(data['currency_unit'] || data['currency'] || ''),
+            currency: String(data['currency'] || ''),
             items: rawItems.map((it: Record<string, unknown>, idx: number) => ({
               id: it['id'] as number | undefined,
               sr_no: Number(it['sr_no'] ?? idx + 1),

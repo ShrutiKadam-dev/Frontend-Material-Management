@@ -23,7 +23,6 @@ import { Supplier } from '../../../../core/models/supplier.model';
 import { ProjectStep, ProjectStepRemark, StepStatus } from '../../../../core/models/project-step.model';
 import { FormDefinition, FormTableColumn, FORM_CATALOG, getFormDefinition, LEGACY_STEP_TO_FORM_CODE } from '../../../../core/constants/form-catalog';
 import {
-  CURRENCY_SYMBOLS,
   getCurrencySymbol,
   getQuotationCurrencySymbol,
   parseCurrencyAmount,
@@ -38,10 +37,12 @@ import {
   calculateRowProduct,
   calculateTableTotalsWithGst,
   extractGstRate,
+  extractStepCurrencyCode,
   getTableRowCellValue,
   hasGstConfigured,
   isNonCurrencyTableTotal,
   isTableRowEmpty,
+  resolveDynamicFieldLabel,
 } from '../../../../core/utils/form.utils';
 import {
   CostSheetColumnTotals,
@@ -861,51 +862,13 @@ export class ProjectFormEntries implements OnInit {
     const data = this.getNormalizedEntryData(entry);
     if (!data) return '₹';
 
-    const unit = (data['currency_unit'] || data['currency']) as string;
-    if (typeof unit === 'string' && unit.trim()) {
-      return getCurrencySymbol(unit.trim());
-    }
-    if (typeof data['currency_symbol'] === 'string' && data['currency_symbol'].trim()) {
-      return data['currency_symbol'].trim();
-    }
-    if (data['quotation_value']) {
-      const sym = getQuotationCurrencySymbol(data['quotation_value'] as string | number);
-      if (sym) return sym;
-    }
-    if (Array.isArray(data['items']) && data['items'].length > 0) {
-      const firstItem = data['items'][0] as Record<string, unknown> | undefined;
-      const itemUnit = (firstItem?.['currency_unit'] || firstItem?.['currency']) as string | undefined;
-      if (typeof itemUnit === 'string' && itemUnit.trim()) {
-        return getCurrencySymbol(itemUnit.trim());
-      }
-    }
-    return '₹';
+    const code = extractStepCurrencyCode(data);
+    return code ? getCurrencySymbol(code) : '₹';
   }
 
   getEntryCurrencyUnit(entry: ProjectStep): string {
     const data = this.getNormalizedEntryData(entry);
-    if (!data) return 'INR';
-
-    const unit = (data['currency_unit'] || data['currency']) as string;
-    if (typeof unit === 'string' && unit.trim()) {
-      return unit.trim().toUpperCase();
-    }
-    if (data['quotation_value']) {
-      const parsed = parseCurrencyAmount(String(data['quotation_value']));
-      if (parsed.currency) return parsed.currency.toUpperCase();
-    }
-    if (Array.isArray(data['items']) && data['items'].length > 0) {
-      const firstItem = data['items'][0] as Record<string, unknown> | undefined;
-      const itemUnit = (firstItem?.['currency_unit'] || firstItem?.['currency']) as string | undefined;
-      if (typeof itemUnit === 'string' && itemUnit.trim()) {
-        return itemUnit.trim().toUpperCase();
-      }
-    }
-    const sym = this.getEntryCurrencySymbol(entry);
-    for (const [code, s] of Object.entries(CURRENCY_SYMBOLS)) {
-      if (s === sym) return code;
-    }
-    return 'INR';
+    return extractStepCurrencyCode(data) || 'INR';
   }
 
   private isCostSheetEntry(entry?: ProjectStep | null): boolean {
@@ -1019,7 +982,7 @@ export class ProjectFormEntries implements OnInit {
         sym = '₹';
         locale = 'en-IN';
       } else {
-        const currencyUnit = String(row['currency_unit'] || row['currency'] || '').trim().toUpperCase();
+        const currencyUnit = String(row['currency'] || '').trim().toUpperCase();
         if (currencyUnit) {
           sym = getCurrencySymbol(currencyUnit);
           locale = currencyUnit === 'INR' ? 'en-IN' : 'en-US';
@@ -1208,8 +1171,12 @@ export class ProjectFormEntries implements OnInit {
             formattedVal = match.label;
           }
         } else if (f.type === 'currency' || f.hasCurrencySelect || f.key === 'quotation_value') {
-          const currencyUnit = ((entryData['currency_unit'] || entryData['currency'] || '') as string).trim().toUpperCase();
-          let sym = currencyUnit ? getCurrencySymbol(currencyUnit) : ((entryData['currency_symbol'] as string) || f.prefix || (f.key.toLowerCase().includes('eur') ? '€' : ''));
+          const currencyUnit = ((entryData['currency'] || '') as string).trim().toUpperCase();
+          let sym = f.prefix
+            ? f.prefix
+            : currencyUnit
+              ? getCurrencySymbol(currencyUnit)
+              : (f.key.toLowerCase().includes('eur') ? '€' : '');
 
           let numVal: number = NaN;
           if (typeof val === 'number') {
@@ -1318,13 +1285,14 @@ export class ProjectFormEntries implements OnInit {
           k.includes('closing') ||
           k.includes('opening');
 
+        const explicitEntryCurrency = ((entryData['currency'] || '') as string).trim();
         rawFields.push({
           key: f.key,
-          label: f.label,
+          label: resolveDynamicFieldLabel(f, explicitEntryCurrency || null),
           value: formattedVal,
           type: f.type || 'text',
           colSpan,
-          icon: this.getFieldIcon(f.key, f.type, entryData),
+          icon: this.getFieldIcon(f.key, f.type, entryData, f.prefix),
           currencySymbol: fieldCurrencySymbol,
           isLongText: colSpan === 4,
           isHighlight: !!isHighlight,
@@ -1343,7 +1311,12 @@ export class ProjectFormEntries implements OnInit {
       .map(({ _order, ...rest }) => rest);
   }
 
-  getFieldIcon(fieldKey: string, fieldType?: string, entryData?: Record<string, unknown> | null): string {
+  getFieldIcon(
+    fieldKey: string,
+    fieldType?: string,
+    entryData?: Record<string, unknown> | null,
+    fieldPrefix?: string,
+  ): string {
     const k = fieldKey.toLowerCase();
     const t = (fieldType || '').toLowerCase();
 
@@ -1354,13 +1327,11 @@ export class ProjectFormEntries implements OnInit {
     if (k.includes('warranty') || k.includes('guarantee') || k.includes('security')) return 'pi pi-shield';
     if (k.includes('valid') || k.includes('period') || k.includes('duration')) return 'pi pi-hourglass';
     if (t === 'currency' || k.includes('fee') || k.includes('amount') || k.includes('price') || k.includes('cost')) {
-      let sym = '';
-      if (entryData) {
-        const unit = (entryData['currency_unit'] || entryData['currency']) as string;
+      let sym = fieldPrefix || '';
+      if (!sym && entryData) {
+        const unit = entryData['currency'] as string;
         if (typeof unit === 'string' && unit.trim()) {
           sym = getCurrencySymbol(unit.trim());
-        } else if (entryData['currency_symbol']) {
-          sym = String(entryData['currency_symbol']).trim();
         } else if (entryData[fieldKey]) {
           sym = getQuotationCurrencySymbol(entryData[fieldKey] as string | number);
         } else if (entryData['quotation_value']) {

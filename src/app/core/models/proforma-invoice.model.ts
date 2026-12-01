@@ -22,8 +22,6 @@ export interface LatestProformaInvoice {
   warranty_period?: string;
   total_amount?: number | string;
   currency?: string;
-  currency_unit?: string;
-  currency_symbol?: string;
   items?: Array<{
     id?: number;
     sr_no?: number;

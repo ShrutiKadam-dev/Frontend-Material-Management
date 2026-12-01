@@ -911,24 +911,23 @@ describe('ProjectFormEntries Component', () => {
       const comp = createComponent();
 
       // USD
-      expect(comp.getFieldIcon('quotation_value', 'currency', { currency_unit: 'USD' })).toBe('pi pi-dollar');
+      expect(comp.getFieldIcon('quotation_value', 'currency', { currency: 'USD' })).toBe('pi pi-dollar');
       expect(comp.getFieldIcon('quotation_value', 'currency', { quotation_value: '$ 32,434.00' })).toBe('pi pi-dollar');
-      expect(comp.getFieldIcon('quotation_value', 'currency', { currency_symbol: '$' })).toBe('pi pi-dollar');
 
       // EUR
-      expect(comp.getFieldIcon('quotation_value', 'currency', { currency_unit: 'EUR' })).toBe('pi pi-euro');
+      expect(comp.getFieldIcon('quotation_value', 'currency', { currency: 'EUR' })).toBe('pi pi-euro');
       expect(comp.getFieldIcon('quotation_value', 'currency', { quotation_value: '€ 15,000.00' })).toBe('pi pi-euro');
 
       // GBP
-      expect(comp.getFieldIcon('quotation_value', 'currency', { currency_unit: 'GBP' })).toBe('pi pi-pound');
+      expect(comp.getFieldIcon('quotation_value', 'currency', { currency: 'GBP' })).toBe('pi pi-pound');
       expect(comp.getFieldIcon('quotation_value', 'currency', { quotation_value: '£ 8,500.00' })).toBe('pi pi-pound');
 
       // INR default
-      expect(comp.getFieldIcon('quotation_value', 'currency', { currency_unit: 'INR' })).toBe('pi pi-indian-rupee');
+      expect(comp.getFieldIcon('quotation_value', 'currency', { currency: 'INR' })).toBe('pi pi-indian-rupee');
       expect(comp.getFieldIcon('quotation_value', 'currency', {})).toBe('pi pi-indian-rupee');
 
       // Custom currency like AED
-      expect(comp.getFieldIcon('quotation_value', 'currency', { currency_unit: 'AED' })).toBe('pi pi-money-bill');
+      expect(comp.getFieldIcon('quotation_value', 'currency', { currency: 'AED' })).toBe('pi pi-money-bill');
     });
 
     it('should format quotation value and display pi-dollar icon in getDisplayFields for USD supplier quotation', () => {
@@ -949,8 +948,7 @@ describe('ProjectFormEntries Component', () => {
         data: {
           supplier_name: 'Acme Turbines LLC',
           quotation_value: 32434,
-          currency_unit: 'USD',
-          currency_symbol: '$',
+          currency: 'USD',
           items: [
             { sr_no: 1, description: 'Turbine Blade', unit: 'Pcs', quantity: 2, unit_price: 16217, total_amount: 32434 },
           ],
@@ -985,7 +983,7 @@ describe('ProjectFormEntries Component', () => {
         form_code: 'FORM_11_SUPPLIER_QUOTATION',
         data: {
           quotation_value: 'USD 50000',
-          currency_unit: 'USD',
+          currency: 'USD',
         },
         remarks: [],
       };
@@ -1014,7 +1012,7 @@ describe('ProjectFormEntries Component', () => {
         completed_at: null,
         form_code: 'FORM_11_SUPPLIER_QUOTATION',
         data: {
-          currency_unit: 'EUR',
+          currency: 'EUR',
           items: [
             { sr_no: 1, description: 'Inverter', unit: 'Sets', quantity: 2, unit_price: 5000, total_amount: 10000 },
           ],
@@ -1064,8 +1062,7 @@ describe('ProjectFormEntries Component', () => {
           completed_at: null,
           form_code: fc.code,
           data: {
-            currency_unit: 'EUR',
-            currency_symbol: '€',
+            currency: 'EUR',
             gst_pct: 18,
             gst_rate_pct: 18,
             items: [
@@ -1127,6 +1124,53 @@ describe('ProjectFormEntries Component', () => {
       const formattedTotal = comp.getTableTotalFormatted(packingEntry);
       expect(formattedTotal).toBe('146.50 kg');
       expect(formattedTotal).not.toContain('₹');
+    });
+
+    it('should display Payment to Supplier contract/payment amounts in selected USD currency, keep INR fields in ₹, and update rate label dynamically', () => {
+      const comp = createComponent([], 'FORM_20_PAYMENT_TO_SUPPLIER');
+      const paymentDef = getFormDefinition('FORM_20_PAYMENT_TO_SUPPLIER')!;
+      comp.formDefinition = () => paymentDef;
+
+      const usdPaymentEntry: ProjectStep = {
+        id: 930,
+        project_id: 5,
+        step_number: 15,
+        step_name: paymentDef.name,
+        description: paymentDef.description,
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_20_PAYMENT_TO_SUPPLIER',
+        data: {
+          currency: 'USD',
+          total_contract_value: 50000,
+          payment_amount: 10000,
+          pending_amount: 40000,
+          eur_to_inr_rate: 84.5,
+          payment_amount_inr: 845000,
+          bank_charges: 1500,
+        },
+        remarks: [],
+      };
+
+      const displayFields = comp.getDisplayFields(usdPaymentEntry);
+      const contractField = displayFields.find((f: any) => f.key === 'total_contract_value');
+      const paymentField = displayFields.find((f: any) => f.key === 'payment_amount');
+      const pendingField = displayFields.find((f: any) => f.key === 'pending_amount');
+      const inrField = displayFields.find((f: any) => f.key === 'payment_amount_inr');
+      const bankField = displayFields.find((f: any) => f.key === 'bank_charges');
+      const rateField = displayFields.find((f: any) => f.key === 'eur_to_inr_rate');
+
+      expect(contractField?.value).toContain('$');
+      expect(contractField?.value).toContain('50,000.00');
+      expect(paymentField?.value).toContain('$');
+      expect(paymentField?.value).toContain('10,000.00');
+      expect(pendingField?.value).toContain('$');
+      expect(pendingField?.value).toContain('40,000.00');
+      expect(inrField?.value).toContain('₹');
+      expect(inrField?.icon).toBe('pi pi-indian-rupee');
+      expect(bankField?.value).toContain('₹');
+      expect(rateField?.label).toBe('USD to INR Rate on Payment Date');
     });
   });
 

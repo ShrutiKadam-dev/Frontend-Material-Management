@@ -20,8 +20,7 @@ export interface CustomerQuotation {
   quotation_no: string;
   quotation_date: string;
   quotation_value: string;
-  currency_unit?: string;
-  currency_symbol?: string;
+  currency?: string;
   total_net_amount?: number;
   total_gross_amount?: number;
   quotation_validity: string;
@@ -43,8 +42,7 @@ export interface CustomerQuotationCreateInput {
   quotation_no: string;
   quotation_date: string;
   quotation_value: string;
-  currency_unit?: string;
-  currency_symbol?: string;
+  currency?: string;
   total_net_amount?: number;
   total_gross_amount?: number;
   quotation_validity: string;

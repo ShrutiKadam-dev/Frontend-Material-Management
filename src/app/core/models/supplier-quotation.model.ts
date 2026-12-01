@@ -13,8 +13,7 @@ export interface SupplierQuotationItem {
 export interface SupplierQuotationParsedExcel {
   quotation_no?: string;
   quotation_date?: string;
-  currency_unit?: string;
-  currency_symbol?: string;
+  currency?: string;
   quotation_value?: string | number;
   total_net_amount?: number;
   total_gross_amount?: number;
@@ -37,8 +36,7 @@ export interface SupplierQuotation {
   quotation_no: string;
   quotation_date: string;
   quotation_value: string;
-  currency_unit?: string;
-  currency_symbol?: string;
+  currency?: string;
   total_net_amount?: number;
   total_gross_amount?: number;
   quotation_validity: string;
@@ -60,8 +58,7 @@ export interface SupplierQuotationCreateInput {
   quotation_no: string;
   quotation_date: string;
   quotation_value: string;
-  currency_unit?: string;
-  currency_symbol?: string;
+  currency?: string;
   total_net_amount?: number;
   total_gross_amount?: number;
   quotation_validity: string;

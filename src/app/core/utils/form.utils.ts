@@ -2,6 +2,7 @@
  * Form and line-item table utility functions.
  */
 import { parseLocalDate, parseLocalDateTime } from './date.utils';
+import { parseCurrencyAmount } from '../constants/dropdown-options.constant';
 
 /**
  * Extracts a canonical column value from a table row object.
@@ -367,6 +368,117 @@ export function supportsCurrencySelect(
     def.tableConfig?.hasCurrencySelect ||
       def.fields?.some((f) => Boolean(f.hasCurrencySelect || f.key === 'quotation_value')),
   );
+}
+
+/**
+ * Resolves the currency prefix symbol for a currency field without a selector,
+ * respecting explicit fixed prefixes (e.g. `₹`) and falling back to the active
+ * form currency symbol when applicable.
+ */
+export function resolveCurrencyFieldPrefix(
+  field: { key: string; prefix?: string },
+  dynamicCurrencySymbol?: string | null,
+): string {
+  if (field.prefix) return field.prefix;
+  if (field.key.toLowerCase().includes('eur')) return '€';
+  if (dynamicCurrencySymbol) return dynamicCurrencySymbol;
+  return '₹';
+}
+
+/**
+ * Resolves dynamic field labels that reflect the active currency selection
+ * (e.g. `eur_to_inr_rate` -> `USD to INR Rate on Payment Date`).
+ */
+export function resolveDynamicFieldLabel(
+  field: { key: string; label: string },
+  currencyCode?: string | null,
+): string {
+  if (field.key === 'eur_to_inr_rate') {
+    const cleanCode = (currencyCode || '').trim().toUpperCase();
+    if (cleanCode) {
+      return `${cleanCode} to INR Rate on Payment Date`;
+    }
+  }
+  return field.label;
+}
+
+/**
+ * Extracts a normalized 3-letter currency code (e.g. 'INR', 'USD', 'EUR') from
+ * saved step data or item rows, checking `currency`, compound `quotation_value`,
+ * or item-level `currency`.
+ */
+export function extractStepCurrencyCode(
+  data: Record<string, unknown> | null | undefined,
+): string | null {
+  if (!data) return null;
+
+  const rawCurrency = data['currency'];
+  if (typeof rawCurrency === 'string' && rawCurrency.trim()) {
+    return rawCurrency.trim().toUpperCase();
+  }
+
+  if (typeof data['quotation_value'] === 'string' && data['quotation_value'].trim()) {
+    const parsed = parseCurrencyAmount(data['quotation_value'], 'INR');
+    if (parsed.currency) return parsed.currency.toUpperCase();
+  }
+
+  if (Array.isArray(data['items']) && data['items'].length > 0) {
+    const firstItem = data['items'][0] as Record<string, unknown> | undefined;
+    const itemCurrency = firstItem?.['currency'];
+    if (typeof itemCurrency === 'string' && itemCurrency.trim()) {
+      return itemCurrency.trim().toUpperCase();
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Populates canonical `currency` and auto-calculated table totals on a
+ * step save payload for both StepFormDialog and DynamicStepForm.
+ */
+export function applyCurrencyAndTotalsToPayload(
+  target: Record<string, unknown>,
+  def:
+    | {
+        formCode?: string;
+        fields?: Array<{ key: string; hasCurrencySelect?: boolean }>;
+        tableConfig?: {
+          autoCalculateTotal?: boolean;
+          hasCurrencySelect?: boolean;
+          totalKey?: string;
+          columns?: Array<{ key: string; type: string }>;
+        };
+      }
+    | null
+    | undefined,
+  options: {
+    selectedCurrency?: string;
+    netAmount: number;
+    hasGst: boolean;
+    grossAmount: number;
+    gstAmount: number;
+  },
+): void {
+  if (!def) return;
+
+  if (supportsCurrencySelect(def) && options.selectedCurrency) {
+    target['currency'] = options.selectedCurrency.trim().toUpperCase();
+  }
+
+  if (def.tableConfig?.autoCalculateTotal && !isNonCurrencyTableTotal(def.tableConfig)) {
+    target['total_net_amount'] = options.netAmount;
+    if (options.hasGst) {
+      target['total_gross_amount'] = options.grossAmount;
+      target['gst_amount'] = options.gstAmount;
+      target['total_amount'] = options.grossAmount;
+    } else if (def.formCode === 'FORM_10_COST_SHEET') {
+      target['total_amount_eur'] = options.netAmount;
+    } else {
+      target['total_gross_amount'] = options.netAmount;
+      target['total_amount'] = options.netAmount;
+    }
+  }
 }
 
 /**

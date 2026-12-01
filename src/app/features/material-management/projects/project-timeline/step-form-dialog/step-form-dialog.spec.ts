@@ -994,8 +994,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
     it('should dynamically update currency and column headers on currency selection', () => {
       const comp = Object.create(StepFormDialog.prototype);
       const fg = new FormGroup({
-        currency_unit: new FormControl('INR'),
-        currency_symbol: new FormControl('₹'),
+        currency: new FormControl('INR'),
         quotation_value: new FormControl(50000),
       });
       comp.formGroup = () => fg;
@@ -1022,8 +1021,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
 
       expect(comp.selectedCurrency()).toBe('USD');
       expect(comp.tableCurrencySymbol()).toBe('$');
-      expect(fg.get('currency_unit')?.value).toBe('USD');
-      expect(fg.get('currency_symbol')?.value).toBe('$');
+      expect(fg.get('currency')?.value).toBe('USD');
 
       // Table column headers dynamically update to USD ($)
       expect(comp.getColumnLabel(unitPriceCol)).toBe('Unit Price ($)');
@@ -1056,8 +1054,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
         supplier_name: new FormControl('Global Tech Vendor'),
         quotation_no: new FormControl('QT-2026-099'),
         quotation_value: new FormControl(75000),
-        currency_unit: new FormControl('EUR'),
-        currency_symbol: new FormControl('€'),
+        currency: new FormControl('EUR'),
       });
       comp.formGroup = () => fg;
       comp.tableFormArray = () => ({
@@ -1076,8 +1073,6 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
         supplierQuotationDef,
         42,
         expect.objectContaining({
-          currency_unit: 'EUR',
-          currency_symbol: '€',
           currency: 'EUR',
           quotation_value: 75000,
           total_net_amount: 75000,
@@ -6304,7 +6299,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       'FORM_16_ORDER_CONFIRMATION',
     ] as const;
 
-    it('should allow selecting EUR currency, update column labels and tableCurrencySymbol, and save currency_unit', () => {
+    it('should allow selecting EUR currency, update column labels and tableCurrencySymbol, and save currency', () => {
       for (const code of targetCodes) {
         const def = getFormDefinition(code)!;
         const comp = Object.create(StepFormDialog.prototype);
@@ -6364,7 +6359,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
         comp.onCurrencyChange('EUR');
         expect(comp.selectedCurrency()).toBe('EUR');
         expect(comp.tableCurrencySymbol()).toBe('€');
-        expect(comp.formGroup().get('currency_unit')?.value).toBe('EUR');
+        expect(comp.formGroup().get('currency')?.value).toBe('EUR');
 
         const currencyCols = def.tableConfig!.columns.filter((c) => c.type === 'currency');
         for (const col of currencyCols) {
@@ -6373,8 +6368,6 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
 
         comp.saveStep();
         const savedPayload = mockFormApiService.createEntry.mock.calls[0][2];
-        expect(savedPayload.currency_unit).toBe('EUR');
-        expect(savedPayload.currency_symbol).toBe('€');
         expect(savedPayload.currency).toBe('EUR');
       }
     });
@@ -6400,7 +6393,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
         customer_name: 'Acme',
         po_title: 'Import Spares',
         po_no: 'PO-99',
-        currency_unit: 'EUR',
+        currency: 'EUR',
         items: [{ sr_no: 1, description: 'Rotor', quantity: 2, unit_price: 500, total_price: 1000 }],
       }, []);
 
@@ -6423,7 +6416,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
         data: {
           customer_name: 'Global Power',
           tender_title: 'Gas Turbine Spares',
-          currency_unit: 'EUR',
+          currency: 'EUR',
           gst_pct: 18,
           items: [{ sr_no: 1, description: 'Nozzle', quantity: 2, unit_price: 1500, total_amount: 3000 }],
         },
@@ -6440,8 +6433,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       nacComp.formGroup = signal(
         new FormGroup({
           gst_pct: new FormControl(null),
-          currency_unit: new FormControl('INR'),
-          currency_symbol: new FormControl('₹'),
+          currency: new FormControl('INR'),
         }),
       );
       nacComp.tableFormArray = signal(new FormArray<FormGroup>([]));
@@ -6450,7 +6442,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
 
       (nacComp as any).applyBidDocStepToNac(eurBidDoc, false);
       expect(nacComp.selectedCurrency()).toBe('EUR');
-      expect(nacComp.formGroup().get('currency_unit')?.value).toBe('EUR');
+      expect(nacComp.formGroup().get('currency')?.value).toBe('EUR');
 
       const poDef = getFormDefinition('FORM_14_PURCHASE_ORDER')!;
       const poComp = Object.create(StepFormDialog.prototype);
@@ -6468,8 +6460,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
           warranty_period: new FormControl(''),
           customer_name: new FormControl(''),
           po_title: new FormControl(''),
-          currency_unit: new FormControl('INR'),
-          currency_symbol: new FormControl('₹'),
+          currency: new FormControl('INR'),
         }),
       );
       poComp.tableFormArray = signal(new FormArray<FormGroup>([]));
@@ -6478,7 +6469,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
 
       (poComp as any).applyBidDocStepToPurchaseOrder(eurBidDoc, false);
       expect(poComp.selectedCurrency()).toBe('EUR');
-      expect(poComp.formGroup().get('currency_unit')?.value).toBe('EUR');
+      expect(poComp.formGroup().get('currency')?.value).toBe('EUR');
     });
 
     it('should include description column and dynamically update Confirmed Materials & Pricing table for Order Confirmation on currency and cell changes', () => {
@@ -6540,6 +6531,85 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       comp.onTableCellChange(0);
       expect(comp.tableFormArray().at(0).get('total_amount')?.value).toBe(3000);
       expect(comp.tableTotalSum()).toBe(3000);
+    });
+
+    it('should support currency selector and dynamic rate label / prefixes in Payment to Supplier (FORM_20_PAYMENT_TO_SUPPLIER)', () => {
+      const paymentDef = getFormDefinition('FORM_20_PAYMENT_TO_SUPPLIER')!;
+      const comp = Object.create(StepFormDialog.prototype);
+      const mockFormApiService = {
+        createEntry: vi.fn().mockImplementation((_d, _pId, payload) =>
+          of({
+            id: 401,
+            project_id: 10,
+            step_number: 15,
+            step_name: paymentDef.name,
+            data: payload,
+          }),
+        ),
+      };
+
+      comp.formApiService = mockFormApiService;
+      comp.projectStepService = { registerStepInsertion: vi.fn() };
+      comp.messageService = { add: vi.fn() };
+      comp.cdr = { markForCheck: vi.fn() };
+      comp.projectId = signal(10);
+      comp.step = signal(null);
+      comp.resolvedDef = signal(paymentDef);
+      comp.existingSteps = signal([]);
+      comp.selectedCurrency = signal('INR');
+      comp.selectedCurrencySymbol = computed(() =>
+        comp.selectedCurrency() === 'USD' ? '$' : comp.selectedCurrency() === 'EUR' ? '€' : '₹',
+      );
+      comp.formGroup = signal(new FormGroup({}));
+      comp.tableFormArray = signal(new FormArray<FormGroup>([]));
+      comp.uploadedFiles = signal([]);
+      comp.stepRemarks = signal([]);
+      comp.saving = signal(false);
+      comp.deleting = signal(false);
+      comp.loading = signal(false);
+      comp.formVersion = signal(0);
+      comp.tableVersion = signal(0);
+      comp.stepSaved = { emit: vi.fn() };
+      comp.close = vi.fn();
+
+      (comp as any).populateForm(
+        paymentDef,
+        {
+          total_contract_value: 100000,
+          payment_amount: 25000,
+          pending_amount: 75000,
+          payment_amount_inr: 2100000,
+        },
+        [],
+      );
+
+      const contractField = paymentDef.fields.find((f) => f.key === 'total_contract_value')!;
+      const paymentField = paymentDef.fields.find((f) => f.key === 'payment_amount')!;
+      const pendingField = paymentDef.fields.find((f) => f.key === 'pending_amount')!;
+      const inrField = paymentDef.fields.find((f) => f.key === 'payment_amount_inr')!;
+      const rateField = paymentDef.fields.find((f) => f.key === 'eur_to_inr_rate')!;
+
+      expect(comp.hasCurrencySelection(paymentDef)).toBe(true);
+      expect(comp.isCurrencyWithSelect(contractField)).toBe(true);
+      expect(comp.getCurrencyFieldPrefix(paymentField)).toBe('₹');
+      expect(comp.getCurrencyFieldPrefix(pendingField)).toBe('₹');
+      expect(comp.getFieldLabel(rateField)).toBe('INR to INR Rate on Payment Date');
+
+      comp.onCurrencyChange('USD');
+      expect(comp.selectedCurrencySymbol()).toBe('$');
+      expect(comp.getCurrencyFieldPrefix(paymentField)).toBe('$');
+      expect(comp.getCurrencyFieldPrefix(pendingField)).toBe('$');
+      expect(comp.getCurrencyFieldPrefix(inrField)).toBe('₹');
+      expect(comp.getFieldLabel(rateField)).toBe('USD to INR Rate on Payment Date');
+
+      comp.onCurrencyChange('EUR');
+      expect(comp.selectedCurrencySymbol()).toBe('€');
+      expect(comp.getCurrencyFieldPrefix(paymentField)).toBe('€');
+      expect(comp.getFieldLabel(rateField)).toBe('EUR to INR Rate on Payment Date');
+
+      comp.saveStep();
+      const savedPayload = mockFormApiService.createEntry.mock.calls[0][2];
+      expect(savedPayload.currency).toBe('EUR');
     });
   });
 

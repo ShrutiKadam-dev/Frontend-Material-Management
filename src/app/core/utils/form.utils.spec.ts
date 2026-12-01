@@ -13,6 +13,10 @@ import {
   isNonCurrencyTableTotal,
   isTableRowEmpty,
   calculateRowProduct,
+  applyCurrencyAndTotalsToPayload,
+  extractStepCurrencyCode,
+  resolveCurrencyFieldPrefix,
+  resolveDynamicFieldLabel,
   supportsCurrencySelect,
   toValidDate,
   validateDateSequence,
@@ -381,6 +385,59 @@ describe('form.utils', () => {
       expect(calculateRowProduct(3, 0.1)).toBe(0.3);
       expect(calculateRowProduct('', 10)).toBeNull();
       expect(calculateRowProduct(-1, 10)).toBeNull();
+    });
+  });
+
+  describe('resolveCurrencyFieldPrefix & resolveDynamicFieldLabel', () => {
+    it('uses explicit field prefix first, then dynamic currency symbol, else defaults', () => {
+      expect(resolveCurrencyFieldPrefix({ key: 'payment_amount_inr', prefix: '₹' }, '$')).toBe('₹');
+      expect(resolveCurrencyFieldPrefix({ key: 'total_amount_eur' }, '$')).toBe('€');
+      expect(resolveCurrencyFieldPrefix({ key: 'payment_amount' }, '$')).toBe('$');
+      expect(resolveCurrencyFieldPrefix({ key: 'payment_amount' }, null)).toBe('₹');
+    });
+
+    it('dynamically formats exchange rate label based on selected currency', () => {
+      const rateField = { key: 'eur_to_inr_rate', label: 'EUR to INR Rate on Payment Date' };
+      expect(resolveDynamicFieldLabel(rateField, 'USD')).toBe('USD to INR Rate on Payment Date');
+      expect(resolveDynamicFieldLabel(rateField, 'EUR')).toBe('EUR to INR Rate on Payment Date');
+      expect(resolveDynamicFieldLabel(rateField, 'INR')).toBe('INR to INR Rate on Payment Date');
+      expect(resolveDynamicFieldLabel(rateField, null)).toBe('EUR to INR Rate on Payment Date');
+      expect(resolveDynamicFieldLabel({ key: 'payment_amount', label: 'Payment Amount' }, 'USD')).toBe('Payment Amount');
+    });
+  });
+
+  describe('extractStepCurrencyCode & applyCurrencyAndTotalsToPayload', () => {
+    it('extracts currency code from currency, quotation_value, or items', () => {
+      expect(extractStepCurrencyCode({ currency: 'usd' })).toBe('USD');
+      expect(extractStepCurrencyCode({ currency: 'eur' })).toBe('EUR');
+      expect(extractStepCurrencyCode({ quotation_value: 'USD 12000' })).toBe('USD');
+      expect(extractStepCurrencyCode({ items: [{ currency: 'gbp' }] })).toBe('GBP');
+      expect(extractStepCurrencyCode(null)).toBeNull();
+    });
+
+    it('applies currency and GST/non-GST totals to payload', () => {
+      const target: Record<string, unknown> = {};
+      applyCurrencyAndTotalsToPayload(
+        target,
+        {
+          formCode: 'FORM_14_PURCHASE_ORDER',
+          tableConfig: { autoCalculateTotal: true, hasCurrencySelect: true },
+        },
+        {
+          selectedCurrency: 'eur',
+          netAmount: 1000,
+          hasGst: true,
+          grossAmount: 1180,
+          gstAmount: 180,
+        },
+      );
+      expect(target['currency']).toBe('EUR');
+      expect(target['currency_unit']).toBeUndefined();
+      expect(target['currency_symbol']).toBeUndefined();
+      expect(target['total_net_amount']).toBe(1000);
+      expect(target['total_gross_amount']).toBe(1180);
+      expect(target['gst_amount']).toBe(180);
+      expect(target['total_amount']).toBe(1180);
     });
   });
 });

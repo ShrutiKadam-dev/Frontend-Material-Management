@@ -4,7 +4,6 @@ import { catchError, map, Observable, of } from 'rxjs';
 
 import { API_BASE_URL } from '../tokens/api-base-url.token';
 import { unwrapLatestApiRecord } from '../utils/api-response.utils';
-import { getCurrencySymbol } from '../constants/dropdown-options.constant';
 import {
   LatestOrderConfirmation,
   LatestSupplierQuotation,
@@ -42,13 +41,10 @@ export class OrderConfirmationService {
           const data = unwrapLatestApiRecord(res);
           if (!data || typeof data !== 'object') return null;
 
-          const currencyUnit = String(data['currency_unit'] || data['currency'] || '');
-          const currencySymbol = String(data['currency_symbol'] || (currencyUnit ? getCurrencySymbol(currencyUnit) : ''));
+          const currency = String(data['currency'] || '');
           const rawItems = Array.isArray(data['items']) ? (data['items'] as Array<Record<string, unknown>>) : [];
           return {
-            currency_unit: currencyUnit,
-            currency_symbol: currencySymbol,
-            currency: currencyUnit,
+            currency,
             incoterms: String(data['incoterms'] || ''),
             payment_terms: String(data['payment_terms'] || ''),
             warranty_period: String(data['warranty_period'] || ''),
@@ -80,14 +76,11 @@ export class OrderConfirmationService {
 
           const rawTotal = data['total_amount'] ?? data['total_net_amount'];
           const totalAmount = rawTotal != null && rawTotal !== '' && !isNaN(Number(rawTotal)) ? Number(rawTotal) : undefined;
-          const currencyUnit = String(data['currency_unit'] || data['currency'] || '');
-          const currencySymbol = String(data['currency_symbol'] || (currencyUnit ? getCurrencySymbol(currencyUnit) : ''));
+          const currency = String(data['currency'] || '');
           const rawItems = Array.isArray(data['items']) ? (data['items'] as Array<Record<string, unknown>>) : [];
           return {
             total_amount: totalAmount,
-            currency_unit: currencyUnit,
-            currency_symbol: currencySymbol,
-            currency: currencyUnit,
+            currency,
             payment_terms: String(data['payment_terms'] || ''),
             warranty_period: String(data['warranty_period'] || ''),
             incoterms: String(data['incoterms'] || ''),
