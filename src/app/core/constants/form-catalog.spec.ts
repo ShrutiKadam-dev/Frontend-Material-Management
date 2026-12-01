@@ -808,11 +808,12 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       expect(resolveStepFormCode({ step_number: 8 })).toBe('FORM_14_PURCHASE_ORDER');
     });
 
-    it('should enable tableConfig.hasCurrencySelect on Bid Document, NAC, and Purchase Order forms', () => {
+    it('should enable tableConfig.hasCurrencySelect on Bid Document, NAC, Purchase Order, and Order Confirmation forms', () => {
       const currencyEnabledCodes = [
         'FORM_05_NAC',
         'FORM_14_PURCHASE_ORDER',
         'FORM_15_BID_DOCUMENT',
+        'FORM_16_ORDER_CONFIRMATION',
         'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
         'FORM_31_BID_DOC_LTE',
         'FORM_34_BID_DOC_STE',
@@ -823,6 +824,25 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
         const def = getFormDefinition(code);
         expect(def?.tableConfig?.hasCurrencySelect, `${code} should enable tableConfig.hasCurrencySelect`).toBe(true);
       }
+    });
+
+    it('should configure FORM_16_ORDER_CONFIRMATION Confirmed Materials & Pricing with Description and currency selector', () => {
+      const def = getFormDefinition('FORM_16_ORDER_CONFIRMATION')!;
+      expect(def).toBeDefined();
+      expect(def.tableConfig?.title).toBe('Confirmed Materials & Pricing');
+      expect(def.tableConfig?.autoCalculateTotal).toBe(true);
+      expect(def.tableConfig?.hasCurrencySelect).toBe(true);
+      expect(def.tableConfig?.quantityKey).toBe('quantity');
+      expect(def.tableConfig?.unitPriceKey).toBe('unit_price');
+      expect(def.tableConfig?.totalKey).toBe('total_amount');
+      expect(def.tableConfig?.columns.map((c) => c.key)).toEqual([
+        'sr_no',
+        'description',
+        'hsn_sac',
+        'quantity',
+        'unit_price',
+        'total_amount',
+      ]);
     });
 
     it("should configure FORM_19_SUPPLIER_PACKING_LIST Material Details with Quantity and auto-calculated Total Weight (kg)", () => {

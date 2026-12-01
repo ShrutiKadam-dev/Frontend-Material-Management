@@ -1040,11 +1040,12 @@ describe('ProjectFormEntries Component', () => {
       expect(footerTotal).toContain('10,000.00');
     });
 
-    it('should format Bid Document, NAC, and Purchase Order material values and totals in selected EUR currency', () => {
+    it('should format Bid Document, NAC, Purchase Order, and Order Confirmation material values and totals in selected EUR currency', () => {
       const formCases = [
         { code: 'FORM_15_BID_DOCUMENT', priceKey: 'unit_price', totalKey: 'total_amount' },
         { code: 'FORM_05_NAC', priceKey: 'per_unit_price', totalKey: 'total_amount' },
         { code: 'FORM_14_PURCHASE_ORDER', priceKey: 'unit_price', totalKey: 'total_price' },
+        { code: 'FORM_16_ORDER_CONFIRMATION', priceKey: 'unit_price', totalKey: 'total_amount' },
       ];
 
       for (const fc of formCases) {

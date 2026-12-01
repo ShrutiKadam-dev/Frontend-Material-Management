@@ -732,11 +732,13 @@ export const FORM_CATALOG: FormDefinition[] = [
     tableConfig: {
       title: 'Confirmed Materials & Pricing',
       autoCalculateTotal: true,
+      hasCurrencySelect: true,
       quantityKey: 'quantity',
       unitPriceKey: 'unit_price',
       totalKey: 'total_amount',
       columns: [
         { key: 'sr_no', label: 'Sr. No.', type: 'number', width: '80px' },
+        { key: 'description', label: 'Description', type: 'text' },
         { key: 'hsn_sac', label: 'HSN / SAC', type: 'text', width: '130px' },
         { key: 'quantity', label: 'Quantity', type: 'number', width: '120px' },
         { key: 'unit_price', label: 'Unit Price', type: 'currency', width: '140px' },

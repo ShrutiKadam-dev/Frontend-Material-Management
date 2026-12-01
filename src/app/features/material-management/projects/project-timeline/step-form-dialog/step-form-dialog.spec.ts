@@ -6292,7 +6292,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
     });
   });
 
-  describe('Currency Selection in Bid Document, NAC, and Purchase Order', () => {
+  describe('Currency Selection in Bid Document, NAC, Purchase Order, and Order Confirmation', () => {
     const targetCodes = [
       'FORM_15_BID_DOCUMENT',
       'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
@@ -6301,6 +6301,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       'FORM_36_BID_DOC_ICB',
       'FORM_05_NAC',
       'FORM_14_PURCHASE_ORDER',
+      'FORM_16_ORDER_CONFIRMATION',
     ] as const;
 
     it('should allow selecting EUR currency, update column labels and tableCurrencySymbol, and save currency_unit', () => {
@@ -6347,12 +6348,14 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
         // Populate form with minimal required fields and switch to EUR
         (comp as any).populateForm(def, {
           customer_name: 'Acme Energy',
+          supplier_name: 'Siemens AG',
           tender_title: 'Turbine Supply',
           tender_no: 'TND-001',
           nac_no: 'NAC-001',
           nac_title: 'Award Notice',
           po_title: 'PO-001',
           po_no: 'PO-2026-01',
+          order_confirmation_no: 'OC-2026-01',
         }, []);
 
         expect(comp.hasCurrencySelection(def)).toBe(true);
@@ -6476,6 +6479,67 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       (poComp as any).applyBidDocStepToPurchaseOrder(eurBidDoc, false);
       expect(poComp.selectedCurrency()).toBe('EUR');
       expect(poComp.formGroup().get('currency_unit')?.value).toBe('EUR');
+    });
+
+    it('should include description column and dynamically update Confirmed Materials & Pricing table for Order Confirmation on currency and cell changes', () => {
+      const ocDef = getFormDefinition('FORM_16_ORDER_CONFIRMATION')!;
+      const comp = Object.create(StepFormDialog.prototype);
+      comp.cdr = { markForCheck: vi.fn() };
+      comp.resolvedDef = signal(ocDef);
+      comp.selectedCurrency = signal('INR');
+      comp.selectedCurrencySymbol = computed(() =>
+        comp.selectedCurrency() === 'USD' ? '$' : comp.selectedCurrency() === 'EUR' ? '€' : '₹',
+      );
+      comp.tableCurrencySymbol = computed(() =>
+        comp.hasCurrencySelection(comp.resolvedDef()) ? comp.selectedCurrencySymbol() : '₹',
+      );
+      comp.formGroup = signal(new FormGroup({}));
+      comp.tableFormArray = signal(new FormArray<FormGroup>([]));
+      comp.uploadedFiles = signal([]);
+      comp.stepRemarks = signal([]);
+      comp.formVersion = signal(0);
+      comp.tableVersion = signal(0);
+      comp.tableTotalSum = computed(() => {
+        comp.tableVersion();
+        const arr = (comp.tableFormArray()?.value || []) as Array<Record<string, unknown>>;
+        return arr.reduce((sum, r) => sum + (Number(r['total_amount']) || 0), 0);
+      });
+      comp.tableNetAmount = computed(() => comp.tableTotalSum());
+      comp.hasTableGst = computed(() => false);
+
+      (comp as any).populateForm(
+        ocDef,
+        {
+          supplier_name: 'Siemens AG',
+          order_confirmation_no: 'OC-2026-09',
+          items: [
+            {
+              sr_no: 1,
+              description: 'High Pressure Valve',
+              hsn_sac: '8481',
+              quantity: 2,
+              unit_price: 500,
+              total_amount: 1000,
+            },
+          ],
+        },
+        [],
+      );
+
+      expect(comp.tableFormArray().length).toBe(1);
+      expect(comp.tableFormArray().at(0).get('description')?.value).toBe('High Pressure Valve');
+      expect(comp.tableCurrencySymbol()).toBe('₹');
+      expect(comp.getColumnLabel({ key: 'unit_price', label: 'Unit Price', type: 'currency' })).toBe('Unit Price (₹)');
+
+      comp.onCurrencyChange('USD');
+      expect(comp.tableCurrencySymbol()).toBe('$');
+      expect(comp.getColumnLabel({ key: 'unit_price', label: 'Unit Price', type: 'currency' })).toBe('Unit Price ($)');
+      expect(comp.getColumnLabel({ key: 'total_amount', label: 'Total Amount', type: 'currency' })).toBe('Total Amount ($)');
+
+      comp.tableFormArray().at(0).patchValue({ quantity: 4, unit_price: 750 });
+      comp.onTableCellChange(0);
+      expect(comp.tableFormArray().at(0).get('total_amount')?.value).toBe(3000);
+      expect(comp.tableTotalSum()).toBe(3000);
     });
   });
 
