@@ -120,7 +120,7 @@ describe('Projects', () => {
     expect(capturedPayload!['status']).toBeUndefined();
   });
 
-  describe('Forms & Progress helpers', () => {
+  describe('Progress helpers', () => {
     it('should return appropriate icon based on form code or step name', () => {
       const comp = createComponent();
       expect((comp as any).getStepIcon({ current_step_label: 'Corrigendum' } as Project)).toBe('pi pi-file-edit');

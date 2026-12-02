@@ -57,7 +57,8 @@
         <span class="status-dot status-dot--completed" aria-hidden="true"></span>
         Completed ({{ completedCount() }})
       </button>
-      <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'closed_by_client'"
+      <button type="button" class="filter-pill"
+        [class.filter-pill--active]="selectedHealthFilter() === 'closed_by_client'"
         (click)="setFilter('closed_by_client')">
         <span class="status-dot status-dot--closed-by-client" aria-hidden="true"></span>
         Closed by Client ({{ closedByClientCount() }})
@@ -131,11 +132,12 @@
       styleClass="p-datatable-sm items-table-wrap projects-datatable" responsiveLayout="scroll">
       <ng-template pTemplate="header">
         <tr>
+          <th scope="col" class="col-sr">Sr. No.</th>
           <th scope="col" class="col-code">Project Code</th>
           <th scope="col" class="col-title">Project Title</th>
           <th scope="col" class="col-party">Customer</th>
           <th scope="col" class="col-party">Supplier</th>
-          <th scope="col" class="col-forms">Forms & Progress</th>
+          <th scope="col" class="col-forms">Progress</th>
           <th scope="col" class="col-value">Total Value</th>
           <th scope="col" class="col-status">Status</th>
           <th scope="col" class="col-actions">Actions</th>
@@ -144,6 +146,9 @@
 
       <ng-template pTemplate="body" let-p let-i="rowIndex">
         <tr class="table-project-row">
+          <td class="col-sr">
+            <span class="tbl-sr-num">{{ i + 1 }}</span>
+          </td>
           <td class="col-code">
             <span class="tbl-code-pill"
               [innerHTML]="highlightText(p.project_code || ('PRJ-' + (p.id < 10 ? '0' + p.id : p.id)), searchQuery())">
@@ -212,10 +217,9 @@
               }}</span>
           </td>
           <td class="col-status" (click)="$event.stopPropagation()">
-            <p-select [options]="statusOptions" optionLabel="label" optionValue="value"
-              [ngModel]="getProjectStatus(p)" (ngModelChange)="onStatusChange(p, $event)"
-              [disabled]="updatingStatusIds().has(p.id)" [loading]="updatingStatusIds().has(p.id)"
-              appendTo="body" panelStyleClass="status-select-overlay"
+            <p-select [options]="statusOptions" optionLabel="label" optionValue="value" [ngModel]="getProjectStatus(p)"
+              (ngModelChange)="onStatusChange(p, $event)" [disabled]="updatingStatusIds().has(p.id)"
+              [loading]="updatingStatusIds().has(p.id)" appendTo="body" panelStyleClass="status-select-overlay"
               [ariaLabel]="'Project status for ' + p.project_title"
               [styleClass]="'project-status-select ' + getStatusBadgeClass(getProjectStatus(p))" />
           </td>
@@ -237,7 +241,7 @@
         <!-- Matched Items Next Row (Clean, Aligned Table Subrow) -->
         @if (p.matched_items && p.matched_items.length > 0) {
         <tr class="table-matched-subrow" aria-label="Matched items in project">
-          <td colspan="8" class="subrow-items-cell">
+          <td colspan="9" class="subrow-items-cell">
             <div class="matched-items-stack">
               <div class="stack-header">
                 <div class="sh-title">
@@ -326,8 +330,8 @@
           @if (isEditMode()) {
           <div class="field span-two">
             <label for="dlg-project-status">Project Status</label>
-            <p-select inputId="dlg-project-status" formControlName="status" [options]="statusOptions" optionLabel="label"
-              optionValue="value" placeholder="Select Status" [fluid]="true" appendTo="body"
+            <p-select inputId="dlg-project-status" formControlName="status" [options]="statusOptions"
+              optionLabel="label" optionValue="value" placeholder="Select Status" [fluid]="true" appendTo="body"
               [style]="{ width: '100%' }" />
           </div>
           }
