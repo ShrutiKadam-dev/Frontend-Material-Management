@@ -6,7 +6,7 @@ import {
   OnInit,
   signal,
 } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
 import {
@@ -30,9 +30,13 @@ import { TableModule } from 'primeng/table';
 import { Customer } from '../../../core/models/customer.model';
 import { Supplier } from '../../../core/models/supplier.model';
 import {
+  getProjectStatusLabel,
   MatchedItem,
+  normalizeProjectStatus,
   Project,
+  PROJECT_STATUS_OPTIONS,
   ProjectCreateInput,
+  ProjectStatus,
   ProjectUpdateInput,
 } from '../../../core/models/project.model';
 import { CustomerService } from '../../../core/services/customer';
@@ -44,12 +48,13 @@ import { FORM_CATALOG } from '../../../core/constants/form-catalog';
 
 import { AppDatePipe } from '../../../core/pipes/app-date.pipe';
 
-export type HealthFilter = 'all' | 'in_progress' | 'pending' | 'completed';
+export type HealthFilter = 'all' | ProjectStatus;
 export type ViewMode = 'grid' | 'table';
 
 @Component({
   selector: 'app-projects',
   imports: [
+    FormsModule,
     ReactiveFormsModule,
     ButtonModule,
     DialogModule,
@@ -98,43 +103,35 @@ export class Projects implements OnInit {
   protected readonly isEditMode = signal<boolean>(false);
   protected readonly submitting = signal<boolean>(false);
 
-  // ── Form Definition ────────────────────────────────────────────
+  // ── Status Options & Form Definition ───────────────────────────
+  protected readonly statusOptions = [...PROJECT_STATUS_OPTIONS];
+  protected readonly updatingStatusIds = signal<Set<number>>(new Set());
+
   protected readonly projectForm = this.fb.group({
     project_title: ['', [Validators.required]],
     project_code: [''],
     nickname: [''],
     customer_id: [null as number | null, [Validators.required]],
     supplier_id: [null as number | null, [Validators.required]],
+    status: ['in_process' as ProjectStatus, [Validators.required]],
     total_margin: [null as number | null],
   });
 
-  // ── Status Helper & Filter Counts ───────────────────────────────
-  protected getProjectStatus(p: Project): 'in_progress' | 'pending' | 'completed' | string {
-    const s = p.status?.toLowerCase().trim().replace(/\s+/g, '_');
-    if (s === 'completed' || s === 'pending' || s === 'in_progress' || s === 'on_hold' || s === 'cancelled') {
-      return s;
-    }
-    const total = p.total_steps ?? 0;
-    const completed = p.completed_steps_count ?? 0;
-    if (total === 0) {
-      return 'pending';
-    }
-    if (total > 0 && completed >= total && (p.customer_payment_status === 'completed' || p.progress_percentage === 100)) {
-      return 'completed';
-    }
-    return 'in_progress';
+  // ── Status Helper & Filter Counts (Manual Status Only) ─────────
+  protected getProjectStatus(p: Project): ProjectStatus {
+    return normalizeProjectStatus(p.status);
   }
 
-  protected readonly inProgressCount = computed(() => {
-    return this.projects().filter((p) => this.getProjectStatus(p) === 'in_progress').length;
-  });
-
-  protected readonly pendingCount = computed(() => {
-    return this.projects().filter((p) => this.getProjectStatus(p) === 'pending').length;
+  protected readonly inProcessCount = computed(() => {
+    return this.projects().filter((p) => this.getProjectStatus(p) === 'in_process').length;
   });
 
   protected readonly completedCount = computed(() => {
     return this.projects().filter((p) => this.getProjectStatus(p) === 'completed').length;
+  });
+
+  protected readonly closedByClientCount = computed(() => {
+    return this.projects().filter((p) => this.getProjectStatus(p) === 'closed_by_client').length;
   });
 
   // ── Filtered Projects List ─────────────────────────────────────
@@ -143,13 +140,9 @@ export class Projects implements OnInit {
     const filter = this.selectedHealthFilter();
     let list = this.projects();
 
-    // Status filter: 'all' | 'in_progress' | 'pending' | 'completed'
-    if (filter === 'in_progress') {
-      list = list.filter((p) => this.getProjectStatus(p) === 'in_progress');
-    } else if (filter === 'pending') {
-      list = list.filter((p) => this.getProjectStatus(p) === 'pending');
-    } else if (filter === 'completed') {
-      list = list.filter((p) => this.getProjectStatus(p) === 'completed');
+    // Status filter: 'all' | 'in_process' | 'completed' | 'closed_by_client'
+    if (filter !== 'all') {
+      list = list.filter((p) => this.getProjectStatus(p) === filter);
     }
 
     // Search query filter (matches Project Title, Code, Nickname, Client, Supplier, Next Action, or Items)
@@ -165,7 +158,7 @@ export class Projects implements OnInit {
           .toLowerCase()
           .includes(query);
         const nextActionMatch = p.next_action?.toLowerCase().includes(query);
-        const stepMatch = p.current_step_name?.toLowerCase().includes(query);
+        const stepMatch = p.current_step_label?.toLowerCase().includes(query);
 
         // Check matched_items (from backend search) or items list
         const allItems = [...(p.matched_items || []), ...(p.items || [])];
@@ -290,7 +283,7 @@ export class Projects implements OnInit {
             this.masterProjects.update((list) => [...list]);
           }
         },
-        error: () => {},
+        error: () => { },
       });
     }
   }
@@ -426,7 +419,7 @@ export class Projects implements OnInit {
       return;
     }
     const stepNum = project.current_step_number || 1;
-    const stepName = (project.current_step_name || '').toLowerCase();
+    const stepName = (project.current_step_label || '').toLowerCase();
     if (stepNum === 1 || stepName.includes('query')) {
       this.router.navigate(['/projects', project.id, 'customer-queries']);
       return;
@@ -435,29 +428,8 @@ export class Projects implements OnInit {
   }
 
 
-  protected getFormsCountLabel(p: Project): string {
-    const total = p.total_steps ?? 0;
-    if (total === 0) {
-      return 'No forms attached';
-    }
-    const completed = this.getCompletedStepsCount(p);
-    return `${completed} of ${total} completed`;
-  }
-
-  protected getCompletedStepsCount(p: Project): number {
-    const total = p.total_steps ?? 0;
-    if (total === 0) return 0;
-    return p.completed_steps_count ?? ((p.progress_percentage ?? 0) >= 100 ? total : 0);
-  }
-
-  protected isAllStepsCompleted(p: Project): boolean {
-    const total = p.total_steps ?? 0;
-    if (total === 0) return false;
-    return this.getCompletedStepsCount(p) >= total;
-  }
-
   protected getStepIcon(p: Project): string {
-    const name = (p.current_step_name || '').toLowerCase();
+    const name = (p.current_step_label || '').toLowerCase();
     if (name.includes('corrigendum')) return 'pi pi-file-edit';
     if (name.includes('cost')) return 'pi pi-calculator';
     if (name.includes('order') || name.includes('po')) return 'pi pi-shopping-bag';
@@ -492,7 +464,7 @@ export class Projects implements OnInit {
       return 'Delivery Date';
     }
     const code = (p.current_form_code || '').toUpperCase();
-    const name = (p.current_step_name || '').toLowerCase();
+    const name = (p.current_step_label || '').toLowerCase();
 
     if (code.includes('CORRIGENDUM') || name.includes('corrigendum')) return 'Issue Date';
     if (code.includes('PQB') || name.includes('pqb') || name.includes('pre-qualification')) return 'PQB Closed';
@@ -525,6 +497,7 @@ export class Projects implements OnInit {
       nickname: '',
       customer_id: null,
       supplier_id: null,
+      status: 'in_process',
       total_margin: null,
     });
     this.isEditMode.set(false);
@@ -542,6 +515,7 @@ export class Projects implements OnInit {
           nickname: fresh.nickname || '',
           customer_id: fresh.customer_id,
           supplier_id: fresh.supplier_id,
+          status: normalizeProjectStatus(fresh.status ?? project.status),
           total_margin: fresh.total_margin !== undefined && fresh.total_margin !== null ? fresh.total_margin : null,
         });
         this.isEditMode.set(true);
@@ -554,6 +528,70 @@ export class Projects implements OnInit {
         this.loading.set(false);
       },
     });
+  }
+
+  protected onStatusChange(project: Project, nextStatus: ProjectStatus): void {
+    const normalized = normalizeProjectStatus(nextStatus);
+    const previousStatus = this.getProjectStatus(project);
+    if (normalized === previousStatus) return;
+
+    this.setStatusUpdating(project.id, true);
+    this.applyProjectStatusInLists(project.id, normalized);
+
+    const payload: ProjectUpdateInput = {
+      project_title: project.project_title,
+      project_code: project.project_code,
+      nickname: project.nickname || project.project_nickname,
+      customer_id: project.customer_id,
+      supplier_id: project.supplier_id,
+      status: normalized,
+      total_margin: project.total_margin,
+    };
+
+    this.projectService
+      .updateProject(project.id, payload)
+      .pipe(finalize(() => this.setStatusUpdating(project.id, false)))
+      .subscribe({
+        next: (updated) => {
+          this.applyProjectStatusInLists(project.id, normalizeProjectStatus(updated?.status ?? normalized));
+          this.messageService.add({
+            severity: 'success',
+            summary: 'Status Updated',
+            detail: `${project.project_title} marked as ${getProjectStatusLabel(normalized)}.`,
+          });
+        },
+        error: (err: unknown) => {
+          console.error('Failed to update project status', err);
+          this.applyProjectStatusInLists(project.id, previousStatus);
+          this.messageService.add({
+            severity: 'error',
+            summary: 'Status Update Failed',
+            detail: 'Failed to update project status. Please try again.',
+          });
+        },
+      });
+  }
+
+  private setStatusUpdating(projectId: number, active: boolean): void {
+    if (typeof this.updatingStatusIds !== 'function') return;
+    this.updatingStatusIds.update((current) => {
+      const next = new Set(current);
+      if (active) {
+        next.add(projectId);
+      } else {
+        next.delete(projectId);
+      }
+      return next;
+    });
+  }
+
+  private applyProjectStatusInLists(projectId: number, status: ProjectStatus): void {
+    this.projects.update((list) =>
+      list.map((item) => (item.id === projectId ? { ...item, status } : item)),
+    );
+    this.masterProjects.update((list) =>
+      list.map((item) => (item.id === projectId ? { ...item, status } : item)),
+    );
   }
 
   protected onSubmit(): void {
@@ -571,7 +609,7 @@ export class Projects implements OnInit {
       ? Number(marginRaw)
       : undefined;
 
-    const payload: ProjectCreateInput = {
+    const basePayload: ProjectCreateInput = {
       project_title: formValue.project_title ?? '',
       project_code: (formValue.project_code || '').trim() || undefined,
       nickname: nicknameVal,
@@ -586,8 +624,12 @@ export class Projects implements OnInit {
         this.submitting.set(false);
         return;
       }
+      const updatePayload: ProjectUpdateInput = {
+        ...basePayload,
+        status: normalizeProjectStatus(formValue.status),
+      };
       this.projectService
-        .updateProject(projectId, payload as ProjectUpdateInput)
+        .updateProject(projectId, updatePayload)
         .pipe(finalize(() => this.submitting.set(false)))
         .subscribe({
           next: () => {
@@ -595,7 +637,7 @@ export class Projects implements OnInit {
             this.messageService.add({
               severity: 'success',
               summary: 'Project Updated',
-              detail: `${payload.project_title} has been successfully updated.`,
+              detail: `${updatePayload.project_title} has been successfully updated.`,
             });
             this.loadProjects();
           },
@@ -610,7 +652,7 @@ export class Projects implements OnInit {
         });
     } else {
       this.projectService
-        .createProject(payload)
+        .createProject(basePayload)
         .pipe(finalize(() => this.submitting.set(false)))
         .subscribe({
           next: () => {
@@ -618,7 +660,7 @@ export class Projects implements OnInit {
             this.messageService.add({
               severity: 'success',
               summary: 'Project Created',
-              detail: `${payload.project_title} has been successfully initiated.`,
+              detail: `${basePayload.project_title} has been successfully initiated.`,
             });
             this.loadProjects();
           },
@@ -670,16 +712,6 @@ export class Projects implements OnInit {
     return this.suppliers().find((s) => s.id === id)?.name ?? `Supplier #${id}`;
   }
 
-  protected getProgressPercent(project: Project): number {
-    if (project.progress_percentage !== undefined && project.progress_percentage !== null) {
-      return Math.min(100, Math.max(0, project.progress_percentage));
-    }
-    const total = project.total_steps || 0;
-    if (total === 0) return 0;
-    const completed = project.completed_steps_count ?? 0;
-    return Math.round((completed / total) * 100);
-  }
-
   protected getHealthBadgeClass(health?: string): string {
     switch (health) {
       case 'on_track':
@@ -707,35 +739,19 @@ export class Projects implements OnInit {
   }
 
   protected getStatusBadgeClass(status?: string): string {
-    switch (status?.toLowerCase()) {
+    switch (normalizeProjectStatus(status)) {
       case 'completed':
         return 'status-badge--completed';
-      case 'pending':
-        return 'status-badge--pending';
-      case 'on_hold':
-        return 'status-badge--on-hold';
-      case 'cancelled':
-        return 'status-badge--cancelled';
-      case 'in_progress':
+      case 'closed_by_client':
+        return 'status-badge--closed-by-client';
+      case 'in_process':
       default:
-        return 'status-badge--in-progress';
+        return 'status-badge--in-process';
     }
   }
 
   protected getStatusLabel(status?: string): string {
-    switch (status?.toLowerCase()) {
-      case 'completed':
-        return 'Completed';
-      case 'pending':
-        return 'Pending';
-      case 'on_hold':
-        return 'On Hold';
-      case 'cancelled':
-        return 'Cancelled';
-      case 'in_progress':
-      default:
-        return 'In Progress';
-    }
+    return getProjectStatusLabel(status);
   }
 
   protected getPaymentBadgeClass(status?: string): string {
@@ -790,8 +806,7 @@ export class Projects implements OnInit {
     return items
       .map(
         (i) =>
-          `${i.description || i.hsn_sac || 'Item'}${i.quantity ? ` (Qty: ${i.quantity})` : ''}${
-            i.step_name ? ` [${i.step_name}]` : ''
+          `${i.description || i.hsn_sac || 'Item'}${i.quantity ? ` (Qty: ${i.quantity})` : ''}${i.step_name ? ` [${i.step_name}]` : ''
           }`,
       )
       .join('\n');

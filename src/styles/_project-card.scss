@@ -132,7 +132,8 @@ $pc-info-bg: #edf4fc;
     color: $pc-info;
     border: 1px solid #d0ddf3;
 
-    &.status-badge--in-progress {
+    &.status-badge--in-progress,
+    &.status-badge--in-process {
       background: #edf4fc;
       color: #1d5cb0;
       border-color: #d0ddf3;
@@ -148,6 +149,12 @@ $pc-info-bg: #edf4fc;
       background: $pc-success-bg;
       color: $pc-success;
       border-color: #cce5d6;
+    }
+
+    &.status-badge--closed-by-client {
+      background: #f1f5f9;
+      color: #334155;
+      border-color: #cbd5e1;
     }
 
     &.status-badge--on-hold {
@@ -1733,7 +1740,8 @@ $pc-info-bg: #edf4fc;
     display: inline-block;
   }
 
-  &--in_progress {
+  &--in_progress,
+  &--in_process {
     background: #f0f9ff;
     color: #0369a1;
     border: 1px solid #bae6fd;
@@ -1752,6 +1760,13 @@ $pc-info-bg: #edf4fc;
     color: #15803d;
     border: 1px solid #bbf7d0;
     .status-live-dot { background: #16a34a; }
+  }
+
+  &--closed_by_client {
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    .status-live-dot { background: #64748b; }
   }
 }
 

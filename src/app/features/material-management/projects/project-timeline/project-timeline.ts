@@ -28,7 +28,14 @@ import { ProjectService } from '../../../../core/services/project';
 import { CustomerService } from '../../../../core/services/customer';
 import { SupplierService } from '../../../../core/services/supplier';
 import { ProjectStep, ProjectStepRemark, StepStatus } from '../../../../core/models/project-step.model';
-import { Project } from '../../../../core/models/project.model';
+import {
+  getProjectStatusLabel,
+  normalizeProjectStatus,
+  Project,
+  PROJECT_STATUS_OPTIONS,
+  ProjectStatus,
+  ProjectUpdateInput,
+} from '../../../../core/models/project.model';
 import { Customer } from '../../../../core/models/customer.model';
 import { Supplier } from '../../../../core/models/supplier.model';
 import { formatDisplayDate } from '../../../../core/utils/date.utils';
@@ -141,6 +148,11 @@ export class ProjectTimeline implements OnInit {
   protected readonly supplier = signal<Supplier | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
+  protected readonly statusOptions = [...PROJECT_STATUS_OPTIONS];
+  protected readonly updatingProjectStatus = signal(false);
+  protected readonly currentProjectStatus = computed<ProjectStatus>(() =>
+    normalizeProjectStatus(this.project()?.status),
+  );
 
   // ── Interactive Dashboard Controls ────────────────────────────────
   protected readonly activeStatusFilter = signal<TimelineStatusFilter>('all');
@@ -406,6 +418,57 @@ export class ProjectTimeline implements OnInit {
 
   protected goBack(): void {
     this.router.navigate(['/projects']);
+  }
+
+  protected getProjectStatusLabel(status?: string): string {
+    return getProjectStatusLabel(status);
+  }
+
+  protected onProjectStatusChange(nextStatus: ProjectStatus): void {
+    const p = this.project();
+    if (!p) return;
+    const normalized = normalizeProjectStatus(nextStatus);
+    const previous = normalizeProjectStatus(p.status);
+    if (normalized === previous) return;
+
+    this.updatingProjectStatus.set(true);
+    this.project.set({ ...p, status: normalized });
+
+    const payload: ProjectUpdateInput = {
+      project_title: p.project_title,
+      project_code: p.project_code,
+      nickname: p.nickname || p.project_nickname,
+      customer_id: p.customer_id,
+      supplier_id: p.supplier_id,
+      status: normalized,
+      total_margin: p.total_margin,
+    };
+
+    this.projectService
+      .updateProject(p.id, payload)
+      .pipe(finalize(() => this.updatingProjectStatus.set(false)))
+      .subscribe({
+        next: (updated) => {
+          this.project.set({
+            ...p,
+            ...updated,
+            status: normalizeProjectStatus(updated?.status ?? normalized),
+          });
+          this.messageService?.add({
+            severity: 'success',
+            summary: 'Status Updated',
+            detail: `${p.project_title} marked as ${getProjectStatusLabel(normalized)}.`,
+          });
+        },
+        error: () => {
+          this.project.set({ ...p, status: previous });
+          this.messageService?.add({
+            severity: 'error',
+            summary: 'Status Update Failed',
+            detail: 'Failed to update project status. Please try again.',
+          });
+        },
+      });
   }
 
   protected isStepClickable(stepOrNumber: ProjectStep | number): boolean {

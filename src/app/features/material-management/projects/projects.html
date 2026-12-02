@@ -47,20 +47,20 @@
         (click)="setFilter('all')">
         All ({{ projects().length }})
       </button>
-      <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'in_progress'"
-        (click)="setFilter('in_progress')">
-        <span class="status-dot status-dot--in-progress" aria-hidden="true"></span>
-        In Progress ({{ inProgressCount() }})
-      </button>
-      <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'pending'"
-        (click)="setFilter('pending')">
-        <span class="status-dot status-dot--pending" aria-hidden="true"></span>
-        Pending ({{ pendingCount() }})
+      <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'in_process'"
+        (click)="setFilter('in_process')">
+        <span class="status-dot status-dot--in-process" aria-hidden="true"></span>
+        In Process ({{ inProcessCount() }})
       </button>
       <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'completed'"
         (click)="setFilter('completed')">
         <span class="status-dot status-dot--completed" aria-hidden="true"></span>
         Completed ({{ completedCount() }})
+      </button>
+      <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'closed_by_client'"
+        (click)="setFilter('closed_by_client')">
+        <span class="status-dot status-dot--closed-by-client" aria-hidden="true"></span>
+        Closed by Client ({{ closedByClientCount() }})
       </button>
     </div>
 
@@ -131,26 +131,25 @@
       styleClass="p-datatable-sm items-table-wrap projects-datatable" responsiveLayout="scroll">
       <ng-template pTemplate="header">
         <tr>
-          <th scope="col" style="min-width: 105px; text-align: center;">Project Code</th>
-          <th scope="col" style="min-width: 280px;">Project Title</th>
-          <th scope="col" style="min-width: 165px;">Customer</th>
-          <th scope="col" style="min-width: 165px;">Supplier</th>
-          <th scope="col" style="min-width: 280px;">Forms & Progress</th>
-          <th scope="col" style="min-width: 130px; text-align: right;">Total Value</th>
-          <!-- <th scope="col" style="min-width: 130px; text-align: right;">Total Margin</th> -->
-          <th scope="col" style="min-width: 110px; text-align: center;">Status</th>
-          <th scope="col" style="width: 105px; text-align: center;">Actions</th>
+          <th scope="col" class="col-code">Project Code</th>
+          <th scope="col" class="col-title">Project Title</th>
+          <th scope="col" class="col-party">Customer</th>
+          <th scope="col" class="col-party">Supplier</th>
+          <th scope="col" class="col-forms">Forms & Progress</th>
+          <th scope="col" class="col-value">Total Value</th>
+          <th scope="col" class="col-status">Status</th>
+          <th scope="col" class="col-actions">Actions</th>
         </tr>
       </ng-template>
 
       <ng-template pTemplate="body" let-p let-i="rowIndex">
         <tr class="table-project-row">
-          <td style="text-align: center;">
+          <td class="col-code">
             <span class="tbl-code-pill"
               [innerHTML]="highlightText(p.project_code || ('PRJ-' + (p.id < 10 ? '0' + p.id : p.id)), searchQuery())">
             </span>
           </td>
-          <td>
+          <td class="col-title">
             <div class="tbl-title-cluster">
               <span class="tbl-project-title" (click)="openDetailsDialog(p)" [title]="p.project_title"
                 [innerHTML]="highlightText(p.project_title, searchQuery())">
@@ -185,64 +184,42 @@
               <!-- Top Row: Active Step Name -->
               <div class="tbl-step-header" (click)="openStepFromProject(p, $event)"
                 (keydown.enter)="openStepFromProject(p, $event)" tabindex="0" role="button"
-                [attr.aria-label]="'Open ' + (p.current_step_name || 'Workflow Forms')"
-                [title]="'Open ' + (p.current_step_name || 'Workflow Forms')">
+                [attr.aria-label]="'Open ' + (p.current_step_label || 'Workflow Forms')"
+                [title]="'Open ' + (p.current_step_label || 'Workflow Forms')">
                 <i [class]="getStepIcon(p) + ' tbl-step-icon'" aria-hidden="true"></i>
-                <span class="tbl-step-name" [class.is-empty]="!p.current_step_name">
-                  {{ p.current_step_name || 'No forms attached' }}
+                <span class="tbl-step-name" [class.is-empty]="!p.current_step_label">
+                  {{ p.current_step_label || 'No forms attached' }}
                 </span>
-                @if (p.current_step_name) {
+                @if (p.current_step_label) {
                 <i class="pi pi-arrow-up-right tbl-step-hint" aria-hidden="true"></i>
                 }
               </div>
 
-              <!-- Bottom Row: Date on Left, Progress Badge on Right (Clean & Aligned) -->
+              <!-- Bottom Row: Step Date -->
+              @if (getStepDate(p); as stepDate) {
               <div class="tbl-step-meta-row">
-                @if (getStepDate(p); as stepDate) {
                 <div class="tbl-step-date" [title]="getStepDateLabel(p) + ': ' + (stepDate | appDate)">
                   <i class="pi pi-calendar tbl-date-icon" aria-hidden="true"></i>
                   <span class="tbl-date-label">{{ getStepDateLabel(p) }}:</span>
                   <span class="tbl-date-val">{{ stepDate | appDate }}</span>
                 </div>
-                } @else {
-                <span class="tbl-date-placeholder"></span>
-                }
-
-                @if (p.total_steps && p.total_steps > 0) {
-                <div class="tbl-progress-badge" [class.is-complete]="isAllStepsCompleted(p)"
-                  [title]="getFormsCountLabel(p)">
-                  @if (isAllStepsCompleted(p)) {
-                  <i class="pi pi-check tbl-progress-icon" aria-hidden="true"></i>
-                  <span class="tbl-progress-text">{{ getCompletedStepsCount(p) }}/{{ p.total_steps }} completed</span>
-                  } @else {
-                  <span class="tbl-progress-bar-track" aria-hidden="true">
-                    <span class="tbl-progress-bar-fill" [style.width.%]="getProgressPercent(p)"></span>
-                  </span>
-                  <span class="tbl-progress-text">{{ getCompletedStepsCount(p) }}/{{ p.total_steps }} completed</span>
-                  }
-                </div>
-                }
               </div>
+              }
             </div>
           </td>
-          <td class="tbl-amount-cell">
+          <td class="tbl-amount-cell col-value">
             <span class="tbl-currency">₹</span>&nbsp;<span class="tbl-val-num">{{ (p.total_value || 0) | number:'1.2-2'
               }}</span>
           </td>
-          <!-- <td class="tbl-amount-cell tbl-margin-cell">
-            @if (p.total_margin !== undefined && p.total_margin !== null) {
-            <span class="tbl-currency">₹</span>&nbsp;<span class="tbl-val-num">{{ p.total_margin | number:'1.2-2' }}</span>
-            } @else {
-            <span class="tbl-empty-dash">—</span>
-            }
-          </td> -->
-          <td style="text-align: center;">
-            <span class="mpc-chip mpc-chip--status"
-              [class]="'mpc-chip mpc-chip--status ' + getStatusBadgeClass(getProjectStatus(p))">
-              {{ getStatusLabel(getProjectStatus(p)) }}
-            </span>
+          <td class="col-status" (click)="$event.stopPropagation()">
+            <p-select [options]="statusOptions" optionLabel="label" optionValue="value"
+              [ngModel]="getProjectStatus(p)" (ngModelChange)="onStatusChange(p, $event)"
+              [disabled]="updatingStatusIds().has(p.id)" [loading]="updatingStatusIds().has(p.id)"
+              appendTo="body" panelStyleClass="status-select-overlay"
+              [ariaLabel]="'Project status for ' + p.project_title"
+              [styleClass]="'project-status-select ' + getStatusBadgeClass(getProjectStatus(p))" />
           </td>
-          <td style="text-align: center;">
+          <td class="col-actions">
             <div class="actions-cell">
               <button pButton type="button" icon="pi pi-arrow-right"
                 class="p-button-text p-button-sm tbl-action-btn view-btn" pTooltip="Open Pipeline Steps"
@@ -260,7 +237,7 @@
         <!-- Matched Items Next Row (Clean, Aligned Table Subrow) -->
         @if (p.matched_items && p.matched_items.length > 0) {
         <tr class="table-matched-subrow" aria-label="Matched items in project">
-          <td colspan="9" class="subrow-items-cell">
+          <td colspan="8" class="subrow-items-cell">
             <div class="matched-items-stack">
               <div class="stack-header">
                 <div class="sh-title">
@@ -345,6 +322,15 @@
             <label for="dlg-project-code">Project Code</label>
             <input id="dlg-project-code" pInputText formControlName="project_code" placeholder="e.g. PRJ-2026-001" />
           </div>
+
+          @if (isEditMode()) {
+          <div class="field span-two">
+            <label for="dlg-project-status">Project Status</label>
+            <p-select inputId="dlg-project-status" formControlName="status" [options]="statusOptions" optionLabel="label"
+              optionValue="value" placeholder="Select Status" [fluid]="true" appendTo="body"
+              [style]="{ width: '100%' }" />
+          </div>
+          }
 
         </div>
       </div>

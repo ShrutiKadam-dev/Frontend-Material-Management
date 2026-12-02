@@ -9,6 +9,42 @@ export interface MatchedItem {
   step_name?: string;
 }
 
+export type ProjectStatus = 'in_process' | 'completed' | 'closed_by_client';
+
+export interface ProjectStatusOption {
+  label: string;
+  value: ProjectStatus;
+}
+
+export const PROJECT_STATUS_OPTIONS: readonly ProjectStatusOption[] = [
+  { label: 'In Process', value: 'in_process' },
+  { label: 'Completed', value: 'completed' },
+  { label: 'Closed by Client', value: 'closed_by_client' },
+];
+
+export function normalizeProjectStatus(status?: string | null): ProjectStatus {
+  const normalized = (status ?? '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+  if (normalized === 'completed') {
+    return 'completed';
+  }
+  if (normalized === 'closed_by_client' || normalized === 'closed') {
+    return 'closed_by_client';
+  }
+  return 'in_process';
+}
+
+export function getProjectStatusLabel(status?: string | null): string {
+  switch (normalizeProjectStatus(status)) {
+    case 'completed':
+      return 'Completed';
+    case 'closed_by_client':
+      return 'Closed by Client';
+    case 'in_process':
+    default:
+      return 'In Process';
+  }
+}
+
 export interface Project {
   id: number;
   project_title: string;
@@ -19,9 +55,9 @@ export interface Project {
   supplier_id: number;
   customer_name?: string;
   supplier_name?: string;
-  status?: string;
+  status?: ProjectStatus | string;
   current_step_number?: number;
-  current_step_name?: string;
+  current_step_label?: string;
   current_form_code?: string;
   current_step_date?: string | null;
   current_step_date_label?: string | null;

@@ -81,15 +81,18 @@ export class DashboardService {
               ? `Step ${stepNum}`
               : 'Active Step';
 
+        const id = Number(p['id'] ?? p['project_id'] ?? index + 1);
+        const manualStatus = this.projectService.getManualStatus(id);
+
         return {
-          id: Number(p['id'] ?? p['project_id'] ?? index + 1),
+          id,
           title: String(p['title'] ?? p['project_title'] ?? 'Untitled Project'),
           supplier: String(p['supplier'] ?? p['supplier_name'] ?? 'N/A'),
           customer: String(p['customer'] ?? p['customer_name'] ?? 'N/A'),
           step: stepStr,
-          milestone: String(p['milestone'] ?? p['current_step_name'] ?? 'In Progress'),
+          milestone: String(p['milestone'] ?? p['current_step_label'] ?? 'In Progress'),
           progress: Number(p['progress'] ?? p['progress_percentage'] ?? 0),
-          status: (p['status'] as DashboardProject['status']) || 'In Progress',
+          status: (manualStatus ?? p['status'] ?? 'in_process') as DashboardProject['status'],
           current_step_number: stepNum,
           total_steps: totalSteps,
           completed_steps_count: completedCount,
@@ -149,9 +152,9 @@ export class DashboardService {
           : 0;
 
         // Operations stage counts
-        const sourcingCount = projects.filter((p) => p.current_step_name?.toLowerCase().includes('sourcing') || p.current_step_name?.toLowerCase().includes('quotation')).length;
-        const logisticsCount = projects.filter((p) => p.current_step_name?.toLowerCase().includes('logistics') || p.current_step_name?.toLowerCase().includes('transport')).length;
-        const clearanceCount = projects.filter((p) => p.status === 'completed' || p.current_step_name?.toLowerCase().includes('settlement')).length;
+        const sourcingCount = projects.filter((p) => p.current_step_label?.toLowerCase().includes('sourcing') || p.current_step_label?.toLowerCase().includes('quotation')).length;
+        const logisticsCount = projects.filter((p) => p.current_step_label?.toLowerCase().includes('logistics') || p.current_step_label?.toLowerCase().includes('transport')).length;
+        const clearanceCount = projects.filter((p) => p.status === 'completed' || p.current_step_label?.toLowerCase().includes('settlement')).length;
 
         // Commercial payments
         const customerPaid = projects.filter((p) => p.customer_payment_status?.toLowerCase() === 'paid').length;
@@ -240,7 +243,7 @@ export class DashboardService {
             (proj.customer_id ? customerMap.get(proj.customer_id) : '') ||
             `Customer #${proj.customer_id}`;
           const stepNum = proj.current_step_number || 1;
-          const stepName = proj.current_step_name || 'Customer Query Initiated';
+          const stepName = proj.current_step_label || 'Customer Query Initiated';
           const total = proj.total_steps;
           const progress =
             proj.progress_percentage !== undefined && proj.progress_percentage !== null
@@ -262,10 +265,12 @@ export class DashboardService {
             milestone: stepName,
             progress: progress,
             status: (proj.status === 'completed'
-              ? 'Completed'
-              : proj.status === 'on_hold'
-                ? 'On Hold'
-                : 'In Progress') as DashboardProject['status'],
+              ? 'completed'
+              : proj.status === 'closed_by_client'
+                ? 'closed_by_client'
+                : proj.status === 'on_hold'
+                  ? 'On Hold'
+                  : 'in_process') as DashboardProject['status'],
             current_step_number: stepNum,
             total_steps: total,
             completed_steps_count: proj.completed_steps_count,

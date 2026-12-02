@@ -307,7 +307,8 @@
   border-radius: 50%;
   display: inline-block;
 
-  &.status-dot--in-progress {
+  &.status-dot--in-progress,
+  &.status-dot--in-process {
     background: #0284c7;
   }
 
@@ -317,6 +318,10 @@
 
   &.status-dot--completed {
     background: #10b981;
+  }
+
+  &.status-dot--closed-by-client {
+    background: #64748b;
   }
 
   &.status-dot--track {
@@ -390,10 +395,12 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
 }
 
-.projects-datatable {
+:host ::ng-deep .projects-datatable {
   .p-datatable-table {
     border-collapse: collapse;
     width: 100%;
+    min-width: 1200px;
+    table-layout: fixed;
   }
 
   .p-datatable-thead > tr > th {
@@ -404,16 +411,56 @@
     font-weight: 600 !important;
     letter-spacing: 0.04em !important;
     text-transform: uppercase !important;
-    padding: 11px 14px !important;
+    padding: 11px 10px !important;
     white-space: nowrap !important;
     vertical-align: middle !important;
   }
 
   .p-datatable-tbody > tr > td {
-    padding: 11px 14px !important;
+    padding: 11px 10px !important;
     vertical-align: middle !important;
     border-bottom: 1px solid #f1efe9 !important;
     color: #1e293b !important;
+  }
+
+  .col-code {
+    width: 7.5%;
+    text-align: center;
+  }
+
+  .col-title {
+    width: 21.5%;
+  }
+
+  .col-party {
+    width: 12.25%;
+  }
+
+  .col-forms {
+    width: 14%;
+  }
+
+  .col-value {
+    width: 9.5%;
+    text-align: right;
+  }
+
+  .col-status {
+    width: 14.5%;
+    text-align: center;
+  }
+
+  .col-actions {
+    width: 8.5%;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 1280px) {
+    .p-datatable-thead > tr > th,
+    .p-datatable-tbody > tr > td {
+      padding: 10px 8px !important;
+    }
   }
 }
 
@@ -456,7 +503,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   line-height: 1.38;
-  max-width: 320px;
+  max-width: 100%;
   text-overflow: ellipsis;
   word-break: break-word;
   transition: color 120ms ease;
@@ -681,11 +728,13 @@
 }
 
 .tbl-party-cell {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
   font-size: 0.82rem;
   color: #1e293b;
+  width: 100%;
+  min-width: 0;
 
   .party-icon-wrap {
     width: 22px;
@@ -715,7 +764,8 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 150px;
+    min-width: 0;
+    flex: 1;
 
     &.is-unknown {
       color: #94a3b8;
@@ -729,8 +779,8 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  min-width: 250px;
-  max-width: 330px;
+  min-width: 0;
+  width: 100%;
 }
 
 .tbl-step-header {
@@ -834,68 +884,6 @@
   }
 }
 
-.tbl-date-placeholder {
-  flex: 1;
-}
-
-.tbl-progress-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 5px;
-  font-size: 0.7rem;
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-  box-sizing: border-box;
-  margin-left: auto;
-
-  .tbl-progress-icon {
-    font-size: 0.64rem;
-  }
-
-  .tbl-progress-text {
-    font-variant-numeric: tabular-nums;
-  }
-
-  &.is-complete {
-    background: #f0fdf4;
-    border: 1px solid #bbf7d0;
-    color: #15803d;
-
-    .tbl-progress-icon {
-      color: #16a34a;
-      font-weight: 700;
-    }
-  }
-
-  &:not(.is-complete) {
-    background: #fff7ed;
-    border: 1px solid #fed7aa;
-    color: #c2410c;
-
-    .tbl-progress-bar-track {
-      display: inline-block;
-      width: 22px;
-      height: 3.5px;
-      border-radius: 2px;
-      background: #fed7aa;
-      overflow: hidden;
-      vertical-align: middle;
-
-      .tbl-progress-bar-fill {
-        display: block;
-        height: 100%;
-        background: #c0522f;
-        border-radius: 2px;
-        transition: width 200ms ease;
-      }
-    }
-  }
-}
-
 .tbl-amount-cell {
   text-align: right;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -955,6 +943,141 @@
         background: #fef2f2 !important;
         color: #dc2626 !important;
       }
+    }
+  }
+}
+
+/* ── Inline Status Dropdown in Table ──────────────────────────────── */
+:host ::ng-deep .project-status-select.p-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 158px;
+  min-width: 158px;
+  max-width: 100%;
+  min-height: 28px !important;
+  height: 28px !important;
+  border-radius: 9999px !important;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 140ms ease;
+  box-shadow: none;
+
+  .p-select-label {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+    padding: 0 4px 0 11px !important;
+    font-size: 0.74rem !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    text-align: left;
+    white-space: nowrap;
+
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+  }
+
+  .p-select-dropdown {
+    width: 24px !important;
+    padding-right: 4px !important;
+    flex-shrink: 0;
+
+    .p-select-dropdown-icon,
+    svg {
+      width: 11px;
+      height: 11px;
+    }
+  }
+
+  &.status-badge--in-process {
+    background: #edf4fc;
+    color: #1d5cb0;
+    border: 1px solid #d0ddf3;
+
+    .p-select-label,
+    .p-select-dropdown {
+      color: #1d5cb0;
+    }
+
+    .p-select-label::before {
+      background: #0284c7;
+    }
+
+    &:hover:not(.p-disabled) {
+      background: #e1eefc;
+      border-color: #b6cff0;
+    }
+
+    &:focus,
+    &.p-focus,
+    &:focus-within {
+      background: #e1eefc;
+      border-color: #93bbf0;
+      box-shadow: 0 0 0 2px rgba(29, 92, 176, 0.16);
+    }
+  }
+
+  &.status-badge--completed {
+    background: #eef8f2;
+    color: #15803d;
+    border: 1px solid #cce5d6;
+
+    .p-select-label,
+    .p-select-dropdown {
+      color: #15803d;
+    }
+
+    .p-select-label::before {
+      background: #16a34a;
+    }
+
+    &:hover:not(.p-disabled) {
+      background: #e2f5ea;
+      border-color: #a7d9bc;
+    }
+
+    &:focus,
+    &.p-focus,
+    &:focus-within {
+      background: #e2f5ea;
+      border-color: #86efac;
+      box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.16);
+    }
+  }
+
+  &.status-badge--closed-by-client {
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+
+    .p-select-label,
+    .p-select-dropdown {
+      color: #334155;
+    }
+
+    .p-select-label::before {
+      background: #64748b;
+    }
+
+    &:hover:not(.p-disabled) {
+      background: #e2e8f0;
+      border-color: #94a3b8;
+    }
+
+    &:focus,
+    &.p-focus,
+    &:focus-within {
+      background: #e2e8f0;
+      border-color: #94a3b8;
+      box-shadow: 0 0 0 2px rgba(51, 65, 85, 0.16);
     }
   }
 }

@@ -59,11 +59,11 @@
           }
 
           <span class="identity-sep" aria-hidden="true">·</span>
-          <span class="project-status-inline"
-            [class.status-inline--completed]="progressPercent() === 100 || project()?.status === 'completed'">
-            <span class="status-live-dot" aria-hidden="true"></span>
-            {{ progressPercent() === 100 ? 'Completed' : 'Pipeline Active' }}
-          </span>
+          <p-select [options]="statusOptions" optionLabel="label" optionValue="value"
+            [ngModel]="currentProjectStatus()" (ngModelChange)="onProjectStatusChange($event)"
+            [disabled]="updatingProjectStatus()" [loading]="updatingProjectStatus()"
+            appendTo="body" panelStyleClass="status-select-overlay" ariaLabel="Project status"
+            [styleClass]="'timeline-status-select timeline-status-select--' + currentProjectStatus()" />
         </div>
 
         <h1 id="timeline-title" class="project-title">

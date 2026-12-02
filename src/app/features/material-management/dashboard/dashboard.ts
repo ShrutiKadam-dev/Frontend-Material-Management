@@ -245,6 +245,12 @@ export class Dashboard implements OnInit {
     switch (status?.toLowerCase()) {
       case 'completed':
         return 'status-badge--completed';
+      case 'closed_by_client':
+      case 'closed by client':
+        return 'status-badge--closed-by-client';
+      case 'in_process':
+      case 'in process':
+        return 'status-badge--in-process';
       case 'on_hold':
       case 'on hold':
         return 'status-badge--on-hold';
@@ -259,6 +265,12 @@ export class Dashboard implements OnInit {
     switch (status?.toLowerCase()) {
       case 'completed':
         return 'Completed';
+      case 'closed_by_client':
+      case 'closed by client':
+        return 'Closed by Client';
+      case 'in_process':
+      case 'in process':
+        return 'In Process';
       case 'on_hold':
       case 'on hold':
         return 'On Hold';
@@ -333,7 +345,7 @@ export class Dashboard implements OnInit {
 
   protected getProjectStepTitle(project: Project | DashboardProject): string {
     return (
-      (project as Project).current_step_name ||
+      (project as Project).current_step_label ||
       (project as DashboardProject).milestone ||
       'Workflow in progress'
     );

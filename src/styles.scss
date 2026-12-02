@@ -888,3 +888,16 @@ body:has(.p-component-overlay) .content-shell {
     padding-top: 8px;
   }
 }
+
+.p-select-overlay.status-select-overlay {
+  min-width: 162px !important;
+  border-radius: 10px !important;
+  padding: 4px !important;
+
+  .p-select-list .p-select-option {
+    font-size: 0.8rem !important;
+    font-weight: 600 !important;
+    padding: 7px 10px !important;
+    border-radius: 7px !important;
+  }
+}

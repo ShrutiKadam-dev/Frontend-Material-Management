@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import { describe, expect, it, vi } from 'vitest';
 import { FormBuilder } from '@angular/forms';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { Projects } from './projects';
 import { Project, ProjectCreateInput, ProjectUpdateInput } from '../../../core/models/project.model';
 import { signal } from '@angular/core';
@@ -55,6 +55,7 @@ describe('Projects', () => {
     comp.selectedHealthFilter = signal('all');
     comp.loading = signal(false);
     comp.error = signal(null);
+    comp.updatingStatusIds = signal(new Set());
 
     comp.projectForm = fb.group({
       project_title: [''],
@@ -62,7 +63,7 @@ describe('Projects', () => {
       nickname: [''],
       customer_id: [null],
       supplier_id: [null],
-      status: ['in_progress'],
+      status: ['in_process'],
       total_margin: [null],
       currency: ['INR'],
       payment_terms: [''],
@@ -116,41 +117,114 @@ describe('Projects', () => {
     expect(capturedPayload).toBeTruthy();
     expect(capturedPayload!.nickname).toBe('COOL-SYS');
     expect(capturedPayload!.total_margin).toBe(25000);
+    expect(capturedPayload!['status']).toBeUndefined();
   });
 
   describe('Forms & Progress helpers', () => {
-    it('should calculate completed steps and completion state correctly', () => {
-      const comp = createComponent();
-      const p1: Project = { id: 1, project_title: 'P1', customer_id: 1, supplier_id: 2, total_steps: 4, completed_steps_count: 4, created_at: '2026-01-01', updated_at: '2026-01-01' };
-      const p2: Project = { id: 2, project_title: 'P2', customer_id: 1, supplier_id: 2, total_steps: 5, completed_steps_count: 2, created_at: '2026-01-01', updated_at: '2026-01-01' };
-      const p3: Project = { id: 3, project_title: 'P3', customer_id: 1, supplier_id: 2, total_steps: 0, created_at: '2026-01-01', updated_at: '2026-01-01' };
-      const p4: Project = { id: 4, project_title: 'P4', customer_id: 1, supplier_id: 2, total_steps: 3, progress_percentage: 100, created_at: '2026-01-01', updated_at: '2026-01-01' };
-
-      expect((comp as any).getCompletedStepsCount(p1)).toBe(4);
-      expect((comp as any).isAllStepsCompleted(p1)).toBe(true);
-      expect((comp as any).getFormsCountLabel(p1)).toBe('4 of 4 completed');
-
-      expect((comp as any).getCompletedStepsCount(p2)).toBe(2);
-      expect((comp as any).isAllStepsCompleted(p2)).toBe(false);
-      expect((comp as any).getFormsCountLabel(p2)).toBe('2 of 5 completed');
-
-      expect((comp as any).getCompletedStepsCount(p3)).toBe(0);
-      expect((comp as any).isAllStepsCompleted(p3)).toBe(false);
-      expect((comp as any).getFormsCountLabel(p3)).toBe('No forms attached');
-
-      expect((comp as any).getCompletedStepsCount(p4)).toBe(3);
-      expect((comp as any).isAllStepsCompleted(p4)).toBe(true);
-    });
-
     it('should return appropriate icon based on form code or step name', () => {
       const comp = createComponent();
-      expect((comp as any).getStepIcon({ current_step_name: 'Corrigendum' } as Project)).toBe('pi pi-file-edit');
-      expect((comp as any).getStepIcon({ current_step_name: 'Cost Sheet' } as Project)).toBe('pi pi-calculator');
-      expect((comp as any).getStepIcon({ current_step_name: 'Purchase Order (PO)' } as Project)).toBe('pi pi-shopping-bag');
-      expect((comp as any).getStepIcon({ current_step_name: 'Bid Submission' } as Project)).toBe('pi pi-send');
-      expect((comp as any).getStepIcon({ current_step_name: 'Freight Forwarder / CHA Details' } as Project)).toBe('pi pi-truck');
-      expect((comp as any).getStepIcon({ current_step_name: 'Customer Query' } as Project)).toBe('pi pi-question-circle');
+      expect((comp as any).getStepIcon({ current_step_label: 'Corrigendum' } as Project)).toBe('pi pi-file-edit');
+      expect((comp as any).getStepIcon({ current_step_label: 'Cost Sheet' } as Project)).toBe('pi pi-calculator');
+      expect((comp as any).getStepIcon({ current_step_label: 'Purchase Order (PO)' } as Project)).toBe('pi pi-shopping-bag');
+      expect((comp as any).getStepIcon({ current_step_label: 'Bid Submission' } as Project)).toBe('pi pi-send');
+      expect((comp as any).getStepIcon({ current_step_label: 'Freight Forwarder / CHA Details' } as Project)).toBe('pi pi-truck');
+      expect((comp as any).getStepIcon({ current_step_label: 'Customer Query' } as Project)).toBe('pi pi-question-circle');
       expect((comp as any).getStepIcon({ current_form_code: 'FORM_01_PQB' } as Project)).toBe('pi pi-file-edit');
+    });
+  });
+
+  describe('Manual project status management', () => {
+    it('should default status to in_process and ignore step completion counts', () => {
+      const comp = createComponent();
+      const allDoneProject: Project = {
+        id: 10,
+        project_title: 'Dynamic Steps Project',
+        customer_id: 1,
+        supplier_id: 2,
+        total_steps: 4,
+        completed_steps_count: 4,
+        progress_percentage: 100,
+        status: 'in_process',
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      };
+      const noStepsProject: Project = {
+        id: 11,
+        project_title: 'New Project',
+        customer_id: 1,
+        supplier_id: 2,
+        total_steps: 0,
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      };
+
+      expect((comp as any).getProjectStatus(allDoneProject)).toBe('in_process');
+      expect((comp as any).getProjectStatus(noStepsProject)).toBe('in_process');
+      expect((comp as any).getProjectStatus({ ...noStepsProject, status: 'completed' })).toBe('completed');
+      expect((comp as any).getProjectStatus({ ...noStepsProject, status: 'closed_by_client' })).toBe('closed_by_client');
+    });
+
+    it('should return correct labels and badge classes for manual statuses', () => {
+      const comp = createComponent();
+      expect((comp as any).getStatusLabel('in_process')).toBe('In Process');
+      expect((comp as any).getStatusLabel('completed')).toBe('Completed');
+      expect((comp as any).getStatusLabel('closed_by_client')).toBe('Closed by Client');
+
+      expect((comp as any).getStatusBadgeClass('in_process')).toBe('status-badge--in-process');
+      expect((comp as any).getStatusBadgeClass('completed')).toBe('status-badge--completed');
+      expect((comp as any).getStatusBadgeClass('closed_by_client')).toBe('status-badge--closed-by-client');
+    });
+
+    it('should update project status manually via onStatusChange', () => {
+      const comp = createComponent();
+      const proj: Project = {
+        id: 5,
+        project_title: 'Manual Status Project',
+        customer_id: 1,
+        supplier_id: 2,
+        status: 'in_process',
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      };
+      comp.projects.set([proj]);
+      comp.masterProjects.set([proj]);
+
+      const spy = vi.spyOn(mockProjectService, 'updateProject').mockReturnValue(
+        of({ ...proj, status: 'closed_by_client' }),
+      );
+
+      comp.onStatusChange(proj, 'closed_by_client');
+
+      expect(spy).toHaveBeenCalledWith(
+        5,
+        expect.objectContaining({ status: 'closed_by_client' }),
+      );
+      expect(comp.projects()[0].status).toBe('closed_by_client');
+      expect(comp.masterProjects()[0].status).toBe('closed_by_client');
+    });
+
+    it('should revert status if updateProject fails', () => {
+      const comp = createComponent();
+      const proj: Project = {
+        id: 6,
+        project_title: 'Failing Update Project',
+        customer_id: 1,
+        supplier_id: 2,
+        status: 'in_process',
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      };
+      comp.projects.set([proj]);
+      comp.masterProjects.set([proj]);
+
+      vi.spyOn(mockProjectService, 'updateProject').mockReturnValue(
+        throwError(() => new Error('Network error')),
+      );
+
+      comp.onStatusChange(proj, 'completed');
+
+      expect(comp.projects()[0].status).toBe('in_process');
+      expect(comp.masterProjects()[0].status).toBe('in_process');
     });
   });
 });
