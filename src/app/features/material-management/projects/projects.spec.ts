@@ -1,5 +1,6 @@
 import '@angular/compiler';
 import { describe, expect, it, vi } from 'vitest';
+import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { FormBuilder } from '@angular/forms';
 import { of, throwError } from 'rxjs';
 import { Projects } from './projects';
@@ -26,6 +27,13 @@ describe('Projects', () => {
     createProject: (p: ProjectCreateInput) => of({ id: 1, ...p } as Project),
     updateProject: (id: number, p: ProjectUpdateInput) => of({ id, ...p } as Project),
     deleteProject: (id: number) => of(undefined),
+    exportProjects: () =>
+      of(
+        new HttpResponse({
+          body: new Blob(['id,title\n1,Demo'], { type: 'text/csv' }),
+          headers: new HttpHeaders({ 'Content-Disposition': 'attachment; filename="projects.csv"' }),
+        }),
+      ),
   };
 
   const mockCustomerService = {
@@ -54,6 +62,7 @@ describe('Projects', () => {
     comp.searchQuery = signal('');
     comp.selectedHealthFilter = signal('all');
     comp.loading = signal(false);
+    comp.exporting = signal(false);
     comp.error = signal(null);
     comp.updatingStatusIds = signal(new Set());
 
@@ -225,6 +234,93 @@ describe('Projects', () => {
 
       expect(comp.projects()[0].status).toBe('in_process');
       expect(comp.masterProjects()[0].status).toBe('in_process');
+    });
+  });
+
+  describe('Export projects', () => {
+    it('should call projectService.exportProjects, download the file, and show success toast', () => {
+      const comp = createComponent();
+      const blob = new Blob(['col1,col2\n1,2'], { type: 'text/csv' });
+      const response = new HttpResponse({
+        body: blob,
+        headers: new HttpHeaders({ 'Content-Disposition': 'attachment; filename="projects_2026.csv"' }),
+      });
+
+      const exportSpy = vi.spyOn(mockProjectService, 'exportProjects').mockReturnValue(of(response));
+      const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-url');
+      const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+      const clickSpy = vi.fn();
+      const fakeAnchor = { href: '', download: '', click: clickSpy } as unknown as HTMLAnchorElement;
+      const createElementSpy = vi.spyOn(document, 'createElement').mockReturnValue(fakeAnchor);
+      const appendSpy = vi.spyOn(document.body, 'appendChild').mockImplementation(() => fakeAnchor);
+      const removeSpy = vi.spyOn(document.body, 'removeChild').mockImplementation(() => fakeAnchor);
+
+      try {
+        comp.exportProjects();
+
+        expect(exportSpy).toHaveBeenCalledTimes(1);
+        expect(comp.exporting()).toBe(false);
+        expect(createUrlSpy).toHaveBeenCalledWith(blob);
+        expect(fakeAnchor.download).toBe('projects_2026.csv');
+        expect(clickSpy).toHaveBeenCalledTimes(1);
+        expect(revokeUrlSpy).toHaveBeenCalledWith('blob:mock-url');
+        expect(comp.messageService.add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            severity: 'success',
+            summary: 'Export Complete',
+          }),
+        );
+      } finally {
+        createUrlSpy.mockRestore();
+        revokeUrlSpy.mockRestore();
+        createElementSpy.mockRestore();
+        appendSpy.mockRestore();
+        removeSpy.mockRestore();
+      }
+    });
+
+    it('should fallback to mime-type extension when Content-Disposition is absent', () => {
+      const comp = createComponent();
+      const blob = new Blob(['xlsx-bytes'], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const response = new HttpResponse({ body: blob });
+
+      vi.spyOn(mockProjectService, 'exportProjects').mockReturnValue(of(response));
+      const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-xlsx');
+      const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+      const fakeAnchor = { href: '', download: '', click: vi.fn() } as unknown as HTMLAnchorElement;
+      const createElementSpy = vi.spyOn(document, 'createElement').mockReturnValue(fakeAnchor);
+      const appendSpy = vi.spyOn(document.body, 'appendChild').mockImplementation(() => fakeAnchor);
+      const removeSpy = vi.spyOn(document.body, 'removeChild').mockImplementation(() => fakeAnchor);
+
+      try {
+        comp.exportProjects();
+        expect(fakeAnchor.download).toMatch(/^projects_export_\d{4}-\d{2}-\d{2}\.xlsx$/);
+      } finally {
+        createUrlSpy.mockRestore();
+        revokeUrlSpy.mockRestore();
+        createElementSpy.mockRestore();
+        appendSpy.mockRestore();
+        removeSpy.mockRestore();
+      }
+    });
+
+    it('should show error toast and reset exporting state when export fails', () => {
+      const comp = createComponent();
+      vi.spyOn(mockProjectService, 'exportProjects').mockReturnValue(
+        throwError(() => new Error('Export failed')),
+      );
+
+      comp.exportProjects();
+
+      expect(comp.exporting()).toBe(false);
+      expect(comp.messageService.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Export Failed',
+        }),
+      );
     });
   });
 });

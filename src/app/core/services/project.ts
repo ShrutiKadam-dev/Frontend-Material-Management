@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, tap } from 'rxjs';
 
@@ -88,6 +88,13 @@ export class ProjectService {
     return this.http
       .delete<void>(`${this.apiBaseUrl}/api/v1/projects/${id}`)
       .pipe(tap(() => this.removeManualStatus(id)));
+  }
+
+  exportProjects(): Observable<HttpResponse<Blob>> {
+    return this.http.get(`${this.apiBaseUrl}/api/v1/projects/export`, {
+      responseType: 'blob',
+      observe: 'response',
+    });
   }
 
   getManualStatus(projectId: number): ProjectStatus | null {

@@ -9,6 +9,7 @@ import {
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DecimalPipe } from '@angular/common';
+import { HttpResponse } from '@angular/common/http';
 import {
   catchError,
   debounceTime,
@@ -85,6 +86,7 @@ export class Projects implements OnInit {
   protected readonly customers = signal<Customer[]>([]);
   protected readonly suppliers = signal<Supplier[]>([]);
   protected readonly loading = signal<boolean>(false);
+  protected readonly exporting = signal<boolean>(false);
   protected readonly isSearching = signal<boolean>(false);
   protected readonly error = signal<string | null>(null);
   protected readonly expandedProjectItems = signal<Set<number>>(new Set());
@@ -263,6 +265,86 @@ export class Projects implements OnInit {
           this.error.set('Failed to load projects. Please verify backend connection and try again.');
         },
       });
+  }
+
+  protected exportProjects(): void {
+    if (this.exporting()) return;
+
+    this.exporting.set(true);
+    this.projectService
+      .exportProjects()
+      .pipe(finalize(() => this.exporting.set(false)))
+      .subscribe({
+        next: (response) => {
+          const blob = response.body;
+          if (!blob) {
+            this.messageService.add({
+              severity: 'error',
+              summary: 'Export Failed',
+              detail: 'Received an empty export file from the server.',
+            });
+            return;
+          }
+
+          const filename = this.resolveExportFilename(response, blob);
+          this.triggerFileDownload(blob, filename);
+          this.messageService.add({
+            severity: 'success',
+            summary: 'Export Complete',
+            detail: `Projects exported as ${filename}.`,
+          });
+        },
+        error: (err: unknown) => {
+          console.error('Failed to export projects', err);
+          this.messageService.add({
+            severity: 'error',
+            summary: 'Export Failed',
+            detail: 'Failed to export projects. Please try again.',
+          });
+        },
+      });
+  }
+
+  private resolveExportFilename(response: HttpResponse<Blob>, blob: Blob): string {
+    const disposition = response.headers?.get('Content-Disposition') || response.headers?.get('content-disposition');
+    if (disposition) {
+      const utf8Match = /filename\*=UTF-8''([^;\n]+)/i.exec(disposition);
+      if (utf8Match?.[1]) {
+        try {
+          return decodeURIComponent(utf8Match[1].trim().replace(/^["']|["']$/g, ''));
+        } catch {
+          return utf8Match[1].trim().replace(/^["']|["']$/g, '');
+        }
+      }
+
+      const asciiMatch = /filename="?([^";\n]+)"?/i.exec(disposition);
+      if (asciiMatch?.[1]?.trim()) {
+        return asciiMatch[1].trim();
+      }
+    }
+
+    const mimeType = (blob.type || '').toLowerCase();
+    const ext = mimeType.includes('csv')
+      ? 'csv'
+      : mimeType.includes('pdf')
+        ? 'pdf'
+        : mimeType.includes('json')
+          ? 'json'
+          : mimeType.includes('ms-excel')
+            ? 'xls'
+            : 'xlsx';
+    return `projects_export_${this.formatDate(new Date())}.${ext}`;
+  }
+
+  private triggerFileDownload(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
   private enrichProjectStepDates(projectsList: Project[]): void {

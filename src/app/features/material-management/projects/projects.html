@@ -17,6 +17,11 @@
         (click)="loadProjects()" pTooltip="Reload projects" tooltipPosition="bottom" aria-label="Reload projects">
       </button>
 
+      <button pButton type="button" icon="pi pi-download" label="Export"
+        class="p-button-outlined export-projects-btn" [loading]="exporting()" [disabled]="exporting()"
+        (click)="exportProjects()" pTooltip="Export projects" tooltipPosition="bottom" aria-label="Export projects">
+      </button>
+
       <button pButton type="button" icon="pi pi-plus" label="New Project" class="create-project-btn"
         (click)="openAddDialog()">
       </button>
