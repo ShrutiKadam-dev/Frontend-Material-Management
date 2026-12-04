@@ -19,7 +19,7 @@ import {
   Subject,
   switchMap,
 } from 'rxjs';
-import { MessageService } from 'primeng/api';
+import { MenuItem, MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { SelectModule } from 'primeng/select';
@@ -27,6 +27,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { DatePickerModule } from 'primeng/datepicker';
 import { TooltipModule } from 'primeng/tooltip';
 import { TableModule } from 'primeng/table';
+import { Menu, MenuModule } from 'primeng/menu';
 
 import { Customer } from '../../../core/models/customer.model';
 import { Supplier } from '../../../core/models/supplier.model';
@@ -64,6 +65,7 @@ export type ViewMode = 'grid' | 'table';
     DatePickerModule,
     TooltipModule,
     TableModule,
+    MenuModule,
     AppDatePipe,
     DecimalPipe,
   ],
@@ -108,6 +110,33 @@ export class Projects implements OnInit {
   // ── Status Options & Form Definition ───────────────────────────
   protected readonly statusOptions = [...PROJECT_STATUS_OPTIONS];
   protected readonly updatingStatusIds = signal<Set<number>>(new Set());
+
+  // ── Row Action Menu State ──────────────────────────────────────
+  protected readonly activeActionProject = signal<Project | null>(null);
+  protected readonly openActionMenuProjectId = signal<number | null>(null);
+  protected readonly actionMenuItems = computed<MenuItem[]>(() => {
+    const project = this.activeActionProject();
+    if (!project) return [];
+    return [
+      {
+        label: 'Open Pipeline Steps',
+        icon: 'pi pi-arrow-right',
+        command: () => this.openDetailsDialog(project),
+      },
+      {
+        label: 'Edit Project',
+        icon: 'pi pi-pencil',
+        command: () => this.openEditDialog(project),
+      },
+      { separator: true },
+      {
+        label: 'Remove Project',
+        icon: 'pi pi-trash',
+        styleClass: 'project-action-delete',
+        command: () => this.deleteProject(project),
+      },
+    ];
+  });
 
   protected readonly projectForm = this.fb.group({
     project_title: ['', [Validators.required]],
@@ -488,6 +517,37 @@ export class Projects implements OnInit {
   }
 
   // ── Navigation & Actions ───────────────────────────────────────
+  protected openRowActionsMenu(event: Event, project: Project, menu: Menu): void {
+    event.stopPropagation();
+    const current = this.activeActionProject();
+    const target = event.currentTarget;
+
+    if (menu.visible && current?.id === project.id) {
+      menu.hide();
+      this.openActionMenuProjectId.set(null);
+      return;
+    }
+
+    this.activeActionProject.set(project);
+    this.openActionMenuProjectId.set(project.id);
+
+    if (menu.visible) {
+      menu.hide();
+      setTimeout(() => {
+        menu.show({ currentTarget: target } as unknown as Event);
+      });
+      return;
+    }
+
+    menu.toggle(event);
+  }
+
+  protected onActionMenuHide(menu: Menu): void {
+    if (!menu.visible) {
+      this.openActionMenuProjectId.set(null);
+    }
+  }
+
   protected openDetailsDialog(project: Project): void {
     this.router.navigate(['/projects', project.id, 'steps']);
   }

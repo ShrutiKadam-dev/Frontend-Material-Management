@@ -901,3 +901,57 @@ body:has(.p-component-overlay) .content-shell {
     border-radius: 7px !important;
   }
 }
+
+.p-menu.project-actions-menu {
+  min-width: 196px !important;
+  background: #ffffff !important;
+  border: 1px solid var(--color-border-soft, #edeae4) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 14px 36px rgba(28, 27, 26, 0.14), 0 4px 12px rgba(28, 27, 26, 0.06) !important;
+  padding: 6px !important;
+
+  .p-menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 !important;
+  }
+
+  .p-menu-separator {
+    border-top: 1px solid #f1efe9 !important;
+    margin: 4px 2px !important;
+  }
+
+  .p-menu-item-content {
+    border-radius: 8px !important;
+    transition: background 120ms ease, color 120ms ease !important;
+
+    &:hover {
+      background: #f8fafc !important;
+    }
+  }
+
+  .p-menu-item-link {
+    padding: 8px 11px !important;
+    gap: 10px !important;
+    font-size: 0.82rem !important;
+    font-weight: 600 !important;
+    color: #1e293b !important;
+  }
+
+  .p-menu-item-icon {
+    font-size: 0.84rem !important;
+    color: #64748b !important;
+  }
+
+  .project-action-delete {
+    .p-menu-item-content:hover {
+      background: #fef2f2 !important;
+    }
+
+    .p-menu-item-link,
+    .p-menu-item-icon {
+      color: #dc2626 !important;
+    }
+  }
+}

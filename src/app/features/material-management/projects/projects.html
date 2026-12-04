@@ -138,10 +138,8 @@
       <ng-template pTemplate="header">
         <tr>
           <th scope="col" class="col-sr">Sr. No.</th>
-          <th scope="col" class="col-code">Project Code</th>
           <th scope="col" class="col-title">Project Title</th>
-          <th scope="col" class="col-party">Customer</th>
-          <th scope="col" class="col-party">Supplier</th>
+          <th scope="col" class="col-parties">Customer / Supplier</th>
           <th scope="col" class="col-forms">Progress</th>
           <th scope="col" class="col-value">Total Value</th>
           <th scope="col" class="col-status">Status</th>
@@ -154,48 +152,46 @@
           <td class="col-sr">
             <span class="tbl-sr-num">{{ i + 1 }}</span>
           </td>
-          <td class="col-code">
-            <span class="tbl-code-pill"
-              [innerHTML]="highlightText(p.project_code || ('PRJ-' + (p.id < 10 ? '0' + p.id : p.id)), searchQuery())">
-            </span>
-          </td>
           <td class="col-title">
-            <div class="tbl-title-cluster">
-              <span class="tbl-project-title" (click)="openDetailsDialog(p)" [title]="p.project_title"
-                [innerHTML]="highlightText(p.project_title, searchQuery())">
-              </span>
-            </div>
-            <div class="tbl-date-sub">
-              <span>Created: {{ p.created_at | appDate }}</span>
-              <span class="tbl-date-dot">·</span>
-              <span>Updated: {{ (p.updated_at || p.created_at) | appDate }}</span>
-            </div>
-          </td>
-          <td>
-            <div class="tbl-party-cell customer">
-              <span class="party-icon-wrap customer" aria-hidden="true">
-                <i class="pi pi-building"></i>
-              </span>
-              <span class="party-name" [class.is-unknown]="!(p.customer_name || getCustomerName(p.customer_id))"
-                [innerHTML]="highlightText(p.customer_name || getCustomerName(p.customer_id) || 'Unknown Customer', searchQuery())"></span>
+            <div class="tbl-title-cell">
+              <div class="tbl-title-cluster">
+                <button type="button" class="tbl-project-title" (click)="openDetailsDialog(p)"
+                  [innerHTML]="highlightText(p.project_title, searchQuery())">
+                </button>
+              </div>
+              <div class="tbl-date-sub">
+                <span>Created: {{ p.created_at | appDate }}</span>
+                <span class="tbl-date-dot">·</span>
+                <span>Updated: {{ (p.updated_at || p.created_at) | appDate }}</span>
+              </div>
             </div>
           </td>
-          <td>
-            <div class="tbl-party-cell supplier">
-              <span class="party-icon-wrap supplier" aria-hidden="true">
-                <i class="pi pi-truck"></i>
-              </span>
-              <span class="party-name" [class.is-unknown]="!(p.supplier_name || getSupplierName(p.supplier_id))"
-                [innerHTML]="highlightText(p.supplier_name || getSupplierName(p.supplier_id) || 'Unknown Supplier', searchQuery())"></span>
+          <td class="col-parties">
+            <div class="tbl-parties-stack">
+              <div class="tbl-party-cell customer">
+                <span class="party-icon-wrap customer" aria-hidden="true">
+                  <i class="pi pi-building"></i>
+                </span>
+                <span class="visually-hidden">Customer: </span>
+                <span class="party-name" [class.is-unknown]="!(p.customer_name || getCustomerName(p.customer_id))"
+                  [innerHTML]="highlightText(p.customer_name || getCustomerName(p.customer_id) || 'Unknown Customer', searchQuery())"></span>
+              </div>
+              <div class="tbl-party-cell supplier">
+                <span class="party-icon-wrap supplier" aria-hidden="true">
+                  <i class="pi pi-truck"></i>
+                </span>
+                <span class="visually-hidden">Supplier: </span>
+                <span class="party-name" [class.is-unknown]="!(p.supplier_name || getSupplierName(p.supplier_id))"
+                  [innerHTML]="highlightText(p.supplier_name || getSupplierName(p.supplier_id) || 'Unknown Supplier', searchQuery())"></span>
+              </div>
             </div>
           </td>
-          <td>
+          <td class="col-forms">
             <div class="tbl-progress-cell">
               <!-- Top Row: Active Step Name -->
               <div class="tbl-step-header" (click)="openStepFromProject(p, $event)"
                 (keydown.enter)="openStepFromProject(p, $event)" tabindex="0" role="button"
-                [attr.aria-label]="'Open ' + (p.current_step_label || 'Workflow Forms')"
-                [title]="'Open ' + (p.current_step_label || 'Workflow Forms')">
+                [attr.aria-label]="'Open ' + (p.current_step_label || 'Workflow Forms')">
                 <i [class]="getStepIcon(p) + ' tbl-step-icon'" aria-hidden="true"></i>
                 <span class="tbl-step-name" [class.is-empty]="!p.current_step_label">
                   {{ p.current_step_label || 'No forms attached' }}
@@ -208,7 +204,7 @@
               <!-- Bottom Row: Step Date -->
               @if (getStepDate(p); as stepDate) {
               <div class="tbl-step-meta-row">
-                <div class="tbl-step-date" [title]="getStepDateLabel(p) + ': ' + (stepDate | appDate)">
+                <div class="tbl-step-date">
                   <i class="pi pi-calendar tbl-date-icon" aria-hidden="true"></i>
                   <span class="tbl-date-label">{{ getStepDateLabel(p) }}:</span>
                   <span class="tbl-date-val">{{ stepDate | appDate }}</span>
@@ -228,17 +224,16 @@
               [ariaLabel]="'Project status for ' + p.project_title"
               [styleClass]="'project-status-select ' + getStatusBadgeClass(getProjectStatus(p))" />
           </td>
-          <td class="col-actions">
+          <td class="col-actions" (click)="$event.stopPropagation()">
             <div class="actions-cell">
-              <button pButton type="button" icon="pi pi-arrow-right"
-                class="p-button-text p-button-sm tbl-action-btn view-btn" pTooltip="Open Pipeline Steps"
-                tooltipPosition="top" (click)="openDetailsDialog(p)" aria-label="Open pipeline steps"></button>
-              <button pButton type="button" icon="pi pi-pencil"
-                class="p-button-text p-button-sm tbl-action-btn edit-btn" pTooltip="Edit Project" tooltipPosition="top"
-                (click)="openEditDialog(p)" aria-label="Edit project"></button>
-              <button pButton type="button" icon="pi pi-trash"
-                class="p-button-text p-button-sm p-button-danger tbl-action-btn delete-btn" pTooltip="Remove Project"
-                tooltipPosition="top" (click)="deleteProject(p)" aria-label="Remove project"></button>
+              <button pButton type="button" icon="pi pi-ellipsis-v"
+                class="p-button-text p-button-sm tbl-action-btn menu-trigger-btn"
+                [class.is-menu-open]="openActionMenuProjectId() === p.id"
+                (click)="openRowActionsMenu($event, p, actionMenu)"
+                [attr.aria-label]="'Actions for ' + (p.project_title || ('project ' + p.id))"
+                aria-haspopup="menu"
+                [attr.aria-expanded]="openActionMenuProjectId() === p.id">
+              </button>
             </div>
           </td>
         </tr>
@@ -246,7 +241,7 @@
         <!-- Matched Items Next Row (Clean, Aligned Table Subrow) -->
         @if (p.matched_items && p.matched_items.length > 0) {
         <tr class="table-matched-subrow" aria-label="Matched items in project">
-          <td colspan="9" class="subrow-items-cell">
+          <td colspan="7" class="subrow-items-cell">
             <div class="matched-items-stack">
               <div class="stack-header">
                 <div class="sh-title">
@@ -256,7 +251,7 @@
                 </div>
               </div>
               <div class="stack-list">
-                @for (item of p.matched_items.slice(0, 5); track $index) {
+                @for (item of (isItemsExpanded(p.id) ? p.matched_items : p.matched_items.slice(0, 5)); track $index) {
                 <div class="stack-item-row">
                   <div class="sir-left">
                     <span class="sir-bullet" aria-hidden="true">↳</span>
@@ -275,11 +270,17 @@
                 }
                 @if (p.matched_items.length > 5) {
                 <div class="stack-more-wrap">
-                  <span class="stack-more-btn" [pTooltip]="getMatchedItemsTooltip(p.matched_items)"
-                    tooltipPosition="top" aria-label="View more items">
-                    <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
+                  <button type="button" class="stack-more-btn"
+                    (click)="toggleItemsExpand(p.id); $event.stopPropagation()"
+                    [attr.aria-expanded]="isItemsExpanded(p.id)">
+                    <i class="pi" [class.pi-chevron-up]="isItemsExpanded(p.id)"
+                      [class.pi-ellipsis-h]="!isItemsExpanded(p.id)" aria-hidden="true"></i>
+                    @if (isItemsExpanded(p.id)) {
+                    Show less
+                    } @else {
                     +{{ p.matched_items.length - 5 }} more item{{ p.matched_items.length - 5 > 1 ? 's' : '' }}
-                  </span>
+                    }
+                  </button>
                 </div>
                 }
               </div>
@@ -289,6 +290,9 @@
         }
       </ng-template>
     </p-table>
+
+    <p-menu #actionMenu [model]="actionMenuItems()" [popup]="true" appendTo="body"
+      styleClass="project-actions-menu" (onHide)="onActionMenuHide(actionMenu)" />
   </div>
   }
 

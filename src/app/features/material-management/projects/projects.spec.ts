@@ -5,7 +5,7 @@ import { FormBuilder } from '@angular/forms';
 import { of, throwError } from 'rxjs';
 import { Projects } from './projects';
 import { Project, ProjectCreateInput, ProjectUpdateInput } from '../../../core/models/project.model';
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 
 describe('Projects', () => {
   const fb = new FormBuilder();
@@ -65,6 +65,32 @@ describe('Projects', () => {
     comp.exporting = signal(false);
     comp.error = signal(null);
     comp.updatingStatusIds = signal(new Set());
+    comp.expandedProjectItems = signal(new Set());
+    comp.activeActionProject = signal(null);
+    comp.openActionMenuProjectId = signal(null);
+    comp.actionMenuItems = computed(() => {
+      const project = comp.activeActionProject();
+      if (!project) return [];
+      return [
+        {
+          label: 'Open Pipeline Steps',
+          icon: 'pi pi-arrow-right',
+          command: () => comp.openDetailsDialog(project),
+        },
+        {
+          label: 'Edit Project',
+          icon: 'pi pi-pencil',
+          command: () => comp.openEditDialog(project),
+        },
+        { separator: true },
+        {
+          label: 'Remove Project',
+          icon: 'pi pi-trash',
+          styleClass: 'project-action-delete',
+          command: () => comp.deleteProject(project),
+        },
+      ];
+    });
 
     comp.projectForm = fb.group({
       project_title: [''],
@@ -321,6 +347,82 @@ describe('Projects', () => {
           summary: 'Export Failed',
         }),
       );
+    });
+  });
+
+  describe('Row action menu and matched items expand', () => {
+    it('should open row actions menu for selected project and populate action items', () => {
+      const comp = createComponent();
+      const proj: Project = {
+        id: 12,
+        project_title: 'Action Menu Project',
+        customer_id: 1,
+        supplier_id: 2,
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      };
+      const fakeMenu = {
+        visible: false,
+        toggle: vi.fn(),
+        show: vi.fn(),
+        hide: vi.fn(),
+      };
+      const event = {
+        stopPropagation: vi.fn(),
+        currentTarget: document.createElement('button'),
+      } as unknown as Event;
+
+      comp.openRowActionsMenu(event, proj, fakeMenu);
+
+      expect(event.stopPropagation).toHaveBeenCalled();
+      expect(comp.activeActionProject()).toEqual(proj);
+      expect(comp.openActionMenuProjectId()).toBe(12);
+      expect(fakeMenu.toggle).toHaveBeenCalledWith(event);
+      expect(comp.actionMenuItems().map((item: { label?: string }) => item.label).filter(Boolean)).toEqual([
+        'Open Pipeline Steps',
+        'Edit Project',
+        'Remove Project',
+      ]);
+    });
+
+    it('should close row actions menu when clicked again on the same open project', () => {
+      const comp = createComponent();
+      const proj: Project = {
+        id: 14,
+        project_title: 'Toggle Close Project',
+        customer_id: 1,
+        supplier_id: 2,
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      };
+      comp.activeActionProject.set(proj);
+      comp.openActionMenuProjectId.set(14);
+      const fakeMenu = {
+        visible: true,
+        toggle: vi.fn(),
+        show: vi.fn(),
+        hide: vi.fn(),
+      };
+      const event = {
+        stopPropagation: vi.fn(),
+        currentTarget: document.createElement('button'),
+      } as unknown as Event;
+
+      comp.openRowActionsMenu(event, proj, fakeMenu);
+
+      expect(fakeMenu.hide).toHaveBeenCalled();
+      expect(comp.openActionMenuProjectId()).toBeNull();
+    });
+
+    it('should toggle matched items expansion state', () => {
+      const comp = createComponent();
+      expect(comp.isItemsExpanded(7)).toBe(false);
+
+      comp.toggleItemsExpand(7);
+      expect(comp.isItemsExpanded(7)).toBe(true);
+
+      comp.toggleItemsExpand(7);
+      expect(comp.isItemsExpanded(7)).toBe(false);
     });
   });
 });

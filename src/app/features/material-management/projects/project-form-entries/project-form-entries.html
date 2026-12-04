@@ -50,12 +50,6 @@
               <i class="pi pi-hashtag" aria-hidden="true"></i>
               <span>{{ projectCode() }}</span>
             </span>
-            @if (project()?.project_title) {
-              <span class="meta-dot" aria-hidden="true">·</span>
-              <span class="meta-item meta-title" [title]="project()?.project_title">
-                {{ project()?.project_title }}
-              </span>
-            }
             @if (customer(); as c) {
               <span class="meta-dot" aria-hidden="true">·</span>
               <span class="meta-item" [title]="'Customer: ' + c.name">
