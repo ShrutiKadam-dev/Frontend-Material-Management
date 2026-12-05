@@ -139,9 +139,9 @@
         <tr>
           <th scope="col" class="col-sr">Sr. No.</th>
           <th scope="col" class="col-title">Project Title</th>
-          <th scope="col" class="col-parties">Customer / Supplier</th>
+          <th scope="col" class="col-customer">Customer</th>
+          <th scope="col" class="col-supplier">Supplier</th>
           <th scope="col" class="col-forms">Progress</th>
-          <th scope="col" class="col-value">Total Value</th>
           <th scope="col" class="col-status">Status</th>
           <th scope="col" class="col-actions">Actions</th>
         </tr>
@@ -166,24 +166,22 @@
               </div>
             </div>
           </td>
-          <td class="col-parties">
-            <div class="tbl-parties-stack">
-              <div class="tbl-party-cell customer">
-                <span class="party-icon-wrap customer" aria-hidden="true">
-                  <i class="pi pi-building"></i>
-                </span>
-                <span class="visually-hidden">Customer: </span>
-                <span class="party-name" [class.is-unknown]="!(p.customer_name || getCustomerName(p.customer_id))"
-                  [innerHTML]="highlightText(p.customer_name || getCustomerName(p.customer_id) || 'Unknown Customer', searchQuery())"></span>
-              </div>
-              <div class="tbl-party-cell supplier">
-                <span class="party-icon-wrap supplier" aria-hidden="true">
-                  <i class="pi pi-truck"></i>
-                </span>
-                <span class="visually-hidden">Supplier: </span>
-                <span class="party-name" [class.is-unknown]="!(p.supplier_name || getSupplierName(p.supplier_id))"
-                  [innerHTML]="highlightText(p.supplier_name || getSupplierName(p.supplier_id) || 'Unknown Supplier', searchQuery())"></span>
-              </div>
+          <td class="col-customer">
+            <div class="tbl-party-cell customer">
+              <span class="party-icon-wrap customer" aria-hidden="true">
+                <i class="pi pi-building"></i>
+              </span>
+              <span class="party-name" [class.is-unknown]="!(p.customer_name || getCustomerName(p.customer_id))"
+                [innerHTML]="highlightText(p.customer_name || getCustomerName(p.customer_id) || 'Unknown Customer', searchQuery())"></span>
+            </div>
+          </td>
+          <td class="col-supplier">
+            <div class="tbl-party-cell supplier">
+              <span class="party-icon-wrap supplier" aria-hidden="true">
+                <i class="pi pi-truck"></i>
+              </span>
+              <span class="party-name" [class.is-unknown]="!(p.supplier_name || getSupplierName(p.supplier_id))"
+                [innerHTML]="highlightText(p.supplier_name || getSupplierName(p.supplier_id) || 'Unknown Supplier', searchQuery())"></span>
             </div>
           </td>
           <td class="col-forms">
@@ -212,10 +210,6 @@
               </div>
               }
             </div>
-          </td>
-          <td class="tbl-amount-cell col-value">
-            <span class="tbl-currency">₹</span>&nbsp;<span class="tbl-val-num">{{ (p.total_value || 0) | number:'1.2-2'
-              }}</span>
           </td>
           <td class="col-status" (click)="$event.stopPropagation()">
             <p-select [options]="statusOptions" optionLabel="label" optionValue="value" [ngModel]="getProjectStatus(p)"

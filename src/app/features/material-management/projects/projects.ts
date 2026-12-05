@@ -8,7 +8,6 @@ import {
 } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { DecimalPipe } from '@angular/common';
 import { HttpResponse } from '@angular/common/http';
 import {
   catchError,
@@ -67,7 +66,6 @@ export type ViewMode = 'grid' | 'table';
     TableModule,
     MenuModule,
     AppDatePipe,
-    DecimalPipe,
   ],
   templateUrl: './projects.html',
   styleUrl: './projects.scss',

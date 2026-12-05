@@ -459,17 +459,13 @@
     width: auto;
   }
 
-  .col-parties {
-    width: 200px;
+  .col-customer,
+  .col-supplier {
+    width: 175px;
   }
 
   .col-forms {
     width: 226px;
-  }
-
-  .col-value {
-    width: 150px;
-    text-align: right;
   }
 
   .col-status {
@@ -781,16 +777,6 @@
   }
 }
 
-.tbl-parties-stack {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 6px;
-  min-height: 54px;
-  width: 100%;
-  min-width: 0;
-}
-
 .tbl-party-cell {
   display: flex;
   align-items: flex-start;
@@ -957,39 +943,6 @@
     font-variant-numeric: tabular-nums;
   }
 }
-
-.tbl-amount-cell {
-  text-align: right;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.85rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: #0f172a;
-  white-space: nowrap;
-
-  .tbl-currency {
-    font-size: 0.75rem;
-    font-weight: 400;
-    color: #64748b;
-    margin-right: 1px;
-  }
-
-  .tbl-val-num {
-    font-weight: 600;
-  }
-
-  &.tbl-margin-cell {
-    .tbl-val-num {
-      color: #059669;
-    }
-  }
-
-  .tbl-empty-dash {
-    color: #94a3b8;
-    font-weight: 400;
-  }
-}
-
 
 .actions-cell {
   display: flex;
