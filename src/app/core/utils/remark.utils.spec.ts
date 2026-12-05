@@ -136,5 +136,25 @@ describe('remark.utils', () => {
         { remark: 'Another valid', user: 'string string', user_id: 1 },
       ]);
     });
+
+    it('should preserve existing remark user and user_id and not assign current user_id to another user remark', () => {
+      localStorage.setItem(
+        'material-management.auth-session',
+        JSON.stringify({ user: { id: 2, name: 'New Operator' } })
+      );
+
+      const items = [
+        { id: 101, remark: 'Admin remark', user: 'Admin User', user_id: 1, created_at: '2026-09-25T10:00:00.000Z' },
+        { remark: 'Legacy named remark', user: 'Previous Reviewer' },
+        { remark: 'New remark by current user' },
+      ];
+      const result = serializeStepRemarks(items);
+
+      expect(result).toEqual([
+        { id: 101, remark: 'Admin remark', user: 'Admin User', user_id: 1, created_at: '2026-09-25T10:00:00.000Z' },
+        { remark: 'Legacy named remark', user: 'Previous Reviewer' },
+        { remark: 'New remark by current user', user: 'New Operator', user_id: 2 },
+      ]);
+    });
   });
 });

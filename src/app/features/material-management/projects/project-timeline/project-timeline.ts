@@ -39,7 +39,7 @@ import {
 import { Customer } from '../../../../core/models/customer.model';
 import { Supplier } from '../../../../core/models/supplier.model';
 import { formatDisplayDate } from '../../../../core/utils/date.utils';
-import { getCurrentUserFromStorage } from '../../../../core/utils/remark.utils';
+import { getCurrentUserFromStorage, serializeStepRemarks } from '../../../../core/utils/remark.utils';
 import { AppDatePipe } from '../../../../core/pipes/app-date.pipe';
 import {
   FORM_CATALOG,
@@ -776,6 +776,35 @@ export class ProjectTimeline implements OnInit {
               source: 'data',
             });
           }
+        } else if (dr && typeof dr === 'object') {
+          const rec = dr as Record<string, unknown>;
+          const text = String(rec['remark'] ?? rec['text'] ?? '').trim();
+          const rawUserId = rec['user_id'];
+          const userId =
+            rawUserId != null && String(rawUserId).trim() !== '' && !isNaN(Number(rawUserId))
+              ? Number(rawUserId)
+              : undefined;
+          if (text && !list.some((item) => item.remark === text && (item.userId === userId || item.userId == null || userId == null))) {
+            const rawUser =
+              (typeof rec['user'] === 'string' && rec['user'].trim() ? rec['user'].trim() : undefined) ||
+              (userId ? `User #${userId}` : undefined);
+            const displayUser = rawUser && rawUser !== 'string string'
+              ? rawUser
+              : userId
+                ? `Admin (User #${userId})`
+                : 'Audit Member';
+            list.push({
+              id: typeof rec['id'] === 'number' ? rec['id'] : undefined,
+              sequence: seq++,
+              remark: text,
+              user: rawUser,
+              displayUser,
+              userInitials: this.extractInitials(displayUser),
+              userId,
+              date: typeof rec['created_at'] === 'string' ? formatDisplayDate(rec['created_at'], 'dd-MM-yyyy HH:mm') : undefined,
+              source: 'data',
+            });
+          }
         }
       }
     }
@@ -818,13 +847,19 @@ export class ProjectTimeline implements OnInit {
     const newRemark: ProjectStepRemark = {
       remark: text,
       user: userName,
+      ...(session?.user_id !== undefined ? { user_id: session.user_id } : {}),
       created_at: new Date().toISOString(),
     };
 
     const currentRemarks = Array.isArray(step.remarks) ? [...step.remarks] : [];
     const updatedRemarks = [...currentRemarks, newRemark];
+    const updatedData: Record<string, unknown> = {
+      ...(step.data || {}),
+      remarks: serializeStepRemarks(updatedRemarks, session),
+    };
     const updatedStep: ProjectStep = {
       ...step,
+      data: updatedData,
       remarks: updatedRemarks,
     };
 
@@ -834,7 +869,7 @@ export class ProjectTimeline implements OnInit {
 
     const pid = this.projectIdNumber();
     if (pid && step.id) {
-      this.projectStepService.updateStep(pid, step.id, step.data || {}, step.status, step.progress_percentage).subscribe({
+      this.projectStepService.updateStep(pid, step.id, updatedData, step.status, step.progress_percentage).subscribe({
         error: (e) => console.warn('Could not persist timeline remark to backend:', e),
       });
     }

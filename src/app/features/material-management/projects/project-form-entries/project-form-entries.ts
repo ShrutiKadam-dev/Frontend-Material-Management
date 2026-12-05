@@ -1438,11 +1438,28 @@ export class ProjectFormEntries implements OnInit {
   }
 
   getEntryRemarks(entry: ProjectStep): StepRemarkItem[] {
-    const list = [...(entry.remarks || [])];
-    if (entry.data && typeof entry.data === 'object' && Array.isArray(entry.data['remarks'])) {
-      return parseStepRemarks(entry.data['remarks']);
+    const topLevelRemarks = parseStepRemarks(entry.remarks || []);
+    const dataRemarks =
+      entry.data && typeof entry.data === 'object' && Array.isArray(entry.data['remarks'])
+        ? parseStepRemarks(entry.data['remarks'])
+        : [];
+
+    if (topLevelRemarks.length === 0) {
+      return dataRemarks;
     }
-    return parseStepRemarks(list);
+
+    const merged = [...topLevelRemarks];
+    for (const dr of dataRemarks) {
+      const exists = merged.some(
+        (r) =>
+          (r.id && dr.id && r.id === dr.id) ||
+          (r.text === dr.text && (r.user_id === dr.user_id || r.user_id == null || dr.user_id == null)),
+      );
+      if (!exists) {
+        merged.push(dr);
+      }
+    }
+    return merged;
   }
 
   getRemarkInitials(name?: string): string {

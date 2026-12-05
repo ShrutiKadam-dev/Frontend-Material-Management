@@ -57,6 +57,7 @@ import {
   SelectOption,
 } from '../../../core/constants/dropdown-options.constant';
 import { StepRemarksComponent } from '../../../shared/components/step-remarks/step-remarks';
+import { getCurrentUserFromStorage, serializeStepRemarks } from '../../../core/utils/remark.utils';
 import {
   formatLocalDate,
   formatLocalDateTime,
@@ -569,11 +570,12 @@ export class DynamicStepForm implements OnInit {
   }
 
   protected onAddRemark(text: string): void {
+    const session = getCurrentUserFromStorage();
     const newRmk: ProjectStepRemark = {
-      id: Date.now(),
       project_id: this.projectId(),
       remark: text,
-      user: 'Team Member',
+      user: session?.user || 'Team Member',
+      ...(session?.user_id !== undefined ? { user_id: session.user_id } : {}),
       created_at: new Date().toISOString(),
     };
     this.stepRemarks.update((rmks) => [...rmks, newRmk]);
@@ -982,6 +984,7 @@ export class DynamicStepForm implements OnInit {
       items: (sanitizedItems ?? cleanedTableData) as unknown[],
       attachments_count: this.uploadedFiles().length,
       form_code: cur.form_code,
+      remarks: serializeStepRemarks(this.stepRemarks()),
     };
 
     const netAmount =

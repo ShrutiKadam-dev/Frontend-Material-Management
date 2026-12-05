@@ -93,8 +93,12 @@ export function parseStepRemarks(rawRemark?: unknown, defaultDate?: string): Ste
           if (!text) return null;
           const id = rec['id'] ? String(rec['id']) : `rmk-${idx + 1}`;
           const createdAt = rec['created_at'] ? normalizeRemarkCreatedAt(String(rec['created_at'])) : safeDefaultDate;
-          const user = rec['user'] ? String(rec['user']) : undefined;
-          const userId = rec['user_id'] != null ? Number(rec['user_id']) : undefined;
+          const user = typeof rec['user'] === 'string' && rec['user'].trim() ? rec['user'].trim() : undefined;
+          const rawUserId = rec['user_id'];
+          const userId =
+            rawUserId != null && String(rawUserId).trim() !== '' && !isNaN(Number(rawUserId))
+              ? Number(rawUserId)
+              : undefined;
           return {
             id,
             text,
@@ -170,11 +174,10 @@ export function serializeStepRemarks(
     currentUser?.user ??
     currentUser?.name ??
     storedUser?.user;
+  const rawDefaultId = currentUser?.user_id ?? currentUser?.id;
   const defaultUserId =
-    currentUser?.user_id != null
-      ? Number(currentUser.user_id)
-      : currentUser?.id != null
-      ? Number(currentUser.id)
+    rawDefaultId != null && String(rawDefaultId).trim() !== '' && !isNaN(Number(rawDefaultId))
+      ? Number(rawDefaultId)
       : storedUser?.user_id;
 
   return remarks
@@ -198,8 +201,18 @@ export function serializeStepRemarks(
 
         if (!text) return null;
 
-        const resolvedUser = r.user || defaultUser;
-        const resolvedUserId = r.user_id != null ? Number(r.user_id) : defaultUserId;
+        const existingUser = typeof r.user === 'string' && r.user.trim() ? r.user.trim() : undefined;
+        const hasExplicitUserId =
+          r.user_id != null && String(r.user_id).trim() !== '' && !isNaN(Number(r.user_id));
+        const canInheritCurrentUserId =
+          !existingUser || (defaultUser != null && existingUser === defaultUser);
+
+        const resolvedUser = existingUser || defaultUser;
+        const resolvedUserId = hasExplicitUserId
+          ? Number(r.user_id)
+          : canInheritCurrentUserId
+            ? defaultUserId
+            : undefined;
 
         const item: RemarkPayloadItem = {
           remark: text,

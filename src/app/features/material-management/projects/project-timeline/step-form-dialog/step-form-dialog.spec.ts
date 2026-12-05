@@ -6671,5 +6671,126 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       expect(savedPayload.total_gross_amount).toBeUndefined();
     });
   });
+
+  describe('Multi-user Remarks Ownership Preservation on Save', () => {
+    it('should preserve existing user_id on admin remarks when a new user edits the form and adds a remark', () => {
+      const pqbDef = getFormDefinition('FORM_01_PQB')!;
+      const comp = Object.create(StepFormDialog.prototype);
+      const mockFormApiService = {
+        updateEntry: vi.fn().mockImplementation((_d, _pId, _sId, payload) =>
+          of({
+            id: 55,
+            project_id: 10,
+            step_number: 1,
+            step_name: pqbDef.name,
+            remarks: payload.remarks,
+            data: payload,
+          }),
+        ),
+      };
+
+      const existingStep: ProjectStep = {
+        id: 55,
+        project_id: 10,
+        step_number: 1,
+        step_name: pqbDef.name,
+        description: pqbDef.description,
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_01_PQB',
+        remarks: [
+          {
+            id: 101,
+            project_id: 10,
+            remark: 'Admin initial remark',
+            user: 'Admin User',
+            user_id: 1,
+            created_at: '2026-09-25T10:00:00.000Z',
+          },
+        ],
+        data: {
+          pqb_title: 'Turbine Bid',
+          pqb_no: 'PQB-001',
+          remarks: [
+            {
+              id: 101,
+              project_id: 10,
+              remark: 'Admin initial remark',
+              user: 'Admin User',
+              user_id: 1,
+              created_at: '2026-09-25T10:00:00.000Z',
+            },
+          ],
+        },
+      };
+
+      // Simulate logged-in new user (after admin logout)
+      localStorage.setItem(
+        'material-management.auth-session',
+        JSON.stringify({ user: { id: 2, name: 'New Operator' } }),
+      );
+
+      comp.formApiService = mockFormApiService;
+      comp.projectStepService = { registerStepInsertion: vi.fn() };
+      comp.messageService = { add: vi.fn() };
+      comp.cdr = { markForCheck: vi.fn() };
+      comp.projectId = signal(10);
+      comp.step = signal(existingStep);
+      comp.resolvedDef = signal(pqbDef);
+      comp.existingSteps = signal([existingStep]);
+      comp.selectedCurrency = signal('INR');
+      comp.formGroup = signal(new FormGroup({}));
+      comp.tableFormArray = signal(new FormArray<FormGroup>([]));
+      comp.uploadedFiles = signal([]);
+      comp.stepRemarks = signal([]);
+      comp.newRemarkInput = signal('');
+      comp.saving = signal(false);
+      comp.deleting = signal(false);
+      comp.loading = signal(false);
+      comp.formVersion = signal(0);
+      comp.tableVersion = signal(0);
+      comp.hasTableGst = () => false;
+      comp.stepSaved = { emit: vi.fn() };
+      comp.close = vi.fn();
+
+      try {
+        (comp as any).populateForm(pqbDef, existingStep.data!, existingStep.remarks!);
+        expect(comp.stepRemarks().length).toBe(1);
+        expect(comp.stepRemarks()[0].user_id).toBe(1);
+
+        comp.newRemarkInput.set('Follow-up remark by new operator');
+        comp.addRemark();
+
+        expect(comp.stepRemarks().length).toBe(2);
+        expect(comp.stepRemarks()[1].user).toBe('New Operator');
+        expect(comp.stepRemarks()[1].user_id).toBe(2);
+        expect(comp.stepRemarks()[1].id).toBeUndefined();
+
+        comp.saveStep();
+
+        expect(mockFormApiService.updateEntry).toHaveBeenCalledTimes(1);
+        const savedPayload = mockFormApiService.updateEntry.mock.calls[0][3];
+        expect(savedPayload.remarks).toHaveLength(2);
+        expect(savedPayload.remarks[0]).toEqual({
+          id: 101,
+          remark: 'Admin initial remark',
+          user: 'Admin User',
+          user_id: 1,
+          created_at: '2026-09-25T10:00:00.000Z',
+        });
+        expect(savedPayload.remarks[1]).toEqual(
+          expect.objectContaining({
+            remark: 'Follow-up remark by new operator',
+            user: 'New Operator',
+            user_id: 2,
+          }),
+        );
+        expect(savedPayload.remarks[1].id).toBeUndefined();
+      } finally {
+        localStorage.removeItem('material-management.auth-session');
+      }
+    });
+  });
 });
 

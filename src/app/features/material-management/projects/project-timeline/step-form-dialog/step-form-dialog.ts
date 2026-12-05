@@ -48,7 +48,8 @@ import {
   parseCurrencyAmount,
   SelectOption,
 } from '../../../../../core/constants/dropdown-options.constant';
-import { getCurrentUserFromStorage } from '../../../../../core/utils/remark.utils';
+import { getCurrentUserFromStorage, serializeStepRemarks } from '../../../../../core/utils/remark.utils';
+import { AuthService } from '../../../../../core/services/auth';
 import {
   formatDisplayDate,
   formatLocalDate,
@@ -199,6 +200,7 @@ export class StepFormDialog {
   private readonly preQualificationBidService = inject(PreQualificationBidService, { optional: true });
   private readonly technoCommercialTenderService = inject(TechnoCommercialTenderService, { optional: true });
   private readonly projectStepService = inject(ProjectStepService);
+  private readonly authService = inject(AuthService, { optional: true });
   private readonly cdr = inject(ChangeDetectorRef);
 
   readonly fetchingSupplierQuotation = signal<boolean>(false);
@@ -271,7 +273,23 @@ export class StepFormDialog {
 
   // ── Derived Signals ─────────────────────────────────────────────────
   readonly isEditMode = computed(() => !!this.step());
-  readonly currentUser = computed(() => getCurrentUserFromStorage());
+  readonly currentUser = computed(() => {
+    const session = this.authService?.session?.();
+    if (session?.user) {
+      const name =
+        typeof session.user.name === 'string' && session.user.name.trim()
+          ? session.user.name.trim()
+          : undefined;
+      const uid =
+        session.user.id != null &&
+        String(session.user.id).trim() !== '' &&
+        !isNaN(Number(session.user.id))
+          ? Number(session.user.id)
+          : undefined;
+      return { user: name, user_id: uid };
+    }
+    return getCurrentUserFromStorage();
+  });
 
   checkSaveDisabled(): boolean {
     if (this.saving() || this.deleting() || this.loading()) {
@@ -5965,35 +5983,129 @@ export class StepFormDialog {
       this.uploadedFiles.set([]);
     }
 
-    // 5. Remarks (merge existing step remarks and data.remarks)
-    const remarksList: ProjectStepRemark[] = [...(existingRemarks || [])];
+    // 5. Remarks (merge existing step remarks and data.remarks, preserving user_id & metadata)
+    const remarksList: ProjectStepRemark[] = [];
+    const appendNormalizedRemark = (raw: unknown, defaultUserForString?: string): void => {
+      const normalized = this.normalizeRemarkEntry(raw, defaultUserForString);
+      if (!normalized) return;
+
+      const matchIdx = remarksList.findIndex((item) => {
+        if (item.id != null && normalized.id != null) {
+          return item.id === normalized.id;
+        }
+        if (item.remark !== normalized.remark) return false;
+        if (item.user_id != null && normalized.user_id != null) {
+          return item.user_id === normalized.user_id;
+        }
+        return true;
+      });
+
+      if (matchIdx === -1) {
+        remarksList.push(normalized);
+        return;
+      }
+
+      const existing = remarksList[matchIdx];
+      remarksList[matchIdx] = {
+        ...existing,
+        ...(existing.id == null && normalized.id != null ? { id: normalized.id } : {}),
+        ...(existing.user_id == null && normalized.user_id != null ? { user_id: normalized.user_id } : {}),
+        ...((!existing.user || existing.user === 'Form Entry' || existing.user === 'Team Member') && normalized.user
+          ? { user: normalized.user }
+          : {}),
+        ...(!existing.created_at && normalized.created_at ? { created_at: normalized.created_at } : {}),
+      };
+    };
+
+    for (const r of existingRemarks || []) {
+      appendNormalizedRemark(r);
+    }
     if (Array.isArray(savedData['remarks'])) {
       for (const r of savedData['remarks'] as unknown[]) {
-        if (typeof r === 'string' && r.trim()) {
-          const trimmed = r.trim();
-          if (!remarksList.some((item) => item.remark === trimmed)) {
-            remarksList.push({
-              remark: trimmed,
-              user: 'Form Entry',
-              created_at: new Date().toISOString(),
-            });
-          }
-        } else if (r && typeof r === 'object') {
-          const rec = r as Record<string, unknown>;
-          const text = String(rec['remark'] ?? rec['text'] ?? '').trim();
-          if (text && !remarksList.some((item) => item.remark === text)) {
-            remarksList.push({
-              id: typeof rec['id'] === 'number' ? rec['id'] : undefined,
-              remark: text,
-              user: typeof rec['user'] === 'string' ? rec['user'] : 'Team Member',
-              user_id: typeof rec['user_id'] === 'number' ? rec['user_id'] : undefined,
-              created_at: typeof rec['created_at'] === 'string' ? rec['created_at'] : new Date().toISOString(),
-            });
-          }
-        }
+        appendNormalizedRemark(r, 'Form Entry');
       }
     }
     this.stepRemarks.set(remarksList);
+  }
+
+  private normalizeRemarkEntry(raw: unknown, defaultUserForString?: string): ProjectStepRemark | null {
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+      return {
+        remark: trimmed,
+        ...(defaultUserForString ? { user: defaultUserForString } : {}),
+        created_at: new Date().toISOString(),
+      };
+    }
+
+    if (!raw || typeof raw !== 'object') return null;
+    const rec = raw as Record<string, unknown>;
+    const text = String(rec['remark'] ?? rec['text'] ?? '').trim();
+    if (!text) return null;
+
+    const rawId = rec['id'];
+    const parsedId = rawId != null && /^\d+$/.test(String(rawId)) ? Number(rawId) : undefined;
+    const rawUserId = rec['user_id'];
+    const parsedUserId =
+      rawUserId != null && String(rawUserId).trim() !== '' && !isNaN(Number(rawUserId))
+        ? Number(rawUserId)
+        : undefined;
+    const parsedUser =
+      typeof rec['user'] === 'string' && rec['user'].trim() ? rec['user'].trim() : undefined;
+    const parsedCreatedAt =
+      typeof rec['created_at'] === 'string' && rec['created_at'].trim()
+        ? rec['created_at'].trim()
+        : new Date().toISOString();
+
+    return {
+      ...(parsedId !== undefined ? { id: parsedId } : {}),
+      ...(typeof rec['project_id'] === 'number' ? { project_id: rec['project_id'] } : {}),
+      remark: text,
+      ...(parsedUser !== undefined ? { user: parsedUser } : {}),
+      ...(parsedUserId !== undefined ? { user_id: parsedUserId } : {}),
+      created_at: parsedCreatedAt,
+    };
+  }
+
+  private buildSavedStepResult(
+    baseStep: ProjectStep,
+    serverStep: ProjectStep,
+    projectId: number,
+    def: FormDefinition,
+    combinedData: Record<string, unknown>,
+    extraFields: Partial<ProjectStep> = {},
+  ): ProjectStep {
+    const serverData = (serverStep.data as Record<string, unknown>) || {};
+    const baseData = (baseStep.data as Record<string, unknown>) || {};
+    const hasServerRemarks = Array.isArray(serverStep.remarks) && serverStep.remarks.length > 0;
+    const hasServerDataRemarks =
+      Array.isArray(serverData['remarks']) && (serverData['remarks'] as unknown[]).length > 0;
+
+    return {
+      ...baseStep,
+      ...serverStep,
+      ...extraFields,
+      id: serverStep.id || baseStep.id,
+      project_id: projectId,
+      form_code: def.formCode,
+      step_name: def.name,
+      remarks: hasServerRemarks
+        ? serverStep.remarks
+        : Array.isArray(combinedData['remarks'])
+          ? (combinedData['remarks'] as ProjectStepRemark[])
+          : [],
+      data: {
+        ...baseData,
+        ...serverData,
+        ...combinedData,
+        remarks: hasServerDataRemarks
+          ? serverData['remarks']
+          : hasServerRemarks
+            ? serverStep.remarks
+            : combinedData['remarks'],
+      },
+    };
   }
 
   private handleStepUpdateSuccess(
@@ -6004,20 +6116,13 @@ export class StepFormDialog {
     combinedData: Record<string, unknown>,
   ): void {
     this.saving.set(false);
-    const updatedData = (updatedStep.data as Record<string, unknown>) || {};
-    const stepResult: ProjectStep = {
-      ...existingStep,
-      ...updatedStep,
-      id: updatedStep.id || existingStep.id,
-      project_id: projectId,
-      form_code: def.formCode,
-      step_name: def.name,
-      data: {
-        ...((existingStep.data as Record<string, unknown>) || {}),
-        ...updatedData,
-        ...combinedData,
-      },
-    };
+    const stepResult = this.buildSavedStepResult(
+      existingStep,
+      updatedStep,
+      projectId,
+      def,
+      combinedData,
+    );
 
     this.messageService?.add({
       severity: 'success',
@@ -6390,16 +6495,17 @@ export class StepFormDialog {
     const text = this.newRemarkInput().trim();
     if (!text) return;
 
-    const session = getCurrentUserFromStorage();
+    const session =
+      (typeof this.currentUser === 'function' ? this.currentUser() : null) ??
+      getCurrentUserFromStorage();
     const userName = session?.user || 'Team Member';
     const userId = session?.user_id;
 
     const newRmk: ProjectStepRemark = {
-      id: Date.now(),
       project_id: this.projectId(),
       remark: text,
       user: userName,
-      user_id: userId,
+      ...(userId !== undefined ? { user_id: userId } : {}),
       created_at: new Date().toISOString(),
     };
 
@@ -6483,12 +6589,21 @@ export class StepFormDialog {
 
     const { items: sanitizedItems, ...sanitizedFormData } = sanitizedPayload;
 
+    if (typeof this.newRemarkInput === 'function' && this.newRemarkInput().trim()) {
+      this.addRemark();
+    }
+
+    const session =
+      (typeof this.currentUser === 'function' ? this.currentUser() : null) ??
+      getCurrentUserFromStorage();
+    const serializedRemarks = serializeStepRemarks(this.stepRemarks(), session);
+
     const combinedData: Record<string, unknown> = {
       ...sanitizedFormData,
       items: (sanitizedItems ?? cleanedTableData) as unknown[],
       attachments_count: this.uploadedFiles().length,
       form_code: def.formCode,
-      remarks: this.stepRemarks().map((r) => r.remark),
+      remarks: serializedRemarks,
       status: 'completed',
     };
 
@@ -6577,20 +6692,18 @@ export class StepFormDialog {
                   ?.subscribe?.({
                     next: (attachedStep) => {
                       this.saving.set(false);
-                      const finalStep: ProjectStep = {
-                        ...attachedStep,
-                        id: attachedStep.id ?? newStep.id,
-                        project_id: pId,
-                        form_code: def.formCode,
-                        step_name: def.name,
-                        step_number: targetOrder,
-                        step_order: targetOrder,
-                        data: {
-                          ...((attachedStep.data as Record<string, unknown>) || {}),
-                          ...((newStep.data as Record<string, unknown>) || {}),
-                          ...combinedData,
+                      const finalStep = this.buildSavedStepResult(
+                        newStep,
+                        attachedStep,
+                        pId,
+                        def,
+                        combinedData,
+                        {
+                          id: attachedStep.id ?? newStep.id,
+                          step_number: targetOrder,
+                          step_order: targetOrder,
                         },
-                      };
+                      );
                       if (finalStep.id) {
                         this.projectStepService?.registerStepInsertion?.(pId, finalStep.id, targetOrder);
                       }
@@ -6604,19 +6717,18 @@ export class StepFormDialog {
                     },
                     error: () => {
                       this.saving.set(false);
-                      const finalStep: ProjectStep = {
-                        ...newStep,
-                        id: newStep.id,
-                        project_id: pId,
-                        form_code: def.formCode,
-                        step_name: def.name,
-                        step_number: targetOrder,
-                        step_order: targetOrder,
-                        data: {
-                          ...((newStep.data as Record<string, unknown>) || {}),
-                          ...combinedData,
+                      const finalStep = this.buildSavedStepResult(
+                        newStep,
+                        newStep,
+                        pId,
+                        def,
+                        combinedData,
+                        {
+                          id: newStep.id,
+                          step_number: targetOrder,
+                          step_order: targetOrder,
                         },
-                      };
+                      );
                       if (finalStep.id) {
                         this.projectStepService?.registerStepInsertion?.(pId, finalStep.id, targetOrder);
                       }
@@ -6641,19 +6753,18 @@ export class StepFormDialog {
                 ? newStep.step_number
                 : nextStepNumber;
 
-              const stepWithMeta: ProjectStep = {
-                ...newStep,
-                id: newStep.id,
-                project_id: pId,
-                form_code: def.formCode,
-                step_name: def.name,
-                step_number: assignedStepNumber,
-                step_order: assignedStepNumber,
-                data: {
-                  ...((newStep.data as Record<string, unknown>) || {}),
-                  ...combinedData,
+              const stepWithMeta = this.buildSavedStepResult(
+                newStep,
+                newStep,
+                pId,
+                def,
+                combinedData,
+                {
+                  id: newStep.id,
+                  step_number: assignedStepNumber,
+                  step_order: assignedStepNumber,
                 },
-              };
+              );
               if (stepWithMeta.id) {
                 this.projectStepService?.registerStepInsertion?.(pId, stepWithMeta.id, null);
               }
@@ -6683,19 +6794,18 @@ export class StepFormDialog {
                 targetOrder !== undefined && targetOrder !== null
                   ? targetOrder
                   : addedStep.step_number || addedStep.step_order || nextStepNumber;
-              const stepWithMeta: ProjectStep = {
-                ...addedStep,
-                id: addedStep.id,
-                project_id: pId,
-                form_code: def.formCode,
-                step_name: def.name,
-                step_number: assignedStepNumber,
-                step_order: assignedStepNumber,
-                data: {
-                  ...((addedStep.data as Record<string, unknown>) || {}),
-                  ...combinedData,
+              const stepWithMeta = this.buildSavedStepResult(
+                addedStep,
+                addedStep,
+                pId,
+                def,
+                combinedData,
+                {
+                  id: addedStep.id,
+                  step_number: assignedStepNumber,
+                  step_order: assignedStepNumber,
                 },
-              };
+              );
               if (stepWithMeta.id) {
                 this.projectStepService?.registerStepInsertion?.(pId, stepWithMeta.id, targetOrder);
               }

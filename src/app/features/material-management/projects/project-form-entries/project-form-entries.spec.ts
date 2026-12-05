@@ -1446,5 +1446,37 @@ describe('ProjectFormEntries Component', () => {
         expect.objectContaining({ severity: 'error', summary: 'Delete Failed' }),
       );
     });
+
+    it('should preserve user and user_id from entry.remarks even when entry.data.remarks is empty or string-only', () => {
+      const comp = createComponent([], 'FORM_01_PQB');
+      const entry: ProjectStep = {
+        id: 501,
+        project_id: 5,
+        step_number: 1,
+        step_name: 'National Pre-Qualification Bid (PQB)',
+        description: 'PQB',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_01_PQB',
+        remarks: [
+          {
+            id: 77,
+            remark: 'Admin remark',
+            user: 'Admin User',
+            user_id: 1,
+            created_at: '2026-09-25T10:00:00.000Z',
+          },
+        ],
+        data: {
+          remarks: [],
+        },
+      };
+
+      const remarks = comp.getEntryRemarks(entry);
+      expect(remarks).toHaveLength(1);
+      expect(remarks[0].user).toBe('Admin User');
+      expect(remarks[0].user_id).toBe(1);
+    });
   });
 });
