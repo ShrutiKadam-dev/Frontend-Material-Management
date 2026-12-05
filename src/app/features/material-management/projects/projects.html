@@ -382,3 +382,38 @@
     </div>
   </form>
 </p-dialog>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     MODAL: CONFIRM REMOVE PROJECT DIALOG
+══════════════════════════════════════════════════════════════════════ -->
+<p-dialog header="Confirm Remove Project" [visible]="deleteDialogVisible()"
+  (visibleChange)="onDeleteDialogVisibleChange($event)" [modal]="true" [blockScroll]="true" [draggable]="false"
+  [resizable]="false" [dismissableMask]="false" [closable]="!deletingProject()"
+  [style]="{ width: '92vw', maxWidth: '440px' }" styleClass="delete-step-confirm-dialog" appendTo="body">
+
+  @if (projectToDelete(); as project) {
+  <div class="del-confirm-body">
+    <div class="del-warning-icon" aria-hidden="true">
+      <i class="pi pi-exclamation-triangle"></i>
+    </div>
+    <div class="del-confirm-text">
+      <h3 class="del-confirm-heading">Remove Project?</h3>
+      <p class="del-confirm-desc">
+        Are you sure you want to remove project <strong>{{ project.project_title || ('Project #' + project.id) }}</strong>?
+        This action cannot be undone and will permanently remove all associated steps and form data.
+      </p>
+    </div>
+  </div>
+  }
+
+  <ng-template pTemplate="footer">
+    <div class="del-confirm-footer">
+      <button pButton type="button" label="Cancel" class="p-button-text p-button-secondary cancel-del-btn"
+        (click)="cancelDeleteProject()" [disabled]="deletingProject()">
+      </button>
+      <button pButton type="button" label="Remove Project" icon="pi pi-trash" class="p-button-danger confirm-del-btn"
+        [loading]="deletingProject()" [disabled]="deletingProject()" (click)="confirmDeleteProject()">
+      </button>
+    </div>
+  </ng-template>
+</p-dialog>

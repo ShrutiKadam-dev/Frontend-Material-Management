@@ -104,6 +104,9 @@ export class Projects implements OnInit {
   protected readonly selectedProject = signal<Project | null>(null);
   protected readonly isEditMode = signal<boolean>(false);
   protected readonly submitting = signal<boolean>(false);
+  protected readonly deleteDialogVisible = signal<boolean>(false);
+  protected readonly projectToDelete = signal<Project | null>(null);
+  protected readonly deletingProject = signal<boolean>(false);
 
   // ── Status Options & Form Definition ───────────────────────────
   protected readonly statusOptions = [...PROJECT_STATUS_OPTIONS];
@@ -817,28 +820,60 @@ export class Projects implements OnInit {
   }
 
   protected deleteProject(project: Project): void {
-    const title = project.project_title || `Project #${project.id}`;
-    if (!confirm(`Are you sure you want to remove project "${title}"? This action cannot be undone.`)) {
+    this.projectToDelete.set(project);
+    this.deleteDialogVisible.set(true);
+  }
+
+  protected onDeleteDialogVisibleChange(visible: boolean): void {
+    if (!visible && this.deletingProject()) {
       return;
     }
-    this.projectService.deleteProject(project.id).subscribe({
-      next: () => {
-        this.messageService.add({
-          severity: 'success',
-          summary: 'Project Removed',
-          detail: `${title} has been successfully removed.`,
-        });
-        this.loadProjects();
-      },
-      error: (err: unknown) => {
-        console.error('Failed to delete project', err);
-        this.messageService.add({
-          severity: 'error',
-          summary: 'Remove Failed',
-          detail: 'Failed to remove project. Please try again.',
-        });
-      },
-    });
+    this.deleteDialogVisible.set(visible);
+    if (!visible) {
+      this.projectToDelete.set(null);
+    }
+  }
+
+  protected cancelDeleteProject(): void {
+    if (this.deletingProject()) {
+      return;
+    }
+    this.deleteDialogVisible.set(false);
+    this.projectToDelete.set(null);
+  }
+
+  protected confirmDeleteProject(): void {
+    const project = this.projectToDelete();
+    if (!project || this.deletingProject()) {
+      return;
+    }
+
+    const title = project.project_title || `Project #${project.id}`;
+    this.deletingProject.set(true);
+
+    this.projectService
+      .deleteProject(project.id)
+      .pipe(finalize(() => this.deletingProject.set(false)))
+      .subscribe({
+        next: () => {
+          this.deleteDialogVisible.set(false);
+          this.projectToDelete.set(null);
+          this.messageService.add({
+            severity: 'success',
+            summary: 'Project Removed',
+            detail: `${title} has been successfully removed.`,
+          });
+          this.loadProjects();
+        },
+        error: (err: unknown) => {
+          console.error('Failed to delete project', err);
+          this.messageService.add({
+            severity: 'error',
+            summary: 'Remove Failed',
+            detail: 'Failed to remove project. Please try again.',
+          });
+        },
+      });
   }
 
   // ── Helper Resolvers ───────────────────────────────────────────

@@ -57,6 +57,9 @@ describe('Projects', () => {
     comp.selectedProject = signal(null);
     comp.isEditMode = signal(false);
     comp.submitting = signal(false);
+    comp.deleteDialogVisible = signal(false);
+    comp.projectToDelete = signal(null);
+    comp.deletingProject = signal(false);
     comp.projects = signal([]);
     comp.masterProjects = signal([]);
     comp.searchQuery = signal('');
@@ -423,6 +426,101 @@ describe('Projects', () => {
 
       comp.toggleItemsExpand(7);
       expect(comp.isItemsExpanded(7)).toBe(false);
+    });
+  });
+
+  describe('Delete confirmation dialog', () => {
+    it('should open delete confirmation dialog without calling deleteProject immediately', () => {
+      const comp = createComponent();
+      const proj: Project = {
+        id: 21,
+        project_title: 'Boiler Assembly',
+        customer_id: 1,
+        supplier_id: 2,
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      };
+      const deleteSpy = vi.spyOn(mockProjectService, 'deleteProject');
+
+      comp.deleteProject(proj);
+
+      expect(comp.deleteDialogVisible()).toBe(true);
+      expect(comp.projectToDelete()).toEqual(proj);
+      expect(deleteSpy).not.toHaveBeenCalled();
+    });
+
+    it('should close dialog and clear projectToDelete when cancelled', () => {
+      const comp = createComponent();
+      const proj: Project = {
+        id: 22,
+        project_title: 'Cancel Delete Project',
+        customer_id: 1,
+        supplier_id: 2,
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      };
+      comp.deleteProject(proj);
+
+      comp.cancelDeleteProject();
+
+      expect(comp.deleteDialogVisible()).toBe(false);
+      expect(comp.projectToDelete()).toBeNull();
+    });
+
+    it('should delete project, close dialog, and reload projects on confirm', () => {
+      const comp = createComponent();
+      const proj: Project = {
+        id: 23,
+        project_title: 'Confirm Delete Project',
+        customer_id: 1,
+        supplier_id: 2,
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      };
+      const deleteSpy = vi.spyOn(mockProjectService, 'deleteProject').mockReturnValue(of(undefined));
+      const loadSpy = vi.spyOn(comp, 'loadProjects').mockImplementation(() => {});
+
+      comp.deleteProject(proj);
+      comp.confirmDeleteProject();
+
+      expect(deleteSpy).toHaveBeenCalledWith(23);
+      expect(comp.deletingProject()).toBe(false);
+      expect(comp.deleteDialogVisible()).toBe(false);
+      expect(comp.projectToDelete()).toBeNull();
+      expect(loadSpy).toHaveBeenCalledTimes(1);
+      expect(comp.messageService.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'success',
+          summary: 'Project Removed',
+        }),
+      );
+    });
+
+    it('should show error toast and keep dialog state resettable when delete fails', () => {
+      const comp = createComponent();
+      const proj: Project = {
+        id: 24,
+        project_title: 'Failing Delete Project',
+        customer_id: 1,
+        supplier_id: 2,
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      };
+      vi.spyOn(mockProjectService, 'deleteProject').mockReturnValue(
+        throwError(() => new Error('Delete failed')),
+      );
+
+      comp.deleteProject(proj);
+      comp.confirmDeleteProject();
+
+      expect(comp.deletingProject()).toBe(false);
+      expect(comp.deleteDialogVisible()).toBe(true);
+      expect(comp.messageService.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Remove Failed',
+        }),
+      );
     });
   });
 });
