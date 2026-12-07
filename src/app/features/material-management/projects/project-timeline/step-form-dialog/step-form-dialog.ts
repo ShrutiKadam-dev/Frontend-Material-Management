@@ -92,6 +92,9 @@ import { PreQualificationBid } from '../../../../../core/models/pre-qualificatio
 import { PreQualificationBidService } from '../../../../../core/services/pre-qualification-bid';
 import { TechnoCommercialTenderService } from '../../../../../core/services/techno-commercial-tender';
 import { ProjectStepService } from '../../../../../core/services/project-step';
+import { AttachmentItem } from '../../../../../core/models/attachment.model';
+import { AttachmentService, normalizeAttachmentItem } from '../../../../../core/services/attachment';
+import { DocumentPreviewController } from '../../../../../shared/components/document-preview-dialog/document-preview.controller';
 
 const CORRIGENDUM_SOURCE_FORM_CODES = new Set([
   'FORM_37_GTE',
@@ -209,6 +212,7 @@ export class StepFormDialog {
   private readonly preQualificationBidService = inject(PreQualificationBidService, { optional: true });
   private readonly technoCommercialTenderService = inject(TechnoCommercialTenderService, { optional: true });
   private readonly projectStepService = inject(ProjectStepService);
+  private readonly attachmentService = inject(AttachmentService, { optional: true });
   private readonly authService = inject(AuthService, { optional: true });
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -271,9 +275,12 @@ export class StepFormDialog {
   private readonly destroyRef = inject(DestroyRef, { optional: true });
 
   readonly tableFormArray = signal<FormArray<FormGroup>>(new FormArray<FormGroup>([]));
-  readonly uploadedFiles = signal<
-    Array<{ name: string; size: string; uploadKey: string; fileRef?: File }>
-  >([]);
+  readonly uploadedFiles = signal<AttachmentItem[]>([]);
+  readonly previewCtrl = new DocumentPreviewController(
+    () => this.attachmentService,
+    () => this.messageService,
+    this.destroyRef,
+  );
   readonly stepRemarks = signal<ProjectStepRemark[]>([]);
   readonly newRemarkInput = signal<string>('');
 
@@ -6026,13 +6033,30 @@ export class StepFormDialog {
     }
 
     // 4. File Attachments
+    const defaultUploadKey = (def.uploads && def.uploads[0]?.key) || 'main';
+    const stepRecord = this.step() as unknown as Record<string, unknown> | null;
+    const rawAttachments = Array.isArray(savedData['attachments'])
+      ? (savedData['attachments'] as unknown[])
+      : Array.isArray(stepRecord?.['attachments'])
+        ? (stepRecord['attachments'] as unknown[])
+        : [];
+    const hydratedAttachments: AttachmentItem[] = [];
+    for (const raw of rawAttachments) {
+      const normalized = normalizeAttachmentItem(raw, defaultUploadKey);
+      if (normalized) {
+        hydratedAttachments.push(normalized);
+      }
+    }
+
     const attachedCount = Number(savedData['attachments_count']) || 0;
-    if (attachedCount > 0 && this.uploadedFiles().length === 0) {
+    if (hydratedAttachments.length > 0) {
+      this.uploadedFiles.set(hydratedAttachments);
+    } else if (attachedCount > 0 && this.uploadedFiles().length === 0) {
       this.uploadedFiles.set([
         {
           name: `${def.formCode}_document.pdf`,
           size: '240 KB',
-          uploadKey: (def.uploads && def.uploads[0]?.key) || 'main',
+          uploadKey: defaultUploadKey,
         },
       ]);
     } else if (!savedData['attachments_count']) {
@@ -6485,7 +6509,7 @@ export class StepFormDialog {
     }
   }
 
-  getFilesForUpload(uploadKey: string): Array<{ name: string; size: string; uploadKey: string }> {
+  getFilesForUpload(uploadKey: string): AttachmentItem[] {
     const def = this.resolvedDef();
     if (!def || !def.uploads || def.uploads.length <= 1) {
       return this.uploadedFiles();
@@ -6495,7 +6519,15 @@ export class StepFormDialog {
     );
   }
 
-  removeUploadedFileByRef(target: { name: string; size: string; uploadKey: string }): void {
+  previewUploadedFile(file: AttachmentItem, event?: Event): void {
+    this.previewCtrl.openPreview(file, event);
+  }
+
+  downloadUploadedFile(file: AttachmentItem, event?: Event): void {
+    this.previewCtrl.download(file, event);
+  }
+
+  removeUploadedFileByRef(target: AttachmentItem): void {
     this.uploadedFiles.update((files) => files.filter((f) => f !== target));
   }
 

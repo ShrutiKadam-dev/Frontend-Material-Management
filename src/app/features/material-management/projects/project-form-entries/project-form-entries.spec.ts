@@ -408,6 +408,69 @@ describe('ProjectFormEntries Component', () => {
     );
   });
 
+  it('should load preview blob and open document in a new browser tab without a modal popup', () => {
+    const comp = createComponent();
+    const pdfBlob = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+    comp.attachmentService = {
+      getPreviewKind: vi.fn().mockReturnValue('pdf'),
+      loadPreviewBlob: vi.fn().mockReturnValue(of(pdfBlob)),
+      loadDownloadBlob: vi.fn().mockReturnValue(of(pdfBlob)),
+      triggerBlobDownload: vi.fn(),
+    };
+
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-preview-url');
+    const fakeTab = {
+      closed: false,
+      opener: window,
+      document: { title: '', body: { innerHTML: '' } },
+      location: { replace: vi.fn() },
+      close: vi.fn(),
+    } as unknown as Window;
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(fakeTab);
+
+    comp.previewAttachment({
+      id: 77,
+      name: 'tender_specs.pdf',
+      size: '240 KB',
+      contentType: 'application/pdf',
+    });
+
+    expect(comp.attachmentService.loadPreviewBlob).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 77, name: 'tender_specs.pdf' }),
+    );
+    expect(openSpy).toHaveBeenCalledWith('', '_blank');
+    expect((fakeTab.location.replace as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith('blob:mock-preview-url');
+
+    openSpy.mockRestore();
+    createUrlSpy.mockRestore();
+  });
+
+  it('should trigger real blob download when attachment has an ID and attachment service is available', () => {
+    const comp = createComponent();
+    const pdfBlob = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+    comp.attachmentService = {
+      loadDownloadBlob: vi.fn().mockReturnValue(of(pdfBlob)),
+      triggerBlobDownload: vi.fn(),
+    };
+
+    comp.downloadAttachment({
+      id: 88,
+      name: 'po_signed.pdf',
+      size: '512 KB',
+    });
+
+    expect(comp.attachmentService.loadDownloadBlob).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 88, name: 'po_signed.pdf' }),
+    );
+    expect(comp.attachmentService.triggerBlobDownload).toHaveBeenCalledWith(pdfBlob, 'po_signed.pdf');
+    expect(comp.messageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'success',
+        summary: 'Document Downloaded',
+      }),
+    );
+  });
+
   it('should toggle remarks panel visibility for entries', () => {
     const comp = createComponent();
     expect(comp.isRemarksOpen(101)).toBe(false);

@@ -2477,7 +2477,7 @@
       }
 
       /* ── Dropup Behavior: Force overlay to open ABOVE the paginator button ── */
-      p-overlay > div,
+      p-overlay>div,
       .p-overlay {
         bottom: calc(100% + 4px) !important;
         top: auto !important;
@@ -2550,13 +2550,14 @@
 
     /* ── Option: Left-aligned rows-per-page dropdown ── */
     &.paginator--rpp-left {
+
       .p-paginator-rpp-dropdown,
       .p-paginator-rpp-options {
         order: -1 !important;
         margin-left: 0 !important;
         margin-right: auto !important;
 
-        p-overlay > div,
+        p-overlay>div,
         .p-overlay,
         .p-select-overlay,
         .p-dropdown-panel {
@@ -2586,7 +2587,7 @@
       position: static !important;
     }
 
-    p-overlay > div,
+    p-overlay>div,
     .p-overlay {
       bottom: calc(100% + 4px) !important;
       top: auto !important;
@@ -2653,13 +2654,14 @@
   }
 
   &.paginator--rpp-left {
+
     .p-paginator-rpp-dropdown,
     .p-paginator-rpp-options {
       order: -1 !important;
       margin-left: 0 !important;
       margin-right: auto !important;
 
-      p-overlay > div,
+      p-overlay>div,
       .p-overlay,
       .p-select-overlay,
       .p-dropdown-panel {
@@ -4297,7 +4299,8 @@
       font-weight: 500;
     }
 
-    strong, span {
+    strong,
+    span {
       color: var(--color-heading, #1c1b1a);
       font-variant-numeric: tabular-nums;
       font-weight: 750;
@@ -4473,4 +4476,45 @@
     font-variant-numeric: tabular-nums;
     font-weight: 850;
   }
-}
+}
+
+.file-chip {
+  .file-chip-preview-trigger {
+    align-items: center;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    display: inline-flex;
+    gap: 8px;
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+
+    &:hover .file-name {
+      color: #2563eb;
+      text-decoration: underline;
+    }
+  }
+
+  .file-chip-actions {
+    align-items: center;
+    display: inline-flex;
+    gap: 4px;
+  }
+
+  .chip-action-btn {
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: #64748b;
+    cursor: pointer;
+    display: inline-flex;
+    padding: 2px 4px;
+    transition: all 0.15s ease;
+
+    &:hover {
+      background: #eff6ff;
+      color: #2563eb;
+    }
+  }
+}

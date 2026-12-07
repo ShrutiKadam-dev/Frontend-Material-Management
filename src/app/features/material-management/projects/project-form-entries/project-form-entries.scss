@@ -794,15 +794,33 @@
   border: 1px solid #e2e8f0;
   border-radius: 8px;
   display: inline-flex;
-  gap: 8px;
-  max-width: 320px;
-  padding: 5px 10px;
+  gap: 6px;
+  max-width: 340px;
+  padding: 4px 8px 4px 10px;
   transition: all 140ms ease;
 
   &:hover {
     background: #ffffff;
     border-color: #cbd5e1;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  }
+
+  .mac-preview-trigger {
+    align-items: center;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    display: inline-flex;
+    flex: 1;
+    gap: 8px;
+    min-width: 0;
+    padding: 2px 0;
+    text-align: left;
+
+    &:hover .mac-filename {
+      color: #2563eb;
+      text-decoration: underline;
+    }
   }
 
   .mac-icon {
@@ -825,6 +843,13 @@
     font-size: 0.7rem;
     font-weight: 600;
     flex-shrink: 0;
+  }
+
+  .mac-action-btns {
+    align-items: center;
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 2px;
   }
 
   .mac-dl-btn {

@@ -59,7 +59,10 @@ import {
 import { StepRemarkItem } from '../../../../core/models/step-remark.model';
 import { StepFormDialog } from '../project-timeline/step-form-dialog/step-form-dialog';
 import { StepRemarksComponent } from '../../../../shared/components/step-remarks/step-remarks';
+import { DocumentPreviewController } from '../../../../shared/components/document-preview-dialog/document-preview.controller';
 import { HorizontalScrollClassDirective } from '../../../../shared/directives/horizontal-scroll-class.directive';
+import { AttachmentItem } from '../../../../core/models/attachment.model';
+import { AttachmentService, normalizeAttachmentItem } from '../../../../core/services/attachment';
 
 const FROZEN_TABLE_COLUMN_KEYS = new Set([
   'sr_no',
@@ -187,6 +190,7 @@ export class ProjectFormEntries implements OnInit {
   private readonly supplierService = inject(SupplierService);
   private readonly formApiService = inject(FormApiService);
   private readonly projectStepService = inject(ProjectStepService, { optional: true });
+  private readonly attachmentService = inject(AttachmentService, { optional: true });
   private readonly messageService = inject(MessageService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -227,6 +231,13 @@ export class ProjectFormEntries implements OnInit {
   readonly quickRemarkPending = signal<boolean>(false);
   readonly openRemarksEntryIds = signal<Set<string | number>>(new Set());
   readonly trackStep = getStepTrackKey;
+
+  // ── Document Preview & Download Controller ──────────────────────────
+  readonly previewCtrl = new DocumentPreviewController(
+    () => this.attachmentService,
+    () => this.messageService,
+    this.destroyRef,
+  );
 
   isRemarksOpen(entryKey: string | number): boolean {
     return this.openRemarksEntryIds().has(entryKey);
@@ -828,16 +839,23 @@ export class ProjectFormEntries implements OnInit {
       });
   }
 
-  downloadAttachment(att: { name: string; size: string }, event?: Event): void {
-    if (event) {
-      event.stopPropagation();
+  private getOrCreatePreviewCtrl(): DocumentPreviewController {
+    if (!this.previewCtrl) {
+      return new DocumentPreviewController(
+        () => this.attachmentService,
+        () => this.messageService,
+        this.destroyRef,
+      );
     }
-    this.messageService.add({
-      severity: 'info',
-      summary: 'Document Download',
-      detail: `Preparing download for ${att.name}...`,
-      life: 3000,
-    });
+    return this.previewCtrl;
+  }
+
+  previewAttachment(att: AttachmentItem, event?: Event): void {
+    this.getOrCreatePreviewCtrl().openPreview(att, event);
+  }
+
+  downloadAttachment(att: AttachmentItem, event?: Event): void {
+    this.getOrCreatePreviewCtrl().download(att, event);
   }
 
   getNormalizedEntryData(entry: ProjectStep): Record<string, unknown> | null {
@@ -1404,23 +1422,24 @@ export class ProjectFormEntries implements OnInit {
     return raw.filter((r) => !isTableRowEmpty(r));
   }
 
-  getEntryAttachments(entry: ProjectStep): Array<{ name: string; size: string }> {
-    if (!entry.data || typeof entry.data !== 'object') return [];
-    const list: Array<{ name: string; size: string }> = [];
+  getEntryAttachments(entry: ProjectStep): AttachmentItem[] {
+    const data = entry.data && typeof entry.data === 'object' ? entry.data : null;
+    const entryRec = entry as unknown as Record<string, unknown>;
+    const rawList = Array.isArray(data?.['attachments'])
+      ? (data['attachments'] as unknown[])
+      : Array.isArray(entryRec['attachments'])
+        ? (entryRec['attachments'] as unknown[])
+        : [];
 
-    if (Array.isArray(entry.data['attachments'])) {
-      for (const a of entry.data['attachments'] as unknown[]) {
-        if (typeof a === 'object' && a) {
-          const rec = a as Record<string, unknown>;
-          list.push({
-            name: String(rec['file_name'] || rec['name'] || 'document.pdf'),
-            size: String(rec['size'] || '—'),
-          });
-        }
+    const list: AttachmentItem[] = [];
+    for (const raw of rawList) {
+      const normalized = normalizeAttachmentItem(raw);
+      if (normalized) {
+        list.push(normalized);
       }
     }
 
-    const count = Number(entry.data['attachments_count']) || 0;
+    const count = Number(data?.['attachments_count']) || 0;
     if (list.length === 0 && count > 0) {
       for (let i = 1; i <= count; i++) {
         list.push({

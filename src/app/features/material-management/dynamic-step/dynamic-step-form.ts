@@ -57,6 +57,9 @@ import {
   SelectOption,
 } from '../../../core/constants/dropdown-options.constant';
 import { StepRemarksComponent } from '../../../shared/components/step-remarks/step-remarks';
+import { DocumentPreviewController } from '../../../shared/components/document-preview-dialog/document-preview.controller';
+import { AttachmentItem } from '../../../core/models/attachment.model';
+import { AttachmentService, normalizeAttachmentItem } from '../../../core/services/attachment';
 import { getCurrentUserFromStorage, serializeStepRemarks } from '../../../core/utils/remark.utils';
 import {
   formatLocalDate,
@@ -114,6 +117,7 @@ export class DynamicStepForm implements OnInit {
   private readonly projectStepService = inject(ProjectStepService);
   private readonly customerService = inject(CustomerService);
   private readonly supplierService = inject(SupplierService);
+  private readonly attachmentService = inject(AttachmentService, { optional: true });
   private readonly messageService = inject(MessageService);
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -143,7 +147,12 @@ export class DynamicStepForm implements OnInit {
   });
 
   // ── Uploaded Attachments Simulation / Tracking ────────────────────
-  protected readonly uploadedFiles = signal<Array<{ name: string; size: string; uploadKey: string }>>([]);
+  protected readonly uploadedFiles = signal<AttachmentItem[]>([]);
+  protected readonly previewCtrl = new DocumentPreviewController(
+    () => this.attachmentService,
+    () => this.messageService,
+    this.destroyRef,
+  );
 
   // ── Add Next Step Modal inside Form ───────────────────────────────
   protected readonly catalogModalVisible = signal<boolean>(false);
@@ -651,6 +660,27 @@ export class DynamicStepForm implements OnInit {
     } else {
       this.tableFormArray.set(new FormArray<FormGroup>([]));
     }
+
+    // Hydrate existing attachments
+    const defaultUploadKey = (def.uploads && def.uploads[0]?.key) || 'main';
+    const curRec = this.currentStep() as unknown as Record<string, unknown> | null;
+    const rawAttachments = Array.isArray(savedData['attachments'])
+      ? (savedData['attachments'] as unknown[])
+      : Array.isArray(curRec?.['attachments'])
+        ? (curRec['attachments'] as unknown[])
+        : [];
+    const hydrated: AttachmentItem[] = [];
+    for (const raw of rawAttachments) {
+      const normalized = normalizeAttachmentItem(raw, defaultUploadKey);
+      if (normalized) {
+        hydrated.push(normalized);
+      }
+    }
+    if (hydrated.length > 0) {
+      this.uploadedFiles.set(hydrated);
+    } else {
+      this.uploadedFiles.set([]);
+    }
   }
 
   private getDefaultFieldValue(field: FormFieldDefinition): unknown {
@@ -813,6 +843,7 @@ export class DynamicStepForm implements OnInit {
             name: file.name,
             size: this.formatFileSize(file.size),
             uploadKey,
+            fileRef: file,
           },
         ]);
       }
@@ -841,6 +872,7 @@ export class DynamicStepForm implements OnInit {
             name: file.name,
             size: this.formatFileSize(file.size),
             uploadKey,
+            fileRef: file,
           },
         ]);
       }
@@ -852,7 +884,7 @@ export class DynamicStepForm implements OnInit {
     }
   }
 
-  protected getFilesForUpload(uploadKey: string): Array<{ name: string; size: string; uploadKey: string }> {
+  protected getFilesForUpload(uploadKey: string): AttachmentItem[] {
     const def = this.formDefinition();
     if (!def || !def.uploads || def.uploads.length <= 1) {
       return this.uploadedFiles();
@@ -862,7 +894,15 @@ export class DynamicStepForm implements OnInit {
     );
   }
 
-  protected removeUploadedFileByRef(target: { name: string; size: string; uploadKey: string }): void {
+  protected previewUploadedFile(file: AttachmentItem, event?: Event): void {
+    this.previewCtrl.openPreview(file, event);
+  }
+
+  protected downloadUploadedFile(file: AttachmentItem, event?: Event): void {
+    this.previewCtrl.download(file, event);
+  }
+
+  protected removeUploadedFileByRef(target: AttachmentItem): void {
     this.uploadedFiles.update((files) => files.filter((f) => f !== target));
   }
 

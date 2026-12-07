@@ -614,20 +614,39 @@
                         <span class="strip-title">Attached Documents ({{ getEntryAttachments(entry).length }})</span>
                       </div>
                       <div class="strip-chips-list">
-                        @for (att of getEntryAttachments(entry); track $index) {
+                        @for (att of getEntryAttachments(entry); track att.id ?? (att.name + $index)) {
                           <div class="modern-att-chip">
-                            <i [class]="getFileIcon(att.name)" class="mac-icon" aria-hidden="true"></i>
-                            <span class="mac-filename" [title]="att.name">{{ att.name }}</span>
-                            <span class="mac-filesize">{{ att.size }}</span>
                             <button
                               type="button"
-                              class="mac-dl-btn"
-                              (click)="downloadAttachment(att, $event)"
-                              [pTooltip]="'Download ' + att.name"
+                              class="mac-preview-trigger"
+                              (click)="previewAttachment(att, $event)"
+                              [pTooltip]="'Preview ' + att.name"
                               tooltipPosition="top"
-                              [attr.aria-label]="'Download ' + att.name">
-                              <i class="pi pi-download" aria-hidden="true"></i>
+                              [attr.aria-label]="'Preview ' + att.name">
+                              <i [class]="getFileIcon(att.name)" class="mac-icon" aria-hidden="true"></i>
+                              <span class="mac-filename" [title]="att.name">{{ att.name }}</span>
+                              <span class="mac-filesize">{{ att.size }}</span>
                             </button>
+                            <div class="mac-action-btns">
+                              <button
+                                type="button"
+                                class="mac-dl-btn mac-preview-btn"
+                                (click)="previewAttachment(att, $event)"
+                                [pTooltip]="'Preview ' + att.name"
+                                tooltipPosition="top"
+                                [attr.aria-label]="'Preview ' + att.name">
+                                <i class="pi pi-eye" aria-hidden="true"></i>
+                              </button>
+                              <button
+                                type="button"
+                                class="mac-dl-btn"
+                                (click)="downloadAttachment(att, $event)"
+                                [pTooltip]="'Download ' + att.name"
+                                tooltipPosition="top"
+                                [attr.aria-label]="'Download ' + att.name">
+                                <i class="pi pi-download" aria-hidden="true"></i>
+                              </button>
+                            </div>
                           </div>
                         }
                       </div>

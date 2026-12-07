@@ -423,15 +423,28 @@
             <div class="existing-files-stack">
               <span class="files-stack-title">Attached Documents:</span>
               <div class="files-chip-list">
-                @for (file of getFilesForUpload(upload.key); track file.name + $index) {
+                @for (file of getFilesForUpload(upload.key); track file.id ?? (file.name + $index)) {
                 <div class="file-chip existing-chip">
-                  <i [class]="getFileIcon(file.name)" class="chip-file-icon"></i>
-                  <span class="file-name" [title]="file.name">{{ file.name }}</span>
-                  <span class="file-size">{{ file.size }}</span>
-                  <button type="button" class="remove-chip-btn" pTooltip="Remove file" tooltipPosition="top"
-                    (click)="removeUploadedFileByRef(file)">
-                    <i class="pi pi-times"></i>
+                  <button type="button" class="file-chip-preview-trigger" pTooltip="Preview file" tooltipPosition="top"
+                    [attr.aria-label]="'Preview ' + file.name" (click)="previewUploadedFile(file, $event)">
+                    <i [class]="getFileIcon(file.name)" class="chip-file-icon" aria-hidden="true"></i>
+                    <span class="file-name" [title]="file.name">{{ file.name }}</span>
+                    <span class="file-size">{{ file.size }}</span>
                   </button>
+                  <div class="file-chip-actions">
+                    <button type="button" class="chip-action-btn" pTooltip="Preview file" tooltipPosition="top"
+                      [attr.aria-label]="'Preview ' + file.name" (click)="previewUploadedFile(file, $event)">
+                      <i class="pi pi-eye" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="chip-action-btn" pTooltip="Download file" tooltipPosition="top"
+                      [attr.aria-label]="'Download ' + file.name" (click)="downloadUploadedFile(file, $event)">
+                      <i class="pi pi-download" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="remove-chip-btn" pTooltip="Remove file" tooltipPosition="top"
+                      [attr.aria-label]="'Remove ' + file.name" (click)="removeUploadedFileByRef(file)">
+                      <i class="pi pi-times" aria-hidden="true"></i>
+                    </button>
+                  </div>
                 </div>
                 }
               </div>
