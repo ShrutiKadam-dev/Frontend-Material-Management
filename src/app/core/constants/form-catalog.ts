@@ -45,6 +45,7 @@ export const FORM_POPUP_METADATA_MAP: Record<string, FormPopupMetadata> = {
   FORM_01_PQB: { category: 'ENQUIRY & TENDER', order: 7 },
   FORM_30_TECHNO_COMMERCIAL_TENDER: { category: 'ENQUIRY & TENDER', order: 8 },
   FORM_03_CORRIGENDUM: { category: 'ENQUIRY & TENDER', order: 9 },
+  FORM_37_GTE: { category: 'ENQUIRY & TENDER', order: 10 },
 
   // B. BID PREPARATION & SUBMISSION
   FORM_15_BID_DOCUMENT: { category: 'BID PREPARATION & SUBMISSION', order: 1 },
@@ -53,6 +54,7 @@ export const FORM_POPUP_METADATA_MAP: Record<string, FormPopupMetadata> = {
   FORM_31_BID_DOC_LTE: { category: 'BID PREPARATION & SUBMISSION', order: 3 },
   FORM_34_BID_DOC_STE: { category: 'BID PREPARATION & SUBMISSION', order: 4 },
   FORM_36_BID_DOC_ICB: { category: 'BID PREPARATION & SUBMISSION', order: 5 },
+  FORM_38_BID_DOC_GTE: { category: 'BID PREPARATION & SUBMISSION', order: 6 },
 
   // C. RFQ & Commercial
   FORM_09_RFQ: { category: 'RFQ & Commercial', order: 1 },
@@ -234,7 +236,7 @@ export const FORM_CATALOG: FormDefinition[] = [
     phaseId: 'phase-1',
     icon: 'pi pi-sync',
     description:
-      'Corrigendum amendment notices issued against ICB, Techno Commercial Tender, PAC Tender, EOI, PQB, LTE, or STE notices',
+      'Corrigendum amendment notices issued against GTE, ICB, Techno Commercial Tender, PAC Tender, EOI, PQB, LTE, or STE notices',
     apiEndpoint: '/api/v1/corrigendums',
     latestApiEndpoint: '/api/v1/corrigendums/latest',
     fields: [
@@ -1476,6 +1478,101 @@ export const FORM_CATALOG: FormDefinition[] = [
     },
     uploads: [{ key: 'upload_bid_document', label: 'Upload Bid Document', multiple: true }],
   },
+
+  // ── 37. GLOBAL TENDER ENQUIRY (GTE) ──────────────────────────────────────
+  {
+    id: 37,
+    formCode: 'FORM_37_GTE',
+    name: 'Global Tender Enquiry (GTE)',
+    category: 'Pre-Bidding & Tenders',
+    popupCategory: 'ENQUIRY & TENDER',
+    popupOrder: 10,
+    phaseId: 'phase-1',
+    icon: 'pi pi-globe',
+    description:
+      'Global tender enquiry (GTE) terms, submission deadlines, tender fee, EMD, delivery terms, and requirements',
+    apiEndpoint: '/api/v1/global-tender-enquiries',
+    latestApiEndpoint: '/api/v1/global-tender-enquiries/latest',
+    fields: [
+      { key: 'customer_name', label: 'Customer / Organization Name', type: 'text', required: true, colSpan: 2 },
+      { key: 'tender_title', label: 'Tender Title', type: 'text', required: true, colSpan: 2 },
+      { key: 'tender_no', label: 'Tender No.', type: 'text', required: true, colSpan: 2 },
+      { key: 'tender_issue_date', label: 'Tender Issue Date', type: 'date', colSpan: 2 },
+      { key: 'closing_date_time', label: 'Closing Date & Time', type: 'datetime', colSpan: 2 },
+      { key: 'opening_date_time', label: 'Opening Date & Time', type: 'datetime', colSpan: 2 },
+      { key: 'tender_fee', label: 'Tender Fee', type: 'currency', prefix: '₹', colSpan: 2 },
+      { key: 'emd', label: 'EMD', type: 'currency', hasCurrencySelect: true, colSpan: 2 },
+      {
+        key: 'mode_of_submission',
+        label: 'Mode of Submission',
+        type: 'select',
+        options: ['Online Portal', 'Physical Tender Box', 'Email Submission'],
+        colSpan: 2,
+      },
+      { key: 'validity', label: 'Validity', type: 'text', colSpan: 2 },
+      { key: 'delivery_terms', label: 'Delivery Terms', type: 'select', options: INCOTERMS_OPTIONS, colSpan: 1 },
+      { key: 'delivery_period', label: 'Delivery Period', type: 'text', colSpan: 1 },
+      { key: 'payment_terms', label: 'Payment Terms', type: 'text', colSpan: 1 },
+      { key: 'warranty_period', label: 'Warranty Period', type: 'select', options: WARRANTY_PERIOD_OPTIONS, colSpan: 1 },
+    ],
+    tableConfig: {
+      title: 'Requirements',
+      columns: [
+        { key: 'sr_no', label: 'Sr. No.', type: 'number', width: '80px' },
+        { key: 'description', label: 'Description', type: 'text' },
+        { key: 'unit', label: 'Unit', type: 'text', width: '120px' },
+        { key: 'quantity', label: 'Quantity', type: 'number', width: '120px' },
+      ],
+    },
+    uploads: [{ key: 'upload_tender_document', label: 'Upload Tender Document', multiple: true }],
+  },
+
+  // ── 38. BID DOCUMENT - GLOBAL TENDER ENQUIRY (GTE) ───────────────────────
+  {
+    id: 38,
+    formCode: 'FORM_38_BID_DOC_GTE',
+    name: 'Bid Document - Global Tender Enquiry (GTE)',
+    category: 'Pre-Bidding & Tenders',
+    popupCategory: 'BID PREPARATION & SUBMISSION',
+    popupOrder: 6,
+    phaseId: 'phase-1',
+    icon: 'pi pi-book',
+    description:
+      'Global tender enquiry (GTE) bid submission data, delivery terms, corrigendum, and material pricing',
+    apiEndpoint: '/api/v1/bid-document-gte',
+    latestApiEndpoint: '/api/v1/bid-document-gte/latest',
+    fields: [
+      { key: 'customer_name', label: 'Customer / Organization Name', type: 'text', required: true, colSpan: 2 },
+      { key: 'tender_title', label: 'Tender Title', type: 'text', required: true, colSpan: 2 },
+      { key: 'tender_no', label: 'Tender No.', type: 'text', required: true, colSpan: 1 },
+      { key: 'tender_issue_date', label: 'Tender Issue Date', type: 'date', colSpan: 1 },
+      { key: 'total_no_corrigendum_issued', label: 'Total No. Corrigendum Issued', type: 'number', colSpan: 1 },
+      { key: 'bid_submission_date', label: 'Bid Submission Date', type: 'date', colSpan: 1 },
+      { key: 'delivery_terms', label: 'Delivery Terms', type: 'select', options: INCOTERMS_OPTIONS, colSpan: 1 },
+      { key: 'delivery_period', label: 'Delivery Period', type: 'text', colSpan: 1 },
+      { key: 'bid_validity', label: 'Bid Validity', type: 'text', colSpan: 1 },
+      { key: 'payment_terms', label: 'Payment Terms', type: 'text', colSpan: 1 },
+      { key: 'warranty_period', label: 'Warranty Period', type: 'select', options: WARRANTY_PERIOD_OPTIONS, colSpan: 2 },
+      { key: 'gst_pct', label: 'GST (%)', type: 'number', suffix: '%', colSpan: 2 },
+    ],
+    tableConfig: {
+      title: 'Bid Materials/Services & Pricing',
+      autoCalculateTotal: true,
+      hasCurrencySelect: true,
+      quantityKey: 'quantity',
+      unitPriceKey: 'unit_price',
+      totalKey: 'total_amount',
+      columns: [
+        { key: 'sr_no', label: 'Sr. No.', type: 'number', width: '80px' },
+        { key: 'description', label: 'Description', type: 'text' },
+        { key: 'hsn_sac', label: 'HSN / SAC', type: 'text', width: '130px' },
+        { key: 'quantity', label: 'Quantity', type: 'number', width: '110px' },
+        { key: 'unit_price', label: 'Unit Price', type: 'currency', width: '130px' },
+        { key: 'total_amount', label: 'Total Amount', type: 'currency', width: '150px' },
+      ],
+    },
+    uploads: [{ key: 'upload_bid_document', label: 'Upload Bid Document', multiple: true }],
+  },
 ];
 
 /** Lookup map by canonical form code */
@@ -1534,6 +1631,7 @@ export const LEGACY_STEP_TO_FORM_CODE: Record<number, string> = {
  * down to base forms so ambiguous substrings like "pac" inside "packing" never match.
  */
 const LEGACY_STEP_NAME_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bbid\s*doc(?:ument)?\b.*\b(?:gte|global\s+tender)\b|\b(?:gte|global\s+tender)\b.*\bbid\s*doc(?:ument)?\b/i, 'FORM_38_BID_DOC_GTE'],
   [/\bbid\s*doc(?:ument)?\b.*\b(?:icb|international)\b|\b(?:icb|international)\b.*\bbid\s*doc(?:ument)?\b/i, 'FORM_36_BID_DOC_ICB'],
   [/\bbid\s*doc(?:ument)?\b.*\btechno[-\s]*commercial\b|\btechno[-\s]*commercial\b.*\bbid\b/i, 'FORM_29_BID_DOC_TECHNO_COMMERCIAL'],
   [/\bbid\s*doc(?:ument)?\b.*\b(?:ste|single\s+tender)\b/i, 'FORM_34_BID_DOC_STE'],
@@ -1542,6 +1640,7 @@ const LEGACY_STEP_NAME_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(?:bid\s*doc(?:ument)?|bid\s*submission)$/i, 'FORM_15_BID_DOCUMENT'],
   [/\bpurchase\s+order\b|\bpo\b/i, 'FORM_14_PURCHASE_ORDER'],
   [/\bcorrigendum\b/i, 'FORM_03_CORRIGENDUM'],
+  [/\b(?:global\s+tender(?:\s+enquiry)?|gte)\b/i, 'FORM_37_GTE'],
   [/\b(?:international\s+competitive\s+bidding|icb)\b/i, 'FORM_35_ICB'],
   [/\btechno[-\s]*commercial\b/i, 'FORM_30_TECHNO_COMMERCIAL_TENDER'],
   [/\bpac\s+tender\b|\bcustomer\s+tender\b|\bpac\b/i, 'FORM_13_PAC_TENDER'],
@@ -1629,4 +1728,37 @@ export function getFormPopupOrder(form: FormDefinition | string): number {
     return 99;
   }
   return form.popupOrder ?? FORM_POPUP_METADATA_MAP[form.formCode]?.order ?? 99;
+}
+
+/**
+ * Filters and sorts catalog forms for the Attach Form modal.
+ * The 'All' tab lists all forms in numerical sequence (`id` ascending),
+ * while specific category tabs preserve their configured `popupOrder`.
+ */
+export function filterAndSortCatalogForms(
+  forms: readonly FormDefinition[],
+  query: string,
+  category: string,
+): FormDefinition[] {
+  const q = query.toLowerCase().trim();
+  return forms
+    .filter((f) => {
+      const popupCat = getFormPopupCategory(f);
+      const matchCat =
+        category === 'All' ||
+        popupCat === category ||
+        f.category === category;
+      const matchQuery =
+        !q ||
+        f.name.toLowerCase().includes(q) ||
+        f.formCode.toLowerCase().includes(q) ||
+        f.description.toLowerCase().includes(q);
+      return matchCat && matchQuery;
+    })
+    .sort((a, b) => {
+      if (category === 'All') {
+        return a.id - b.id;
+      }
+      return getFormPopupOrder(a) - getFormPopupOrder(b);
+    });
 }

@@ -246,6 +246,8 @@ export const FORM_LATEST_API_ENDPOINTS: Readonly<Record<string, string>> = {
   FORM_34_BID_DOC_STE: '/api/v1/bid-document-ste/latest',
   FORM_35_ICB: '/api/v1/international-competitive-biddings/latest',
   FORM_36_BID_DOC_ICB: '/api/v1/bid-document-icb/latest',
+  FORM_37_GTE: '/api/v1/global-tender-enquiries/latest',
+  FORM_38_BID_DOC_GTE: '/api/v1/bid-document-gte/latest',
 };
 
 @Injectable({

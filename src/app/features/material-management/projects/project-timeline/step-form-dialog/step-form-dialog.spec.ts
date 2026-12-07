@@ -6070,7 +6070,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       expect(tableArray().controls[0].get('total_amount')?.value).toBe(10000);
     });
 
-    it('should probe all 5 Bid Document endpoints when existingSteps is empty and pick the latest with data', () => {
+    it('should probe all 6 Bid Document endpoints when existingSteps is empty and pick the latest with data', () => {
       const { comp, fg, tableArray } = setupNacComp();
       comp.existingSteps = () => [];
 
@@ -6093,7 +6093,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
 
       comp.loadForNac(true);
 
-      expect(mockFormApi.getLatestEntry).toHaveBeenCalledTimes(5);
+      expect(mockFormApi.getLatestEntry).toHaveBeenCalledTimes(6);
       expect(fg.get('gst_pct')?.value).toBe(18);
       expect(tableArray().controls.length).toBe(1);
       expect(tableArray().controls[0].get('description')?.value).toBe('ICB Generator');
@@ -6790,6 +6790,60 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       } finally {
         localStorage.removeItem('material-management.auth-session');
       }
+    });
+  });
+
+  describe('Form 37 (GTE) & Form 38 (Bid Document - GTE) Support', () => {
+    it('should enable currency selection for EMD in FORM_37_GTE and populate currency control', () => {
+      const comp = Object.create(StepFormDialog.prototype);
+      comp.resolvedDef = signal(null);
+      comp.formGroup = signal(new FormGroup({}));
+      comp.tableFormArray = signal(new FormArray<FormGroup>([]));
+      comp.uploadedFiles = signal([]);
+      comp.stepRemarks = signal([]);
+      comp.selectedCurrency = signal('INR');
+      comp.tableVersion = signal(0);
+      comp.formVersion = signal(0);
+      comp.isFormInvalid = signal(false);
+      comp.cdr = { markForCheck: vi.fn() };
+      comp.effectiveProjectTitle = () => '';
+      comp.effectiveCustomerName = () => '';
+      comp.effectiveSupplierName = () => '';
+
+      const gteDef = getFormDefinition('FORM_37_GTE')!;
+      const emdField = gteDef.fields.find((f) => f.key === 'emd')!;
+      expect(comp.hasCurrencySelection(gteDef)).toBe(true);
+      expect(comp.isCurrencyWithSelect(emdField)).toBe(true);
+
+      comp.populateForm(gteDef, { emd: 2500, currency: 'USD' }, []);
+      expect(comp.selectedCurrency()).toBe('USD');
+      expect(comp.formGroup().get('currency')?.value).toBe('USD');
+      expect(comp.formGroup().get('emd')?.value).toBe(2500);
+    });
+
+    it('should recognize FORM_38_BID_DOC_GTE for NAC and Purchase Order auto-patching', () => {
+      const comp = Object.create(StepFormDialog.prototype);
+      const gteBidStep: ProjectStep = {
+        id: 380,
+        project_id: 1,
+        step_number: 2,
+        step_name: 'Bid Document - Global Tender Enquiry (GTE)',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_38_BID_DOC_GTE',
+        data: { gst_pct: 18, items: [{ sr_no: 1, description: 'Valve', quantity: 2, unit_price: 100 }] },
+      };
+      comp.existingSteps = () => [gteBidStep];
+      comp.nacLinkedStep = () => gteBidStep;
+      comp.poLinkedStep = () => gteBidStep;
+
+      expect(comp.isNacSourceBidDocStep(gteBidStep)).toBe(true);
+      expect(comp.isBidDocGteStep(gteBidStep)).toBe(true);
+      expect(comp.isBidDocGteAvailable()).toBe(true);
+      expect(comp.getNacFetchButtonLabel()).toBe('Fetch from Bid Doc GTE');
+      expect(comp.getPoFetchButtonLabel()).toBe('Fetch from Bid Doc GTE');
     });
   });
 });

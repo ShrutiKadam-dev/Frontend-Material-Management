@@ -39,6 +39,7 @@ import { Customer } from '../../../core/models/customer.model';
 import { Supplier } from '../../../core/models/supplier.model';
 import { ProjectStep, ProjectStepRemark, StepStatus } from '../../../core/models/project-step.model';
 import {
+  filterAndSortCatalogForms,
   FORM_CATALOG,
   FORM_POPUP_CATEGORIES,
   FormDefinition,
@@ -47,7 +48,6 @@ import {
   FormTableColumn,
   getFormDefinition,
   getFormPopupCategory,
-  getFormPopupOrder,
   LEGACY_STEP_TO_FORM_CODE,
 } from '../../../core/constants/form-catalog';
 import {
@@ -215,35 +215,13 @@ export class DynamicStepForm implements OnInit {
     return list;
   });
 
-  protected readonly filteredCatalog = computed(() => {
-    const q = this.catalogSearch().toLowerCase().trim();
-    const cat = this.selectedCategory();
-    return this.allCatalogForms
-      .filter((f: FormDefinition) => {
-        const popupCat = getFormPopupCategory(f);
-        const matchCat =
-          cat === 'All' ||
-          popupCat === cat ||
-          f.category === cat;
-        const matchQuery =
-          !q ||
-          f.name.toLowerCase().includes(q) ||
-          f.formCode.toLowerCase().includes(q) ||
-          f.description.toLowerCase().includes(q);
-        return matchCat && matchQuery;
-      })
-      .sort((a, b) => {
-        if (cat !== 'All') {
-          return getFormPopupOrder(a) - getFormPopupOrder(b);
-        }
-        const catOrderA = FORM_POPUP_CATEGORIES.indexOf(getFormPopupCategory(a));
-        const catOrderB = FORM_POPUP_CATEGORIES.indexOf(getFormPopupCategory(b));
-        if (catOrderA !== catOrderB) {
-          return catOrderA - catOrderB;
-        }
-        return getFormPopupOrder(a) - getFormPopupOrder(b);
-      });
-  });
+  protected readonly filteredCatalog = computed(() =>
+    filterAndSortCatalogForms(
+      this.allCatalogForms,
+      this.catalogSearch(),
+      this.selectedCategory(),
+    ),
+  );
 
   protected clearCatalogSearch(): void {
     this.catalogSearch.set('');

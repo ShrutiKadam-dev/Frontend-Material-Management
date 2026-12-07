@@ -94,6 +94,8 @@ import { TechnoCommercialTenderService } from '../../../../../core/services/tech
 import { ProjectStepService } from '../../../../../core/services/project-step';
 
 const CORRIGENDUM_SOURCE_FORM_CODES = new Set([
+  'FORM_37_GTE',
+  'FORM_38_BID_DOC_GTE',
   'FORM_35_ICB',
   'FORM_36_BID_DOC_ICB',
   'FORM_30_TECHNO_COMMERCIAL_TENDER',
@@ -112,11 +114,14 @@ const NAC_SOURCE_FORM_CODES = new Set([
   'FORM_31_BID_DOC_LTE',
   'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
   'FORM_36_BID_DOC_ICB',
+  'FORM_38_BID_DOC_GTE',
   'FORM_15_BID_DOCUMENT',
 ]);
 
 const CORRIGENDUM_FETCH_BUTTON_LABELS: Readonly<Record<string, string>> = {
   FORM_03_CORRIGENDUM: 'Fetch from Latest Corrigendum',
+  FORM_38_BID_DOC_GTE: 'Fetch from Bid Doc GTE',
+  FORM_37_GTE: 'Fetch from GTE',
   FORM_36_BID_DOC_ICB: 'Fetch from Bid Doc ICB',
   FORM_35_ICB: 'Fetch from ICB',
   FORM_29_BID_DOC_TECHNO_COMMERCIAL: 'Fetch from Bid Doc Techno Commercial',
@@ -131,6 +136,8 @@ const CORRIGENDUM_FETCH_BUTTON_LABELS: Readonly<Record<string, string>> = {
 };
 
 const TENDER_SOURCE_WEIGHTS: Readonly<Record<string, number>> = {
+  FORM_38_BID_DOC_GTE: 65,
+  FORM_37_GTE: 60,
   FORM_36_BID_DOC_ICB: 55,
   FORM_35_ICB: 50,
   FORM_29_BID_DOC_TECHNO_COMMERCIAL: 45,
@@ -145,11 +152,13 @@ const TENDER_SOURCE_WEIGHTS: Readonly<Record<string, number>> = {
 };
 
 const CORRIGENDUM_REF_NAME_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\b(?:BID|DOC)\b.*\bGTE\b|\bGTE\b.*\b(?:BID|DOC)\b/i, 'Bid Document - Global Tender Enquiry (GTE)'],
   [/\b(?:BID|DOC)\b.*\bICB\b|\bICB\b.*\b(?:BID|DOC)\b/i, 'Bid Document - International Competitive Bidding (ICB)'],
   [/\b(?:BID|DOC)\b.*\b(?:TECHNO|COMMERCIAL)\b/i, 'Bid Document - Techno Commercial Tender'],
   [/\b(?:BID|DOC)\b.*\bSTE\b/i, 'Bid Document - Single Tender Enquiry (STE)'],
   [/\b(?:BID|DOC)\b.*\bLTE\b/i, 'Bid Document - Limited Tender Enquiry (LTE)'],
   [/\b(?:BID|DOC)\b.*\bPQB\b/i, 'Bid Document for PQB'],
+  [/\b(?:GTE|GLOBAL\s+TENDER)\b/i, 'Global Tender Enquiry (GTE)'],
   [/\b(?:ICB|INTERNATIONAL)\b/i, 'International Competitive Bidding (ICB)'],
   [/\b(?:TECHNO|COMMERCIAL)\b/i, 'Techno Commercial Tender'],
   [/\bPAC\b/i, 'PAC Tender'],
@@ -477,7 +486,7 @@ export class StepFormDialog {
     if (this.hasCorrigendumStep && this.hasCorrigendumStep()) {
       return 'Latest Corrigendum';
     }
-    return 'Preceding Tender Step (ICB / Techno Commercial / PAC / EOI / PQB / LTE / STE)';
+    return 'Preceding Tender Step (GTE / ICB / Techno Commercial / PAC / EOI / PQB / LTE / STE)';
   }
 
   readonly corrigendumSourceStepName = computed(() => this.getCorrigendumSourceStepName(this.corrigendumLinkedInfo()));
@@ -2627,6 +2636,10 @@ export class StepFormDialog {
     return resolveStepFormCode(s) === 'FORM_36_BID_DOC_ICB';
   }
 
+  isBidDocGteStep(s: ProjectStep | null | undefined): boolean {
+    return resolveStepFormCode(s) === 'FORM_38_BID_DOC_GTE';
+  }
+
   isGenericBidDocumentStep(s: ProjectStep | null | undefined): boolean {
     return resolveStepFormCode(s) === 'FORM_15_BID_DOCUMENT';
   }
@@ -2756,7 +2769,7 @@ export class StepFormDialog {
     if (target) {
       return this.formatBidDocDisplayName(target);
     }
-    return 'latest Bid Document (STE / LTE / Techno-Commercial / ICB / Bid Document)';
+    return 'latest Bid Document (STE / LTE / Techno-Commercial / ICB / GTE / Bid Document)';
   }
 
   getNacFetchButtonLabel(): string {
@@ -2771,6 +2784,8 @@ export class StepFormDialog {
         return 'Fetch from Techno-Commercial Bid';
       case 'FORM_36_BID_DOC_ICB':
         return 'Fetch from Bid Doc ICB';
+      case 'FORM_38_BID_DOC_GTE':
+        return 'Fetch from Bid Doc GTE';
       case 'FORM_15_BID_DOCUMENT':
       default:
         return 'Fetch from Bid Document';
@@ -2932,6 +2947,7 @@ export class StepFormDialog {
       'FORM_31_BID_DOC_LTE',
       'FORM_29_BID_DOC_TECHNO_COMMERCIAL',
       'FORM_36_BID_DOC_ICB',
+      'FORM_38_BID_DOC_GTE',
       'FORM_15_BID_DOCUMENT',
     ] as const;
 
@@ -2963,7 +2979,7 @@ export class StepFormDialog {
                 severity: 'warn',
                 summary: 'Bid Document Not Found',
                 detail:
-                  'No preceding Bid Document (STE, LTE, Techno-Commercial, ICB, or Bid Document) found for this project.',
+                  'No preceding Bid Document (STE, LTE, Techno-Commercial, ICB, GTE, or Bid Document) found for this project.',
               });
             }
           }
@@ -3391,6 +3407,14 @@ export class StepFormDialog {
     return false;
   }
 
+  isBidDocGteAvailable(): boolean {
+    const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
+    if (Array.isArray(inMemory) && inMemory.length > 0) {
+      return inMemory.some((s) => this.isBidDocGteStep(s));
+    }
+    return false;
+  }
+
   isGenericBidDocumentAvailable(): boolean {
     const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
     if (Array.isArray(inMemory) && inMemory.length > 0) {
@@ -3410,6 +3434,11 @@ export class StepFormDialog {
   isIcbTenderAvailable(): boolean {
     const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
     return Array.isArray(inMemory) && inMemory.some((s) => resolveStepFormCode(s) === 'FORM_35_ICB');
+  }
+
+  isGteTenderAvailable(): boolean {
+    const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
+    return Array.isArray(inMemory) && inMemory.some((s) => resolveStepFormCode(s) === 'FORM_37_GTE');
   }
 
   isPacTenderAvailable(): boolean {
@@ -3444,6 +3473,9 @@ export class StepFormDialog {
     if (this.isBidDocIcbAvailable() || this.isIcbTenderAvailable()) {
       return 'latest Bid Document - International Competitive Bidding (ICB)';
     }
+    if (this.isBidDocGteAvailable() || this.isGteTenderAvailable()) {
+      return 'latest Bid Document - Global Tender Enquiry (GTE)';
+    }
     if (this.isGenericBidDocumentAvailable() || this.isPacTenderAvailable()) {
       return 'latest Bid Document';
     }
@@ -3469,6 +3501,8 @@ export class StepFormDialog {
           return 'Fetch from Techno-Commercial Bid';
         case 'FORM_36_BID_DOC_ICB':
           return 'Fetch from Bid Doc ICB';
+        case 'FORM_38_BID_DOC_GTE':
+          return 'Fetch from Bid Doc GTE';
         case 'FORM_15_BID_DOCUMENT':
           return 'Fetch from Bid Document';
       }
@@ -3478,6 +3512,9 @@ export class StepFormDialog {
     }
     if (this.isBidDocIcbAvailable() || this.isIcbTenderAvailable()) {
       return 'Fetch from Bid Doc ICB';
+    }
+    if (this.isBidDocGteAvailable() || this.isGteTenderAvailable()) {
+      return 'Fetch from Bid Doc GTE';
     }
     if (this.isGenericBidDocumentAvailable() || this.isPacTenderAvailable()) {
       return 'Fetch from Bid Document';
@@ -3662,6 +3699,7 @@ export class StepFormDialog {
     if (
       canonicalCode === 'FORM_29_BID_DOC_TECHNO_COMMERCIAL' ||
       canonicalCode === 'FORM_36_BID_DOC_ICB' ||
+      canonicalCode === 'FORM_38_BID_DOC_GTE' ||
       canonicalCode === 'FORM_15_BID_DOCUMENT'
     ) {
       this.fetchFromBidDocForPurchaseOrder(pId, canonicalCode, availableBidDoc, showNotification);
@@ -3681,6 +3719,15 @@ export class StepFormDialog {
       this.fetchFromBidDocForPurchaseOrder(
         pId,
         'FORM_36_BID_DOC_ICB',
+        availableBidDoc,
+        showNotification,
+      );
+      return;
+    }
+    if (this.isBidDocGteAvailable() || this.isGteTenderAvailable()) {
+      this.fetchFromBidDocForPurchaseOrder(
+        pId,
+        'FORM_38_BID_DOC_GTE',
         availableBidDoc,
         showNotification,
       );
@@ -4641,6 +4688,8 @@ export class StepFormDialog {
   }
 
   private fetchLatestTenderViaForkJoin(pId: number, showNotification: boolean): void {
+    const gteBidDocDef = getFormDefinition('FORM_38_BID_DOC_GTE');
+    const gteDef = getFormDefinition('FORM_37_GTE');
     const icbBidDocDef = getFormDefinition('FORM_36_BID_DOC_ICB');
     const icbDef = getFormDefinition('FORM_35_ICB');
     const technoBidDocDef = getFormDefinition('FORM_29_BID_DOC_TECHNO_COMMERCIAL');
@@ -4658,6 +4707,8 @@ export class StepFormDialog {
       obs ? obs.pipe(timeout({ each: 3000, with: () => of(null) }), catchError(() => of(null))) : of(null);
 
     forkJoin({
+      gteBidDoc: wrapReq(gteBidDocDef ? this.formApiService.getLatestEntry(gteBidDocDef, pId) : undefined),
+      gte: wrapReq(gteDef ? this.formApiService.getLatestEntry(gteDef, pId) : undefined),
       icbBidDoc: wrapReq(icbBidDocDef ? this.formApiService.getLatestEntry(icbBidDocDef, pId) : undefined),
       icb: wrapReq(icbDef ? this.formApiService.getLatestEntry(icbDef, pId) : undefined),
       technoBidDoc: wrapReq(technoBidDocDef ? this.formApiService.getLatestEntry(technoBidDocDef, pId) : undefined),
@@ -4682,6 +4733,8 @@ export class StepFormDialog {
         }
 
         const candidates = [
+          results.gteBidDoc,
+          results.gte,
           results.icbBidDoc,
           results.icb,
           results.technoBidDoc,
@@ -4950,8 +5003,11 @@ export class StepFormDialog {
       stepRec['emd_amount'];
     let emdStr = '';
     if (rawEmd !== undefined && rawEmd !== null && rawEmd !== '') {
+      const emdCurrency = extractStepCurrencyCode(stepData);
+      const emdSym = emdCurrency ? getCurrencySymbol(emdCurrency) : '₹';
+      const emdLocale = emdSym === '₹' ? 'en-IN' : 'en-US';
       const numEmd = Number(rawEmd);
-      emdStr = !isNaN(numEmd) ? `₹ ${numEmd.toLocaleString('en-IN')}` : String(rawEmd);
+      emdStr = !isNaN(numEmd) ? `${emdSym} ${numEmd.toLocaleString(emdLocale)}` : String(rawEmd);
     }
     if (!emdStr) emdStr = getRowCorrVal(5, 'EMD');
 

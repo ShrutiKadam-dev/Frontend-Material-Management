@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  filterAndSortCatalogForms,
   FORM_CATALOG,
   FORM_CATALOG_MAP,
   FORM_POPUP_CATEGORIES,
@@ -10,10 +11,10 @@ import {
   resolveStepFormCode,
 } from './form-catalog';
 
-describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () => {
-  it('should contain 36 total forms in catalog', () => {
-    expect(FORM_CATALOG.length).toBe(36);
-    expect(FORM_CATALOG_MAP.size).toBeGreaterThanOrEqual(36);
+describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38)', () => {
+  it('should contain 38 total forms in catalog', () => {
+    expect(FORM_CATALOG.length).toBe(38);
+    expect(FORM_CATALOG_MAP.size).toBeGreaterThanOrEqual(38);
   });
 
   describe('Form 2: BID DOCUMENT FOR PQB', () => {
@@ -628,6 +629,133 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
     });
   });
 
+  describe('Form 37: GLOBAL TENDER ENQUIRY (GTE)', () => {
+    it('should be registered with code FORM_37_GTE and id 37', () => {
+      const def = getFormDefinition('FORM_37_GTE');
+      expect(def).toBeDefined();
+      expect(def?.id).toBe(37);
+      expect(def?.name).toBe('Global Tender Enquiry (GTE)');
+      expect(def?.category).toBe('Pre-Bidding & Tenders');
+      expect(def?.phaseId).toBe('phase-1');
+      expect(def?.apiEndpoint).toBe('/api/v1/global-tender-enquiries');
+      expect(def?.latestApiEndpoint).toBe('/api/v1/global-tender-enquiries/latest');
+      expect(getFormDefinition(37)).toEqual(def);
+    });
+
+    it('should have all 14 fields matching specification including EMD currency dropdown', () => {
+      const def = getFormDefinition(37)!;
+      const fieldKeys = def.fields.map((f) => f.key);
+      expect(fieldKeys).toEqual([
+        'customer_name',
+        'tender_title',
+        'tender_no',
+        'tender_issue_date',
+        'closing_date_time',
+        'opening_date_time',
+        'tender_fee',
+        'emd',
+        'mode_of_submission',
+        'validity',
+        'delivery_terms',
+        'delivery_period',
+        'payment_terms',
+        'warranty_period',
+      ]);
+
+      const customerField = def.fields.find((f) => f.key === 'customer_name');
+      expect(customerField?.required).toBe(true);
+
+      const tenderFee = def.fields.find((f) => f.key === 'tender_fee');
+      expect(tenderFee?.type).toBe('currency');
+      expect(tenderFee?.prefix).toBe('₹');
+
+      const emd = def.fields.find((f) => f.key === 'emd');
+      expect(emd?.type).toBe('currency');
+      expect(emd?.hasCurrencySelect).toBe(true);
+
+      const modeField = def.fields.find((f) => f.key === 'mode_of_submission');
+      expect(modeField?.type).toBe('select');
+      expect(modeField?.options).toEqual(['Online Portal', 'Physical Tender Box', 'Email Submission']);
+    });
+
+    it('should have table configuration for Requirements', () => {
+      const def = getFormDefinition(37)!;
+      expect(def.tableConfig).toBeDefined();
+      expect(def.tableConfig?.title).toBe('Requirements');
+
+      const colKeys = def.tableConfig?.columns.map((c) => c.key);
+      expect(colKeys).toEqual(['sr_no', 'description', 'unit', 'quantity']);
+    });
+
+    it('should configure upload for tender document', () => {
+      const def = getFormDefinition(37)!;
+      expect(def.uploads.length).toBeGreaterThan(0);
+      expect(def.uploads[0].key).toBe('upload_tender_document');
+      expect(def.uploads[0].label).toBe('Upload Tender Document');
+    });
+  });
+
+  describe('Form 38: BID DOCUMENT - GLOBAL TENDER ENQUIRY (GTE)', () => {
+    it('should be registered with code FORM_38_BID_DOC_GTE and id 38', () => {
+      const def = getFormDefinition('FORM_38_BID_DOC_GTE');
+      expect(def).toBeDefined();
+      expect(def?.id).toBe(38);
+      expect(def?.name).toBe('Bid Document - Global Tender Enquiry (GTE)');
+      expect(def?.category).toBe('Pre-Bidding & Tenders');
+      expect(def?.phaseId).toBe('phase-1');
+      expect(def?.apiEndpoint).toBe('/api/v1/bid-document-gte');
+      expect(def?.latestApiEndpoint).toBe('/api/v1/bid-document-gte/latest');
+      expect(getFormDefinition(38)).toEqual(def);
+    });
+
+    it('should have all 12 fields matching specification', () => {
+      const def = getFormDefinition(38)!;
+      const fieldKeys = def.fields.map((f) => f.key);
+      expect(fieldKeys).toEqual([
+        'customer_name',
+        'tender_title',
+        'tender_no',
+        'tender_issue_date',
+        'total_no_corrigendum_issued',
+        'bid_submission_date',
+        'delivery_terms',
+        'delivery_period',
+        'bid_validity',
+        'payment_terms',
+        'warranty_period',
+        'gst_pct',
+      ]);
+    });
+
+    it('should have table configuration for Bid Materials/Services & Pricing', () => {
+      const def = getFormDefinition(38)!;
+      expect(def.tableConfig).toBeDefined();
+      expect(def.tableConfig?.title).toBe('Bid Materials/Services & Pricing');
+      expect(def.tableConfig?.autoCalculateTotal).toBe(true);
+      expect(def.tableConfig?.hasCurrencySelect).toBe(true);
+      expect(def.tableConfig?.quantityKey).toBe('quantity');
+      expect(def.tableConfig?.unitPriceKey).toBe('unit_price');
+      expect(def.tableConfig?.totalKey).toBe('total_amount');
+
+      const colKeys = def.tableConfig?.columns.map((c) => c.key);
+      expect(colKeys).toEqual([
+        'sr_no',
+        'description',
+        'hsn_sac',
+        'quantity',
+        'unit_price',
+        'total_amount',
+      ]);
+    });
+
+    it('should configure upload for GTE bid document', () => {
+      const def = getFormDefinition(38)!;
+      expect(def.uploads.length).toBeGreaterThan(0);
+      expect(def.uploads[0].key).toBe('upload_bid_document');
+      expect(def.uploads[0].label).toBe('Upload Bid Document');
+    });
+  });
+
   describe('Insert Form Popup Six-Tab Categorisation', () => {
     it('should define the 6 specific popup categories in order', () => {
       expect(FORM_POPUP_CATEGORIES).toEqual([
@@ -640,8 +768,8 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       ]);
     });
 
-    it('should categorise all 36 forms under the six tabs with 0 unassigned', () => {
-      expect(FORM_CATALOG.length).toBe(36);
+    it('should categorise all 38 forms under the six tabs with 0 unassigned', () => {
+      expect(FORM_CATALOG.length).toBe(38);
       for (const form of FORM_CATALOG) {
         expect(form.popupCategory).toBeDefined();
         expect(FORM_POPUP_CATEGORIES).toContain(form.popupCategory);
@@ -649,16 +777,16 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       }
     });
 
-    describe('Tab A: ENQUIRY & TENDER (9 forms in order)', () => {
+    describe('Tab A: ENQUIRY & TENDER (10 forms in order)', () => {
       const enquiryTenderForms = FORM_CATALOG.filter(
         (f) => getFormPopupCategory(f) === 'ENQUIRY & TENDER',
       ).sort((a, b) => getFormPopupOrder(a) - getFormPopupOrder(b));
 
-      it('should have exactly 9 forms', () => {
-        expect(enquiryTenderForms.length).toBe(9);
+      it('should have exactly 10 forms', () => {
+        expect(enquiryTenderForms.length).toBe(10);
       });
 
-      it('should have forms in exact sequence: 1. Customer Query, 2. LTE, 3. STE, 4. PAC, 5. EOI, 6. ICB, 7. PQB, 8. Techno-Commercial, 9. Corrigendum', () => {
+      it('should have forms in exact sequence: 1. Customer Query, 2. LTE, 3. STE, 4. PAC, 5. EOI, 6. ICB, 7. PQB, 8. Techno-Commercial, 9. Corrigendum, 10. GTE', () => {
         expect(enquiryTenderForms[0].formCode).toBe('FORM_08_CUSTOMER_QUERY');
         expect(enquiryTenderForms[1].formCode).toBe('FORM_04_LTE');
         expect(enquiryTenderForms[2].formCode).toBe('FORM_33_STE');
@@ -668,6 +796,7 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
         expect(enquiryTenderForms[6].formCode).toBe('FORM_01_PQB');
         expect(enquiryTenderForms[7].formCode).toBe('FORM_30_TECHNO_COMMERCIAL_TENDER');
         expect(enquiryTenderForms[8].formCode).toBe('FORM_03_CORRIGENDUM');
+        expect(enquiryTenderForms[9].formCode).toBe('FORM_37_GTE');
       });
     });
 
@@ -677,13 +806,14 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       ).sort((a, b) => getFormPopupOrder(a) - getFormPopupOrder(b));
 
       it('should contain all bid document forms', () => {
-        expect(bidPrepForms.length).toBeGreaterThanOrEqual(5);
+        expect(bidPrepForms.length).toBeGreaterThanOrEqual(6);
         const codes = bidPrepForms.map((f) => f.formCode);
         expect(codes).toContain('FORM_15_BID_DOCUMENT');
         expect(codes).toContain('FORM_29_BID_DOC_TECHNO_COMMERCIAL');
         expect(codes).toContain('FORM_31_BID_DOC_LTE');
         expect(codes).toContain('FORM_34_BID_DOC_STE');
         expect(codes).toContain('FORM_36_BID_DOC_ICB');
+        expect(codes).toContain('FORM_38_BID_DOC_GTE');
       });
     });
 
@@ -770,6 +900,21 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       expect(po?.category).toBe('Supplier Orders & Invoices');
       expect(po?.popupCategory).toBe('ORDER MANAGEMENT');
     });
+
+    it('should sort All tab forms in sequential order (id 1 to 38) while keeping category tabs in popupOrder', () => {
+      const shuffled = [...FORM_CATALOG].reverse();
+      const allOrdered = filterAndSortCatalogForms(shuffled, '', 'All');
+      expect(allOrdered.map((f) => f.id)).toEqual(
+        Array.from({ length: FORM_CATALOG.length }, (_, idx) => idx + 1),
+      );
+      expect(allOrdered[0].formCode).toBe('FORM_01_PQB');
+      expect(allOrdered[allOrdered.length - 2].formCode).toBe('FORM_37_GTE');
+      expect(allOrdered[allOrdered.length - 1].formCode).toBe('FORM_38_BID_DOC_GTE');
+
+      const enquiryOrdered = filterAndSortCatalogForms(shuffled, '', 'ENQUIRY & TENDER');
+      expect(enquiryOrdered[0].formCode).toBe('FORM_08_CUSTOMER_QUERY');
+      expect(enquiryOrdered[enquiryOrdered.length - 1].formCode).toBe('FORM_37_GTE');
+    });
   });
 
   describe('resolveStepFormCode', () => {
@@ -805,6 +950,8 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
       expect(resolveStepFormCode({ step_name: 'Transportation Details', step_number: 12 })).toBe('FORM_21_TRANSPORTATION_DETAILS');
       expect(resolveStepFormCode({ step_name: 'National PQB' })).toBe('FORM_01_PQB');
       expect(resolveStepFormCode({ step_name: 'Bid Document - Pre-Qualification Bid' })).toBe('FORM_02_PQB_BID_DOCUMENT');
+      expect(resolveStepFormCode({ step_name: 'Global Tender Enquiry (GTE)' })).toBe('FORM_37_GTE');
+      expect(resolveStepFormCode({ step_name: 'Bid Document - GTE' })).toBe('FORM_38_BID_DOC_GTE');
       expect(resolveStepFormCode({ step_number: 8 })).toBe('FORM_14_PURCHASE_ORDER');
     });
 
@@ -818,6 +965,7 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36)', () 
         'FORM_31_BID_DOC_LTE',
         'FORM_34_BID_DOC_STE',
         'FORM_36_BID_DOC_ICB',
+        'FORM_38_BID_DOC_GTE',
       ];
 
       for (const code of currencyEnabledCodes) {

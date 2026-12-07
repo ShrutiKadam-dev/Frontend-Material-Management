@@ -42,11 +42,11 @@ import { formatDisplayDate } from '../../../../core/utils/date.utils';
 import { getCurrentUserFromStorage, serializeStepRemarks } from '../../../../core/utils/remark.utils';
 import { AppDatePipe } from '../../../../core/pipes/app-date.pipe';
 import {
+  filterAndSortCatalogForms,
   FORM_CATALOG,
   FORM_POPUP_CATEGORIES,
   FormDefinition,
   getFormPopupCategory,
-  getFormPopupOrder,
   resolveStepFormCode,
 } from '../../../../core/constants/form-catalog';
 import { StepFormDialog } from './step-form-dialog/step-form-dialog';
@@ -88,6 +88,8 @@ const STEP_DATE_LABELS: Readonly<Record<string, string | ((fallback: string) => 
   FORM_34_BID_DOC_STE: 'Submission Date',
   FORM_35_ICB: 'Closing Date',
   FORM_36_BID_DOC_ICB: 'Submission Date',
+  FORM_37_GTE: 'Closing Date',
+  FORM_38_BID_DOC_GTE: 'Submission Date',
 };
 
 export type TimelineStatusFilter = 'all' | 'completed' | 'in_progress' | 'pending';
@@ -237,35 +239,13 @@ export class ProjectTimeline implements OnInit {
   protected readonly stepToDelete = signal<ProjectStep | null>(null);
   protected readonly isDeletingStep = signal<boolean>(false);
 
-  protected readonly filteredCatalog = computed(() => {
-    const q = this.catalogSearch().toLowerCase().trim();
-    const cat = this.selectedCategory();
-    return this.allCatalogForms
-      .filter((f) => {
-        const popupCat = getFormPopupCategory(f);
-        const matchCat =
-          cat === 'All' ||
-          popupCat === cat ||
-          f.category === cat;
-        const matchQuery =
-          !q ||
-          f.name.toLowerCase().includes(q) ||
-          f.formCode.toLowerCase().includes(q) ||
-          f.description.toLowerCase().includes(q);
-        return matchCat && matchQuery;
-      })
-      .sort((a, b) => {
-        if (cat !== 'All') {
-          return getFormPopupOrder(a) - getFormPopupOrder(b);
-        }
-        const catOrderA = FORM_POPUP_CATEGORIES.indexOf(getFormPopupCategory(a));
-        const catOrderB = FORM_POPUP_CATEGORIES.indexOf(getFormPopupCategory(b));
-        if (catOrderA !== catOrderB) {
-          return catOrderA - catOrderB;
-        }
-        return getFormPopupOrder(a) - getFormPopupOrder(b);
-      });
-  });
+  protected readonly filteredCatalog = computed(() =>
+    filterAndSortCatalogForms(
+      this.allCatalogForms,
+      this.catalogSearch(),
+      this.selectedCategory(),
+    ),
+  );
 
   protected clearCatalogSearch(): void {
     this.catalogSearch.set('');
