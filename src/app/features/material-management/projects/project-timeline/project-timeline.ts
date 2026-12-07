@@ -90,6 +90,7 @@ const STEP_DATE_LABELS: Readonly<Record<string, string | ((fallback: string) => 
   FORM_36_BID_DOC_ICB: 'Submission Date',
   FORM_37_GTE: 'Closing Date',
   FORM_38_BID_DOC_GTE: 'Submission Date',
+  FORM_39_BID_DOC_EOI: 'Submission Date',
 };
 
 export type TimelineStatusFilter = 'all' | 'completed' | 'in_progress' | 'pending';

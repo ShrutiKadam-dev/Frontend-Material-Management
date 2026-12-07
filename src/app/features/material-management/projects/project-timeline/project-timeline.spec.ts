@@ -420,8 +420,8 @@ describe('ProjectTimeline getStepDate', () => {
   });
 
   describe('Attach Form Popup Categorisation', () => {
-    it('should have 38 catalog forms categorized under the 6 popup categories', () => {
-      expect(FORM_CATALOG.length).toBe(38);
+    it('should have 39 catalog forms categorized under the 6 popup categories', () => {
+      expect(FORM_CATALOG.length).toBe(39);
       expect(FORM_POPUP_CATEGORIES).toHaveLength(6);
     });
   });

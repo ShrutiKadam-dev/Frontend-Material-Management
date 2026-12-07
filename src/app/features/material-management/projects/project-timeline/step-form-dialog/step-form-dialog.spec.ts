@@ -6070,7 +6070,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       expect(tableArray().controls[0].get('total_amount')?.value).toBe(10000);
     });
 
-    it('should probe all 6 Bid Document endpoints when existingSteps is empty and pick the latest with data', () => {
+    it('should probe all 7 Bid Document endpoints when existingSteps is empty and pick the latest with data', () => {
       const { comp, fg, tableArray } = setupNacComp();
       comp.existingSteps = () => [];
 
@@ -6093,7 +6093,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
 
       comp.loadForNac(true);
 
-      expect(mockFormApi.getLatestEntry).toHaveBeenCalledTimes(6);
+      expect(mockFormApi.getLatestEntry).toHaveBeenCalledTimes(7);
       expect(fg.get('gst_pct')?.value).toBe(18);
       expect(tableArray().controls.length).toBe(1);
       expect(tableArray().controls[0].get('description')?.value).toBe('ICB Generator');
@@ -6796,6 +6796,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
   describe('Form 37 (GTE) & Form 38 (Bid Document - GTE) Support', () => {
     it('should enable currency selection for EMD in FORM_37_GTE and populate currency control', () => {
       const comp = Object.create(StepFormDialog.prototype);
+      comp.step = () => null;
       comp.resolvedDef = signal(null);
       comp.formGroup = signal(new FormGroup({}));
       comp.tableFormArray = signal(new FormArray<FormGroup>([]));
@@ -6844,6 +6845,75 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       expect(comp.isBidDocGteAvailable()).toBe(true);
       expect(comp.getNacFetchButtonLabel()).toBe('Fetch from Bid Doc GTE');
       expect(comp.getPoFetchButtonLabel()).toBe('Fetch from Bid Doc GTE');
+    });
+  });
+
+  describe('Form 39 (Bid Document - EOI) Support', () => {
+    it('should enable table currency selection for FORM_39_BID_DOC_EOI and populate form controls', () => {
+      const comp = Object.create(StepFormDialog.prototype);
+      comp.step = () => null;
+      comp.resolvedDef = signal(null);
+      comp.formGroup = signal(new FormGroup({}));
+      comp.tableFormArray = signal(new FormArray<FormGroup>([]));
+      comp.uploadedFiles = signal([]);
+      comp.stepRemarks = signal([]);
+      comp.selectedCurrency = signal('INR');
+      comp.tableVersion = signal(0);
+      comp.formVersion = signal(0);
+      comp.isFormInvalid = signal(false);
+      comp.cdr = { markForCheck: vi.fn() };
+      comp.effectiveProjectTitle = () => '';
+      comp.effectiveCustomerName = () => '';
+      comp.effectiveSupplierName = () => '';
+
+      const eoiBidDef = getFormDefinition('FORM_39_BID_DOC_EOI')!;
+      expect(comp.hasCurrencySelection(eoiBidDef)).toBe(true);
+
+      comp.populateForm(
+        eoiBidDef,
+        {
+          eoi_title: 'Solar Plant EOI',
+          eoi_no: 'EOI-2026-09',
+          eoi_date: '2026-12-01',
+          total_no_corrigendum_issued: 2,
+          bid_submission_date: '2026-12-10',
+          currency: 'USD',
+        },
+        [],
+      );
+      expect(comp.selectedCurrency()).toBe('USD');
+      expect(comp.formGroup().get('eoi_title')?.value).toBe('Solar Plant EOI');
+      expect(comp.formGroup().get('eoi_no')?.value).toBe('EOI-2026-09');
+      expect(comp.formGroup().get('total_no_corrigendum_issued')?.value).toBe(2);
+    });
+
+    it('should recognize FORM_39_BID_DOC_EOI for NAC and Purchase Order auto-patching', () => {
+      const comp = Object.create(StepFormDialog.prototype);
+      const eoiBidStep: ProjectStep = {
+        id: 390,
+        project_id: 1,
+        step_number: 2,
+        step_name: 'Bid Document - EOI',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_39_BID_DOC_EOI',
+        data: {
+          eoi_title: 'Solar Plant EOI',
+          items: [{ sr_no: 1, description: 'Inverter', hsn_sac: '8504', quantity: 2, unit_price: 500 }],
+        },
+      };
+      comp.existingSteps = () => [eoiBidStep];
+      comp.nacLinkedStep = () => eoiBidStep;
+      comp.poLinkedStep = () => eoiBidStep;
+
+      expect(comp.isNacSourceBidDocStep(eoiBidStep)).toBe(true);
+      expect(comp.isBidDocEoiStep(eoiBidStep)).toBe(true);
+      expect(comp.isBidDocEoiAvailable()).toBe(true);
+      expect(comp.hasBidDocData(eoiBidStep)).toBe(true);
+      expect(comp.getNacFetchButtonLabel()).toBe('Fetch from Bid Doc EOI');
+      expect(comp.getPoFetchButtonLabel()).toBe('Fetch from Bid Doc EOI');
     });
   });
 });

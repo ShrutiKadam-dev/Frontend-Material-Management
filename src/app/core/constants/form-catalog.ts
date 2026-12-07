@@ -55,6 +55,7 @@ export const FORM_POPUP_METADATA_MAP: Record<string, FormPopupMetadata> = {
   FORM_34_BID_DOC_STE: { category: 'BID PREPARATION & SUBMISSION', order: 4 },
   FORM_36_BID_DOC_ICB: { category: 'BID PREPARATION & SUBMISSION', order: 5 },
   FORM_38_BID_DOC_GTE: { category: 'BID PREPARATION & SUBMISSION', order: 6 },
+  FORM_39_BID_DOC_EOI: { category: 'BID PREPARATION & SUBMISSION', order: 7 },
 
   // C. RFQ & Commercial
   FORM_09_RFQ: { category: 'RFQ & Commercial', order: 1 },
@@ -1573,6 +1574,46 @@ export const FORM_CATALOG: FormDefinition[] = [
     },
     uploads: [{ key: 'upload_bid_document', label: 'Upload Bid Document', multiple: true }],
   },
+
+  // ── 39. BID DOCUMENT - EOI ───────────────────────────────────────────────
+  {
+    id: 39,
+    formCode: 'FORM_39_BID_DOC_EOI',
+    name: 'Bid Document - EOI',
+    category: 'Pre-Bidding & Tenders',
+    popupCategory: 'BID PREPARATION & SUBMISSION',
+    popupOrder: 7,
+    phaseId: 'phase-1',
+    icon: 'pi pi-book',
+    description:
+      'Expression of Interest (EOI) bid submission data, corrigendum count, and offered materials/services pricing',
+    apiEndpoint: '/api/v1/bid-document-eoi',
+    latestApiEndpoint: '/api/v1/bid-document-eoi/latest',
+    fields: [
+      { key: 'eoi_title', label: 'EOI Title', type: 'text', required: true, colSpan: 2 },
+      { key: 'eoi_no', label: 'EOI No.', type: 'text', required: true, colSpan: 2 },
+      { key: 'eoi_date', label: 'EOI Date', type: 'date', colSpan: 1 },
+      { key: 'total_no_corrigendum_issued', label: 'Total No. Corrigendum Issued', type: 'number', colSpan: 1 },
+      { key: 'bid_submission_date', label: 'Bid Submission Date', type: 'date', colSpan: 2 },
+    ],
+    tableConfig: {
+      title: 'Offered Materials/Services & Pricing',
+      autoCalculateTotal: true,
+      hasCurrencySelect: true,
+      quantityKey: 'quantity',
+      unitPriceKey: 'unit_price',
+      totalKey: 'total_amount',
+      columns: [
+        { key: 'sr_no', label: 'Sr. No.', type: 'number', width: '80px' },
+        { key: 'description', label: 'Description', type: 'text' },
+        { key: 'hsn_sac', label: 'HSN / SAC', type: 'text', width: '130px' },
+        { key: 'quantity', label: 'Quantity', type: 'number', width: '110px' },
+        { key: 'unit_price', label: 'Unit Price', type: 'currency', width: '130px' },
+        { key: 'total_amount', label: 'Total Amount', type: 'currency', width: '150px' },
+      ],
+    },
+    uploads: [{ key: 'upload_bid_document_eoi', label: 'Upload Bid Document - EOI', multiple: true }],
+  },
 ];
 
 /** Lookup map by canonical form code */
@@ -1632,6 +1673,7 @@ export const LEGACY_STEP_TO_FORM_CODE: Record<number, string> = {
  */
 const LEGACY_STEP_NAME_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bbid\s*doc(?:ument)?\b.*\b(?:gte|global\s+tender)\b|\b(?:gte|global\s+tender)\b.*\bbid\s*doc(?:ument)?\b/i, 'FORM_38_BID_DOC_GTE'],
+  [/\bbid\s*doc(?:ument)?\b.*\b(?:eoi|expression\s+of\s+interest)\b|\b(?:eoi|expression\s+of\s+interest)\b.*\bbid\s*doc(?:ument)?\b/i, 'FORM_39_BID_DOC_EOI'],
   [/\bbid\s*doc(?:ument)?\b.*\b(?:icb|international)\b|\b(?:icb|international)\b.*\bbid\s*doc(?:ument)?\b/i, 'FORM_36_BID_DOC_ICB'],
   [/\bbid\s*doc(?:ument)?\b.*\btechno[-\s]*commercial\b|\btechno[-\s]*commercial\b.*\bbid\b/i, 'FORM_29_BID_DOC_TECHNO_COMMERCIAL'],
   [/\bbid\s*doc(?:ument)?\b.*\b(?:ste|single\s+tender)\b/i, 'FORM_34_BID_DOC_STE'],
