@@ -444,7 +444,11 @@
                               [style.width]="(col.key === 'itemDescription' || col.key === 'description') ? 'auto' : (col.width || 'auto')"
                               [style.min-width]="col.width || 'auto'"
                               [style.text-align]="col.key === 'sr_no' ? 'center' : (col.type === 'number' || col.type === 'currency' ? 'right' : 'left')">
+                              @if (isCorrigendumEntry(entry) && col.key === 'as_per_tender_doc') {
+                              AS PER {{ (getCorrigendumBaselineSource(getTableItems(entry)[0]) || 'TENDER DOCUMENT').toUpperCase() }}
+                            } @else {
                               {{ col.label }}
+                            }
                             </th>
                           }
                         </tr>
@@ -722,11 +726,18 @@
                             scope="col"
                             pFrozenColumn
                             [frozen]="isFrozenColumn(col.key)"
-                            [style.width]="(col.key === 'as_per_tender_doc' || col.key === 'as_per_corrigendum') ? '46%' : (col.width || 'auto')"
-                            [style.min-width]="col.type === 'currency' ? '150px' : (col.key === 'description' ? '220px' : ((col.key === 'as_per_tender_doc' || col.key === 'as_per_corrigendum') ? '340px' : 'auto'))"
+                            [style.width]="(col.key === 'as_per_tender_doc' || col.key === 'as_per_corrigendum') ? (isCorrigendumEntry(entry) ? '36%' : '46%') : (col.width || 'auto')"
+                            [style.min-width]="col.type === 'currency' ? '150px' : (col.key === 'description' ? '220px' : ((col.key === 'as_per_tender_doc' || col.key === 'as_per_corrigendum') ? '260px' : 'auto'))"
                             [style.text-align]="col.key === 'sr_no' ? 'center' : (col.type === 'number' || col.type === 'currency' ? 'right' : 'left')">
-                            {{ col.label }}
+                            @if (isCorrigendumEntry(entry) && col.key === 'as_per_tender_doc') {
+                              AS PER {{ (getCorrigendumBaselineSource(getTableItems(entry)[0]) || 'TENDER DOCUMENT').toUpperCase() }}
+                            } @else {
+                              {{ col.label }}
+                            }
                           </th>
+                          @if (isCorrigendumEntry(entry) && col.key === 'sr_no') {
+                            <th scope="col" style="width: 22%; min-width: 180px;">Parameter / Field</th>
+                          }
                         }
                       </tr>
                     </ng-template>
@@ -741,17 +752,13 @@
                             [style.white-space]="col.type === 'currency' ? 'nowrap' : 'normal'"
                             [style.vertical-align]="isCorrigendumEntry(entry) ? 'top' : null">
                             @if (col.key === 'sr_no') {
-                              <span class="sr-badge-pill">{{ formatCellValue(item, col, itemIdx, entry) }}</span>
+                              <span class="sr-badge-pill">{{ isCorrigendumEntry(entry) ? (itemIdx + 1) : formatCellValue(item, col, itemIdx, entry) }}</span>
                             } @else if (isCorrigendumQuantityRow(item, itemIdx, entry) && (col.key === 'as_per_tender_doc' || col.key === 'as_per_corrigendum')) {
                               @let qtyRows = getCorrigendumQuantityRows(entry, item, col.key);
                               @let qtySource = col.key === 'as_per_tender_doc' ? getCorrigendumBaselineSource(item) : '';
                               <div class="corr-card-qty-wrap">
                                 <div class="corr-card-qty-caption">
-                                  <span class="corr-card-qty-label">QUANTITY / MATERIAL ITEMS</span>
                                   <div class="corr-card-caption-badges">
-                                    @if (qtySource) {
-                                      <span class="corr-card-source-pill">{{ qtySource }}</span>
-                                    }
                                     @if (qtyRows.length > 0) {
                                       <span class="corr-card-qty-count">{{ qtyRows.length }} {{ qtyRows.length === 1 ? 'item' : 'items' }}</span>
                                     }
@@ -816,14 +823,11 @@
                               @let corrVal = formatCorrigendumComparisonText(item, col, itemIdx, entry);
                               @let baselineSrc = col.key === 'as_per_tender_doc' ? getCorrigendumBaselineSource(item) : '';
                               <div class="corr-card-field-wrap">
-                                <div class="corr-card-qty-caption">
-                                  <span class="corr-card-qty-label">{{ getCorrigendumRowParameterLabel(item, itemIdx) }}</span>
-                                  @if (col.key === 'as_per_tender_doc' && baselineSrc) {
-                                    <span class="corr-card-source-pill">{{ baselineSrc }}</span>
-                                  } @else if (col.key === 'as_per_corrigendum' && corrVal !== '—') {
-                                    <span class="cqt-status-badge cqt-status-badge--modified">Amended</span>
-                                  }
-                                </div>
+                                @if (col.key === 'as_per_corrigendum' && corrVal !== '—') {
+                                  <div class="corr-card-qty-caption">
+                                    <span class="cqt-status-badge cqt-status-badge--modified">Updated</span>
+                                  </div>
+                                }
                                 @if (corrVal !== '—') {
                                   <span
                                     class="cell-desc-text"
@@ -856,6 +860,13 @@
                               </span>
                             }
                           </td>
+                          @if (isCorrigendumEntry(entry) && col.key === 'sr_no') {
+                            <td style="vertical-align: top;">
+                              <span class="corr-card-qty-label">
+                                {{ isCorrigendumQuantityRow(item, itemIdx, entry) ? 'QUANTITY / MATERIAL ITEMS' : getCorrigendumRowParameterLabel(item, itemIdx) }}
+                              </span>
+                            </td>
+                          }
                         }
                       </tr>
                     </ng-template>

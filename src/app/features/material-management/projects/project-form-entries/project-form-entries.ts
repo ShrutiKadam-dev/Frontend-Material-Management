@@ -986,8 +986,10 @@ export class ProjectFormEntries implements OnInit {
       const rawStructured =
         (data?.['corrigendum_quantity_items'] as unknown) ??
         (data?.['quantity_items'] as unknown) ??
+        (data?.['items'] as unknown) ??
         entryRec?.['corrigendum_quantity_items'] ??
-        entryRec?.['quantity_items'];
+        entryRec?.['quantity_items'] ??
+        entryRec?.['items'];
 
       if (Array.isArray(rawStructured)) {
         return docRows.length !== corrRows.length;
@@ -1029,6 +1031,11 @@ export class ProjectFormEntries implements OnInit {
     entry?: ProjectStep | null,
   ): boolean {
     if (!row || !this.isCorrigendumEntry(entry)) return false;
+    if ('description' in row || 'quantity' in row) {
+      const desc = String(row['description'] ?? '').trim();
+      const qty = row['quantity'];
+      if (desc || (qty !== null && qty !== undefined && qty !== '')) return true;
+    }
     if (!('as_per_tender_doc' in row) && !('as_per_corrigendum' in row)) return false;
     if (Number(row['sr_no']) === 3) return true;
     const docText = String(row['as_per_tender_doc'] ?? '');
@@ -1058,8 +1065,10 @@ export class ProjectFormEntries implements OnInit {
     const rawStructured =
       (data?.['corrigendum_quantity_items'] as unknown) ??
       (data?.['quantity_items'] as unknown) ??
+      (data?.['items'] as unknown) ??
       entryRec?.['corrigendum_quantity_items'] ??
-      entryRec?.['quantity_items'];
+      entryRec?.['quantity_items'] ??
+      entryRec?.['items'];
 
     if (Array.isArray(rawStructured) && rawStructured.length > 0) {
       const baselineDocRows = this.parseCorrigendumQuantityText(String(row['as_per_tender_doc'] ?? ''));
@@ -1601,15 +1610,18 @@ export class ProjectFormEntries implements OnInit {
     const entryCurrencySymbol = this.getEntryCurrencySymbol(entry);
     const entryCurrencyUnit = this.getEntryCurrencyUnit(entry);
 
-    const fieldsToRender: FormFieldDefinition[] = [...def.fields];
-    if (this.isCorrigendumEntry(entry)) {
-      const existingKeys = new Set(fieldsToRender.map((f) => f.key));
-      for (const extra of CORRIGENDUM_EXTRA_DISPLAY_FIELDS) {
-        if (!existingKeys.has(extra.key)) {
-          fieldsToRender.push(extra);
-        }
-      }
-    }
+    const corrigendumComparedKeys = new Set([
+      'closing_date_time',
+      'opening_date_time',
+      'tender_fee',
+      'emd',
+      'payment_terms',
+      'delivery_schedule',
+      'technical_specifications',
+    ]);
+    const fieldsToRender: FormFieldDefinition[] = this.isCorrigendumEntry(entry)
+      ? def.fields.filter((f) => !corrigendumComparedKeys.has(f.key))
+      : [...def.fields];
 
     for (const f of fieldsToRender) {
       let val = entryData[f.key];
