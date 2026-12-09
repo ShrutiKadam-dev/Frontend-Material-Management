@@ -5160,9 +5160,9 @@ export class StepFormDialog {
           original_description: desc,
           original_quantity: qtyNum,
           original_unit: unit,
-          corrigendum_description: desc,
-          corrigendum_quantity: qtyNum,
-          corrigendum_unit: unit,
+          corrigendum_description: '',
+          corrigendum_quantity: null,
+          corrigendum_unit: '',
           is_new: false,
         };
       });
@@ -5181,9 +5181,9 @@ export class StepFormDialog {
             original_description: desc,
             original_quantity: qty,
             original_unit: unit,
-            corrigendum_description: desc,
-            corrigendum_quantity: qty,
-            corrigendum_unit: unit,
+            corrigendum_description: '',
+            corrigendum_quantity: null,
+            corrigendum_unit: '',
             is_new: false,
           });
         });
@@ -5614,6 +5614,54 @@ export class StepFormDialog {
       this.syncCorrigendumQuantityToTableFormArray();
       this.formGroup()?.markAsDirty();
     }
+  }
+
+  reflectTenderToCorrigendum(): void {
+    const arr = this.tableFormArray();
+    if (arr) {
+      for (let i = 0; i < arr.controls.length; i++) {
+        const ctrl = arr.controls[i];
+        if (ctrl.get('sr_no')?.value === 3 || i === 2) continue;
+        const tenderVal = ctrl.get('as_per_tender_doc')?.value;
+        if (tenderVal !== undefined && tenderVal !== null && String(tenderVal).trim() !== '') {
+          ctrl.get('as_per_corrigendum')?.setValue(tenderVal);
+        }
+      }
+    }
+
+    if (typeof this.corrigendumQuantityItems === 'function' && typeof this.corrigendumQuantityItems.set === 'function') {
+      const items = this.corrigendumQuantityItems().map((item) => {
+        if (item.original_description && item.original_description !== '—') {
+          return {
+            ...item,
+            corrigendum_description: item.original_description,
+            corrigendum_quantity: item.original_quantity,
+            corrigendum_unit: item.original_unit || item.corrigendum_unit,
+          };
+        }
+        return item;
+      });
+      this.corrigendumQuantityItems.set(items);
+      this.syncCorrigendumQuantityToTableFormArray();
+    }
+
+    this.formGroup()?.markAsDirty();
+  }
+
+  copyOriginalItemToCorrigendum(index: number): void {
+    if (typeof this.corrigendumQuantityItems !== 'function' || typeof this.corrigendumQuantityItems.set !== 'function') return;
+    const items = [...this.corrigendumQuantityItems()];
+    const target = items[index];
+    if (!target || target.is_new || !target.original_description || target.original_description === '—') return;
+    items[index] = {
+      ...target,
+      corrigendum_description: target.original_description,
+      corrigendum_quantity: target.original_quantity,
+      corrigendum_unit: target.original_unit || target.corrigendum_unit,
+    };
+    this.corrigendumQuantityItems.set(items);
+    this.syncCorrigendumQuantityToTableFormArray();
+    this.formGroup()?.markAsDirty();
   }
 
   addCorrigendumItem(): void {

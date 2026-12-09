@@ -477,7 +477,15 @@
                             <span class="text-muted">—</span>
                             }
                           </td>
-                          <td class="col-action"></td>
+                          <td class="col-action">
+                            @if (!qItem.is_new && qItem.original_description && qItem.original_description !== '—') {
+                            <button type="button" class="copy-arrow-btn" (click)="copyOriginalItemToCorrigendum(qIdx)"
+                              pTooltip="Copy baseline item to Corrigendum" tooltipPosition="top"
+                              aria-label="Copy baseline item to Corrigendum">
+                              <i class="pi pi-arrow-right" aria-hidden="true"></i>
+                            </button>
+                            }
+                          </td>
                         </tr>
                         } @empty {
                         <tr class="empty-row">
@@ -500,15 +508,7 @@
                           <th class="col-desc">DESCRIPTION</th>
                           <th class="col-unit text-center">UNIT</th>
                           <th class="col-qty text-right">QUANTITY</th>
-                          <th class="col-action text-center">
-                            @if (corrigendumModifiedItemCount() > 0) {
-                            <button type="button" class="corr-head-icon-btn reset" (click)="resetAllCorrigendumItems()"
-                              pTooltip="Reset all items to baseline" tooltipPosition="top"
-                              aria-label="Reset all items to baseline">
-                              <i class="pi pi-undo"></i>
-                            </button>
-                            }
-                          </th>
+                          <th class="col-action text-center"></th>
                         </tr>
                       </thead>
                       <tbody>
@@ -535,13 +535,6 @@
                           </td>
                           <td class="col-action text-center">
                             <div class="row-actions">
-                              @if (isCorrigendumItemModified(qItem) && !qItem.is_new) {
-                              <button type="button" class="grid-act-icon revert" (click)="resetCorrigendumItem(qIdx)"
-                                pTooltip="Revert to baseline" tooltipPosition="top"
-                                [attr.aria-label]="'Revert item ' + (qIdx + 1)">
-                                <i class="pi pi-undo"></i>
-                              </button>
-                              }
                               <button type="button" class="grid-act-icon delete" (click)="removeCorrigendumItem(qIdx)"
                                 pTooltip="Remove item" tooltipPosition="top"
                                 [attr.aria-label]="'Remove item ' + (qIdx + 1)">
@@ -582,7 +575,7 @@
                     <textarea pTextarea formControlName="as_per_tender_doc" rows="2" readonly aria-readonly="true"
                       [attr.aria-label]="getCorrigendumParameterMeta(rIdx, rowGroup).title + ' as per tender document (read-only)'"
                       class="flat-clean-textarea baseline-field baseline-field--readonly"
-                      placeholder="As per tender document..."></textarea>
+                      [placeholder]="'No data in ' + corrigendumSourceStepName()"></textarea>
                     <button type="button" class="copy-arrow-btn" (click)="copyOriginalToCorrigendum(rIdx)"
                       pTooltip="Copy baseline value to Corrigendum" tooltipPosition="top"
                       aria-label="Copy to Corrigendum">

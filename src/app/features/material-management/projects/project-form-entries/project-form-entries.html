@@ -755,7 +755,6 @@
                               <span class="sr-badge-pill">{{ isCorrigendumEntry(entry) ? (itemIdx + 1) : formatCellValue(item, col, itemIdx, entry) }}</span>
                             } @else if (isCorrigendumQuantityRow(item, itemIdx, entry) && (col.key === 'as_per_tender_doc' || col.key === 'as_per_corrigendum')) {
                               @let qtyRows = getCorrigendumQuantityRows(entry, item, col.key);
-                              @let qtySource = col.key === 'as_per_tender_doc' ? getCorrigendumBaselineSource(item) : '';
                               <div class="corr-card-qty-wrap">
                                 <div class="corr-card-qty-caption">
                                   <div class="corr-card-caption-badges">
@@ -821,7 +820,6 @@
                               </div>
                             } @else if (isCorrigendumEntry(entry) && (col.key === 'as_per_tender_doc' || col.key === 'as_per_corrigendum')) {
                               @let corrVal = formatCorrigendumComparisonText(item, col, itemIdx, entry);
-                              @let baselineSrc = col.key === 'as_per_tender_doc' ? getCorrigendumBaselineSource(item) : '';
                               <div class="corr-card-field-wrap">
                                 @if (col.key === 'as_per_corrigendum' && corrVal !== '—') {
                                   <div class="corr-card-qty-caption">
