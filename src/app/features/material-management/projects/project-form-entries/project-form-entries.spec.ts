@@ -1849,36 +1849,200 @@ describe('ProjectFormEntries Component', () => {
       ]);
     });
 
-    it('should display clean Corrigendum fields and SR/Description/Unit/Quantity table for clean Corrigendum payloads', () => {
-      const entry = createCorrigendumEntry({
-        closing_date_time: '2026-12-10T12:31:00',
-        emd: '₹ 75,000',
-        items: [
-          {
-            sr_no: 1,
-            description: '3MM Colour Shift Security Thread for CWBN Paper',
-            unit: 'KM',
-            quantity: 830,
-          },
-        ],
-      });
+    it('should render clean Corrigendum payloads using FORM_CATALOG comparison columns against preceding tender baseline', () => {
+      const baseTender: ProjectStep = {
+        id: 201,
+        project_id: 21,
+        step_number: 1,
+        step_name: 'Limited Tender Enquiry (LTE)',
+        description: 'LTE',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_04_LTE',
+        data: {
+          tender_enquiry_no: 'PROCUREMENT OF 9,800 KG OF DUAL COLOUR',
+          bid_submission_due_date_time: '2026-12-10T14:00:00',
+          bid_opening_date_time: '2026-12-11T11:00:00',
+          emd: 50000,
+          items: [
+            {
+              sr_no: 1,
+              description: 'gdfg',
+              unit: null,
+              quantity: 345,
+            },
+          ],
+        },
+        remarks: [],
+      };
+
+      const entry: ProjectStep = {
+        ...createCorrigendumEntry({
+          corrigendum_no: '2',
+          against_ref_no: 'PROCUREMENT OF 9,800 KG OF DUAL COLOUR',
+          closing_date_time: '2026-12-15T15:13:00',
+          opening_date_time: '2026-12-22T15:13:00',
+          emd: '₹ 75,000',
+          items: [
+            {
+              sr_no: 1,
+              description: 'gdfg',
+              unit: 'DFGF',
+              quantity: 345,
+            },
+          ],
+        }),
+        project_id: 21,
+      };
 
       const comp = createComponent([entry], 'FORM_03_CORRIGENDUM');
+      comp.pipelineSteps = signal([baseTender]);
+      comp.baselineTenderStep = signal(null);
+
       const fields = comp.getDisplayFields(entry);
       expect(fields.some((f: any) => f.key === 'closing_date_time')).toBe(true);
       expect(fields.some((f: any) => f.key === 'emd' && f.value === '₹ 75,000')).toBe(true);
       expect(comp.getEntryTableColumns(entry).map((c: any) => c.key)).toEqual([
         'sr_no',
-        'description',
-        'unit',
-        'quantity',
+        'as_per_tender_doc',
+        'as_per_corrigendum',
       ]);
-      expect(comp.getTableItems(entry)).toEqual([
+
+      const rows = comp.getTableItems(entry);
+      expect(rows.map((r: any) => r['sr_no'])).toEqual([1, 2, 3, 5]);
+      expect(rows[0]['as_per_tender_doc']).toContain('10-12-2026');
+      expect(rows[0]['as_per_corrigendum']).toContain('15-12-2026');
+      expect(rows[3]['as_per_tender_doc']).toBe('₹ 50,000');
+      expect(rows[3]['as_per_corrigendum']).toBe('₹ 75,000');
+
+      const qtyRow = rows[2];
+      expect(comp.isCorrigendumQuantityRow(qtyRow, 2, entry)).toBe(true);
+      expect(comp.getCorrigendumQuantityRows(entry, qtyRow, 'as_per_tender_doc')).toEqual([
         {
           sr_no: 1,
-          description: '3MM Colour Shift Security Thread for CWBN Paper',
-          unit: 'KM',
-          quantity: 830,
+          description: 'gdfg',
+          unit: '',
+          quantity: 345,
+          isNew: false,
+          isModified: false,
+        },
+      ]);
+      expect(comp.getCorrigendumQuantityRows(entry, qtyRow, 'as_per_corrigendum')).toEqual([
+        {
+          sr_no: 1,
+          description: 'gdfg',
+          unit: 'DFGF',
+          quantity: 345,
+          isNew: false,
+          isModified: true,
+        },
+      ]);
+    });
+
+    it('should compare Corrigendum #2 against cumulative changes from base tender and Corrigendum #1', () => {
+      const baseTender: ProjectStep = {
+        id: 10,
+        project_id: 21,
+        step_number: 1,
+        step_name: 'National Pre-Qualification Bid (PQB)',
+        description: 'PQB',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_01_PQB',
+        data: {
+          pqb_closing_date_time: '2026-12-10T10:00:00',
+          pqb_opening_date_time: '2026-12-11T10:00:00',
+          items: [
+            { sr_no: 1, description: 'gdfg', unit: null, quantity: 345 },
+          ],
+        },
+        remarks: [],
+      };
+
+      const corr1: ProjectStep = {
+        ...createCorrigendumEntry({
+          corrigendum_no: '1',
+          closing_date_time: '2026-12-14T12:00:00',
+          items: [
+            { sr_no: 1, description: 'gdfg', unit: 'Unit', quantity: 345 },
+          ],
+        }),
+        id: 301,
+        project_id: 21,
+      };
+
+      const corr2: ProjectStep = {
+        ...createCorrigendumEntry({
+          corrigendum_no: '2',
+          closing_date_time: '2026-12-15T15:13:00',
+          opening_date_time: '2026-12-22T15:13:00',
+          items: [
+            { sr_no: 1, description: 'gdfg', unit: 'DFGF', quantity: 345 },
+          ],
+        }),
+        id: 302,
+        project_id: 21,
+      };
+
+      const comp = createComponent([corr2, corr1], 'FORM_03_CORRIGENDUM');
+      comp.pipelineSteps = signal([baseTender]);
+      comp.baselineTenderStep = signal(null);
+
+      const corr2Rows = comp.getTableItems(corr2);
+      expect(corr2Rows.map((r: any) => r['sr_no'])).toEqual([1, 2, 3]);
+
+      // Closing date came from Corrigendum #1; Opening date came from PQB
+      expect(corr2Rows[0]['as_per_tender_doc']).toContain('14-12-2026');
+      expect(comp.getCorrigendumBaselineSource(corr2Rows[0])).toBe('Corrigendum #1');
+      expect(corr2Rows[1]['as_per_tender_doc']).toContain('11-12-2026');
+      expect(comp.getCorrigendumBaselineSource(corr2Rows[1])).toBe('PQB');
+
+      // Quantity unit came from Corrigendum #1 ('Unit') and updated to 'DFGF' in Corrigendum #2
+      const qtyRow = corr2Rows[2];
+      expect(comp.getCorrigendumBaselineSource(qtyRow)).toBe('Corrigendum #1');
+      expect(comp.getCorrigendumQuantityRows(corr2, qtyRow, 'as_per_tender_doc')[0].unit).toBe('Unit');
+      expect(comp.getCorrigendumQuantityRows(corr2, qtyRow, 'as_per_corrigendum')[0].unit).toBe('DFGF');
+    });
+
+    it('should mark clean Corrigendum items as New when no baseline tender step exists', () => {
+      const entry = createCorrigendumEntry({
+        corrigendum_no: '1',
+        closing_date_time: '2026-12-15T15:13:00',
+        items: [
+          { sr_no: 1, description: 'gdfg', unit: 'DFGF', quantity: 345 },
+        ],
+      });
+
+      const comp = createComponent([entry], 'FORM_03_CORRIGENDUM');
+      comp.pipelineSteps = signal([]);
+      comp.baselineTenderStep = signal(null);
+
+      const rows = comp.getTableItems(entry);
+      expect(rows.map((r: any) => r['sr_no'])).toEqual([1, 3]);
+      expect(rows[0]['as_per_tender_doc']).toBe('');
+      expect(rows[0]['as_per_corrigendum']).toContain('15-12-2026');
+
+      const qtyRow = rows[1];
+      expect(comp.getCorrigendumQuantityRows(entry, qtyRow, 'as_per_tender_doc')).toEqual([
+        {
+          sr_no: 1,
+          description: '—',
+          unit: '',
+          quantity: null,
+          isNew: true,
+          isModified: false,
+        },
+      ]);
+      expect(comp.getCorrigendumQuantityRows(entry, qtyRow, 'as_per_corrigendum')).toEqual([
+        {
+          sr_no: 1,
+          description: 'gdfg',
+          unit: 'DFGF',
+          quantity: 345,
+          isNew: true,
+          isModified: true,
         },
       ]);
     });

@@ -2036,6 +2036,48 @@
   width: 100%;
 }
 
+.corr-card-field-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 240px;
+  width: 100%;
+}
+
+.corr-card-caption-badges {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.corr-card-source-pill {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  color: #334155;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 1px 8px;
+}
+
+.corr-prev-val {
+  color: #475569;
+  font-weight: 500;
+}
+
+.corr-new-val {
+  color: #0f172a;
+  font-weight: 650;
+}
+
+.corr-empty-val {
+  color: #64748b;
+  font-size: 0.78rem;
+  font-style: italic;
+}
+
 .corr-card-qty-caption {
   align-items: center;
   display: flex;

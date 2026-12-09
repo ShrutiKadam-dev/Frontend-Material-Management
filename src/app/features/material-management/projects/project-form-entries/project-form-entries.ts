@@ -21,7 +21,7 @@ import { Project } from '../../../../core/models/project.model';
 import { Customer } from '../../../../core/models/customer.model';
 import { Supplier } from '../../../../core/models/supplier.model';
 import { ProjectStep, ProjectStepRemark, StepStatus } from '../../../../core/models/project-step.model';
-import { FormDefinition, FormFieldDefinition, FormTableColumn, FORM_CATALOG, getFormDefinition, LEGACY_STEP_TO_FORM_CODE } from '../../../../core/constants/form-catalog';
+import { FormDefinition, FormFieldDefinition, FormTableColumn, FORM_CATALOG, getFormDefinition, LEGACY_STEP_TO_FORM_CODE, resolveStepFormCode } from '../../../../core/constants/form-catalog';
 import {
   getCurrencySymbol,
   getQuotationCurrencySymbol,
@@ -63,6 +63,19 @@ import { DocumentPreviewController } from '../../../../shared/components/documen
 import { HorizontalScrollClassDirective } from '../../../../shared/directives/horizontal-scroll-class.directive';
 import { AttachmentItem } from '../../../../core/models/attachment.model';
 import { AttachmentService, normalizeAttachmentItem } from '../../../../core/services/attachment';
+import {
+  buildCorrigendumBaselineBeforeEntry,
+  buildCorrigendumComparisonRowsForEntry,
+  CORRIGENDUM_BASELINE_SOURCE_KEY,
+  CORRIGENDUM_CURR_QTY_KEY,
+  CORRIGENDUM_DOC_QTY_KEY,
+  CORRIGENDUM_PARAM_LABEL_KEY,
+  CORRIGENDUM_ROW_LABELS,
+  CORRIGENDUM_SOURCE_FORM_CODES,
+  CorrigendumCardQuantityRow,
+  resolveBaseTenderStep,
+  stripCorrigendumRowPrefix,
+} from './corrigendum-comparison.utils';
 
 const FROZEN_TABLE_COLUMN_KEYS = new Set([
   'sr_no',
@@ -89,14 +102,7 @@ export interface EntryDisplayField {
   isDate?: boolean;
 }
 
-export interface CorrigendumCardQuantityRow {
-  sr_no: number;
-  description: string;
-  unit: string;
-  quantity: number | null;
-  isModified?: boolean;
-  isNew?: boolean;
-}
+export type { CorrigendumCardQuantityRow };
 
 export type { CostSheetColumnTotals, CostSheetGlobalParams };
 
@@ -122,13 +128,6 @@ export interface CostSheetParamRow {
  * Canonical column definitions for Cost Sheet calculated breakdown (`output.items`).
  * Keys match the backend `CostSheetOutputItem` camelCase contract directly with no key translation.
  */
-export const CORRIGENDUM_MATERIAL_CARD_COLUMNS: FormTableColumn[] = [
-  { key: 'sr_no', label: 'Sr. No.', type: 'number', width: '70px' },
-  { key: 'description', label: 'Description', type: 'text' },
-  { key: 'unit', label: 'Unit', type: 'text', width: '110px' },
-  { key: 'quantity', label: 'Quantity', type: 'number', width: '110px' },
-];
-
 const CORRIGENDUM_EXTRA_DISPLAY_FIELDS: FormFieldDefinition[] = [
   { key: 'closing_date_time', label: 'Closing Date & Time', type: 'datetime', colSpan: 2 },
   { key: 'opening_date_time', label: 'Opening Date & Time', type: 'datetime', colSpan: 2 },
@@ -234,6 +233,7 @@ export class ProjectFormEntries implements OnInit {
   readonly supplier = signal<Supplier | null>(null);
   readonly allSteps = signal<ProjectStep[]>([]);
   readonly pipelineSteps = signal<ProjectStep[]>([]);
+  readonly baselineTenderStep = signal<ProjectStep | null>(null);
   readonly dialogExistingSteps = computed<ProjectStep[]>(() => {
     const pipeline = this.pipelineSteps();
     return pipeline.length > 0 ? pipeline : this.allSteps();
@@ -513,19 +513,25 @@ export class ProjectFormEntries implements OnInit {
       this.projectStepService && typeof this.projectStepService.getSteps === 'function'
         ? this.projectStepService.getSteps(projectId).pipe(catchError(() => of([] as ProjectStep[])))
         : of([] as ProjectStep[]);
+    const latestTender$ =
+      def.formCode === 'FORM_03_CORRIGENDUM' &&
+      typeof this.formApiService.getLatestTenderForCorrigendum === 'function'
+        ? this.formApiService.getLatestTenderForCorrigendum(projectId).pipe(catchError(() => of(null)))
+        : of(null);
 
     // Load project metadata, form entries, and project pipeline steps in parallel without waterfalls
     forkJoin({
       project: this.projectService.getProjectById(projectId).pipe(catchError(() => of(null))),
       steps: entries$,
       pipelineSteps: pipelineSteps$,
+      latestTender: latestTender$,
     })
       .pipe(
         this.safeUntilDestroyed(),
         finalize(() => this.loading.set(false)),
       )
       .subscribe({
-        next: ({ project, steps, pipelineSteps }) => {
+        next: ({ project, steps, pipelineSteps, latestTender }) => {
           if (project) {
             this.project.set(project);
             this.loadCustomerAndSupplier(project);
@@ -534,10 +540,42 @@ export class ProjectFormEntries implements OnInit {
           }
           this.allSteps.set(steps || []);
           this.pipelineSteps?.set?.(pipelineSteps || []);
+          this.baselineTenderStep?.set?.(latestTender ?? null);
+
+          if (def.formCode === 'FORM_03_CORRIGENDUM' && !latestTender) {
+            this.resolveCorrigendumBaselineFallback(projectId, pipelineSteps || []);
+          }
         },
         error: () => {
           this.error.set('Could not load form entries for this project.');
         },
+      });
+  }
+
+  private resolveCorrigendumBaselineFallback(projectId: number, pipelineSteps: ProjectStep[]): void {
+    if (typeof this.formApiService?.getLatestEntry !== 'function') return;
+    const candidate =
+      resolveBaseTenderStep(pipelineSteps, null) ||
+      [...pipelineSteps]
+        .reverse()
+        .find((s) => {
+          const code = resolveStepFormCode(s);
+          return Boolean(code && CORRIGENDUM_SOURCE_FORM_CODES.has(code));
+        });
+    const code = candidate ? resolveStepFormCode(candidate) : undefined;
+    const tenderDef = code ? getFormDefinition(code) : undefined;
+    if (!tenderDef?.apiEndpoint) return;
+
+    this.formApiService
+      .getLatestEntry(tenderDef, projectId)
+      .pipe(
+        this.safeUntilDestroyed(),
+        catchError(() => of(null)),
+      )
+      .subscribe((step) => {
+        if (step) {
+          this.baselineTenderStep?.set?.(step);
+        }
       });
   }
 
@@ -998,21 +1036,6 @@ export class ProjectFormEntries implements OnInit {
     return /^QUANTITY:\s*\(TABLE\)/i.test(docText) || /^QUANTITY:\s*\(TABLE\)/i.test(corrText);
   }
 
-  private isCorrigendumMaterialItemList(entry: ProjectStep): boolean {
-    if (!this.isCorrigendumEntry(entry)) return false;
-    const data = this.getNormalizedEntryData(entry);
-    const entryRec = entry as unknown as Record<string, unknown>;
-    const raw = (Array.isArray(data?.['items'])
-      ? data['items']
-      : Array.isArray(entryRec['items'])
-        ? entryRec['items']
-        : []) as Array<Record<string, unknown>>;
-    return (
-      raw.length > 0 &&
-      raw.every((r) => r && !('as_per_tender_doc' in r) && !('as_per_corrigendum' in r))
-    );
-  }
-
   getCorrigendumQuantityRows(
     entry: ProjectStep,
     row: Record<string, unknown>,
@@ -1020,6 +1043,14 @@ export class ProjectFormEntries implements OnInit {
   ): CorrigendumCardQuantityRow[] {
     if (colKey !== 'as_per_tender_doc' && colKey !== 'as_per_corrigendum') {
       return [];
+    }
+
+    const precomputed =
+      colKey === 'as_per_tender_doc'
+        ? row?.[CORRIGENDUM_DOC_QTY_KEY]
+        : row?.[CORRIGENDUM_CURR_QTY_KEY];
+    if (Array.isArray(precomputed)) {
+      return precomputed as CorrigendumCardQuantityRow[];
     }
 
     const data = this.getNormalizedEntryData(entry);
@@ -1276,6 +1307,37 @@ export class ProjectFormEntries implements OnInit {
     return FROZEN_TABLE_COLUMN_KEYS.has(colKey);
   }
 
+  getCorrigendumRowParameterLabel(row: Record<string, unknown>, rowIndex: number): string {
+    const explicit = row?.[CORRIGENDUM_PARAM_LABEL_KEY];
+    if (typeof explicit === 'string' && explicit.trim()) {
+      return explicit.trim();
+    }
+    const srNo = Number(row?.['sr_no']) || rowIndex + 1;
+    return CORRIGENDUM_ROW_LABELS[srNo] || `Parameter #${srNo}`;
+  }
+
+  getCorrigendumBaselineSource(row: Record<string, unknown>): string {
+    const src = row?.[CORRIGENDUM_BASELINE_SOURCE_KEY];
+    return typeof src === 'string' ? src.trim() : '';
+  }
+
+  formatCorrigendumComparisonText(
+    row: Record<string, unknown>,
+    col: FormTableColumn,
+    rowIndex: number,
+    entry: ProjectStep,
+  ): string {
+    const srNo = Number(row?.['sr_no']) || rowIndex + 1;
+    const rawVal = row?.[col.key];
+    if (rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '') {
+      const cleaned = stripCorrigendumRowPrefix(srNo, rawVal);
+      if (cleaned) return cleaned;
+    }
+    const formatted = this.formatCellValue(row, col, rowIndex, entry);
+    if (formatted === '—') return '—';
+    return stripCorrigendumRowPrefix(srNo, formatted) || '—';
+  }
+
   getEntryTableColumns(entry: ProjectStep): FormTableColumn[] {
     if (this.isCostSheetEntry(entry)) {
       if (this.getCostSheetOutputItems(entry).length > 0) {
@@ -1284,9 +1346,6 @@ export class ProjectFormEntries implements OnInit {
       const defCols =
         typeof this.formDefinition === 'function' ? this.formDefinition()?.tableConfig?.columns : undefined;
       return defCols && defCols.length > 0 ? defCols : COST_SHEET_CARD_COLUMNS;
-    }
-    if (this.isCorrigendumMaterialItemList(entry)) {
-      return CORRIGENDUM_MATERIAL_CARD_COLUMNS;
     }
     const def = this.formDefinition();
     const baseCols =
@@ -1399,6 +1458,7 @@ export class ProjectFormEntries implements OnInit {
   }
 
   calculateTableTotal(entry: ProjectStep): number | null {
+    if (this.isCorrigendumEntry(entry)) return null;
     const items = this.getTableItems(entry);
     if (!items.length) return null;
 
@@ -1802,8 +1862,48 @@ export class ProjectFormEntries implements OnInit {
     }
 
     const nonEmptyRows = raw.filter((r) => !isTableRowEmpty(r));
-    if (this.isCorrigendumEntry(entry) && !this.isCorrigendumMaterialItemList(entry)) {
-      return nonEmptyRows.filter((row, idx) => this.isCorrigendumRowUpdated(entry, row, idx));
+    if (this.isCorrigendumEntry(entry)) {
+      const hasComparisonRows = nonEmptyRows.some(
+        (r) => r && ('as_per_tender_doc' in r || 'as_per_corrigendum' in r),
+      );
+      const allCorrEntries = typeof this.entries === 'function' ? this.entries() : [];
+      const pipelineSteps = typeof this.pipelineSteps === 'function' ? this.pipelineSteps() : [];
+      const latestTender = typeof this.baselineTenderStep === 'function' ? this.baselineTenderStep() : null;
+      const baseline = buildCorrigendumBaselineBeforeEntry(
+        entry,
+        allCorrEntries,
+        pipelineSteps,
+        latestTender,
+      );
+
+      if (hasComparisonRows) {
+        const baselineRowsBySr = new Map<number, Record<string, unknown>>();
+        for (const synth of buildCorrigendumComparisonRowsForEntry(entry, baseline)) {
+          baselineRowsBySr.set(Number(synth['sr_no']), synth);
+        }
+
+        return nonEmptyRows
+          .filter((row, idx) => this.isCorrigendumRowUpdated(entry, row, idx))
+          .map((row, idx) => {
+            const srNo = Number(row['sr_no']) || idx + 1;
+            const synth = baselineRowsBySr.get(srNo);
+            const existingDoc = stripCorrigendumRowPrefix(srNo, row['as_per_tender_doc']);
+            if (!existingDoc && synth && !this.isCorrigendumQuantityRow(row, idx, entry)) {
+              return {
+                ...row,
+                as_per_tender_doc: synth['as_per_tender_doc'],
+                [CORRIGENDUM_PARAM_LABEL_KEY]: this.getCorrigendumRowParameterLabel(row, idx),
+                [CORRIGENDUM_BASELINE_SOURCE_KEY]: synth[CORRIGENDUM_BASELINE_SOURCE_KEY] || '',
+              };
+            }
+            return {
+              ...row,
+              [CORRIGENDUM_PARAM_LABEL_KEY]: this.getCorrigendumRowParameterLabel(row, idx),
+            };
+          });
+      }
+
+      return buildCorrigendumComparisonRowsForEntry(entry, baseline);
     }
     return nonEmptyRows;
   }

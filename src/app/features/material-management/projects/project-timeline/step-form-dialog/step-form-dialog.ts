@@ -5358,17 +5358,32 @@ export class StepFormDialog {
     for (const spec of templateSpecs) {
       const existingMatch = existingRows.find((r) => Number(r['sr_no']) === spec.sr_no) || existingRows[spec.sr_no - 1];
 
-      // AS PER EOI/PQB/TENDER DOCUMENT column data
-      const docData = spec.val ? `${spec.header} ${spec.val}`.trim() : spec.header;
-
-      // AS PER CORRIGENDUM column data (preserve user edits if they entered anything beyond the header, or initialize with header)
-      let corrData = spec.header;
-      if (existingMatch && existingMatch['as_per_corrigendum']) {
-        const existingVal = String(existingMatch['as_per_corrigendum']).trim();
-        if (existingVal && existingVal !== spec.header) {
-          corrData = existingVal;
+      if (spec.sr_no === 3) {
+        const docData = spec.val ? `${spec.header} ${spec.val}`.trim() : spec.header;
+        let corrData = spec.header;
+        if (existingMatch && existingMatch['as_per_corrigendum']) {
+          const existingVal = String(existingMatch['as_per_corrigendum']).trim();
+          if (existingVal && existingVal !== spec.header) {
+            corrData = existingVal;
+          }
         }
+        rowsArray.push(
+          this.createTableRowGroup(def, {
+            sr_no: spec.sr_no,
+            as_per_tender_doc: docData,
+            as_per_corrigendum: corrData,
+          }),
+        );
+        continue;
       }
+
+      // AS PER EOI/PQB/TENDER DOCUMENT column data (value only, without field title prefix)
+      const docData = (spec.val || '').trim();
+
+      // AS PER CORRIGENDUM column data (preserve user edits without field title prefix, or leave empty)
+      const corrData = existingMatch
+        ? this.stripCorrigendumHeaderPrefix(spec.sr_no, existingMatch['as_per_corrigendum'])
+        : '';
 
       rowsArray.push(
         this.createTableRowGroup(def, {
@@ -5727,8 +5742,10 @@ export class StepFormDialog {
     const fields: Record<string, unknown> = {};
 
     for (const spec of CORRIGENDUM_SPEC_FIELD_MAP) {
+      const bySr = tableRows.find((r) => Number(r['sr_no']) === spec.sr_no);
+      const byIdx = tableRows[spec.sr_no - 1];
       const row =
-        tableRows.find((r) => Number(r['sr_no']) === spec.sr_no) || tableRows[spec.sr_no - 1];
+        bySr ?? (byIdx && (byIdx['sr_no'] === undefined || byIdx['sr_no'] === null) ? byIdx : undefined);
       if (!row || !this.isCorrigendumRowDataModified(row, spec.sr_no - 1)) continue;
 
       if (spec.isDateTime) {
@@ -5767,6 +5784,21 @@ export class StepFormDialog {
     return { items, fields };
   }
 
+  private stripCorrigendumHeaderPrefix(srNo: number, rawValue: unknown): string {
+    if (rawValue === undefined || rawValue === null) return '';
+    const trimmed = String(rawValue).trim();
+    if (!trimmed) return '';
+    const spec = CORRIGENDUM_SPEC_FIELD_MAP.find((s) => s.sr_no === srNo);
+    if (spec) {
+      return trimmed.replace(spec.prefixRegex, '').trim();
+    }
+    const param = CORRIGENDUM_DEFAULT_PARAMETERS.find((p) => p.sr_no === srNo);
+    if (param && trimmed.toUpperCase() === param.header.toUpperCase()) {
+      return '';
+    }
+    return trimmed;
+  }
+
   private mergeCorrigendumSavedRows(
     savedRows: Array<Record<string, unknown>>,
     savedData: Record<string, unknown> = {},
@@ -5790,18 +5822,25 @@ export class StepFormDialog {
 
       const merged = CORRIGENDUM_DEFAULT_PARAMETERS.map((param) => {
         const saved = bySr.get(param.sr_no);
-        if (!saved) {
+        if (param.sr_no === 3) {
           return {
+            ...(saved || {}),
             sr_no: param.sr_no,
-            as_per_tender_doc: param.header,
-            as_per_corrigendum: param.header,
+            as_per_tender_doc: saved?.['as_per_tender_doc'] || param.header,
+            as_per_corrigendum: saved?.['as_per_corrigendum'] || param.header,
           };
         }
         return {
-          ...saved,
+          ...(saved || {}),
           sr_no: param.sr_no,
-          as_per_tender_doc: saved['as_per_tender_doc'] || param.header,
-          as_per_corrigendum: saved['as_per_corrigendum'] || param.header,
+          as_per_tender_doc: this.stripCorrigendumHeaderPrefix(
+            param.sr_no,
+            saved?.['as_per_tender_doc'],
+          ),
+          as_per_corrigendum: this.stripCorrigendumHeaderPrefix(
+            param.sr_no,
+            saved?.['as_per_corrigendum'],
+          ),
         };
       });
 
@@ -5810,8 +5849,16 @@ export class StepFormDialog {
 
     const specBySr = new Map(CORRIGENDUM_SPEC_FIELD_MAP.map((s) => [s.sr_no, s]));
     return CORRIGENDUM_DEFAULT_PARAMETERS.map((param) => {
+      if (param.sr_no === 3) {
+        return {
+          sr_no: param.sr_no,
+          as_per_tender_doc: param.header,
+          as_per_corrigendum: param.header,
+        };
+      }
+
       const spec = specBySr.get(param.sr_no);
-      let corrText = param.header;
+      let corrText = '';
       if (spec) {
         const rawVal = [spec.fieldKey, ...(spec.altKeys ?? [])]
           .map((k) => savedData[k])
@@ -5824,19 +5871,19 @@ export class StepFormDialog {
               const datePart = formatDisplayDate(dt, 'dd-MM-yyyy');
               const hh = String(dt.getHours()).padStart(2, '0');
               const mm = String(dt.getMinutes()).padStart(2, '0');
-              corrText = `${param.header} ${datePart} ${hh}:${mm}`;
+              corrText = `${datePart} ${hh}:${mm}`;
             } else {
-              corrText = `${param.header} ${String(rawVal).trim()}`;
+              corrText = String(rawVal).trim();
             }
           } else {
-            corrText = `${param.header} ${String(rawVal).trim()}`;
+            corrText = String(rawVal).trim();
           }
         }
       }
 
       return {
         sr_no: param.sr_no,
-        as_per_tender_doc: param.header,
+        as_per_tender_doc: '',
         as_per_corrigendum: corrText,
       };
     });
@@ -6032,11 +6079,11 @@ export class StepFormDialog {
     const spec = CORRIGENDUM_DATE_ROW_SPECS[srNo];
     if (!spec) return '';
     const validDate = toValidDate(value);
-    if (!validDate) return spec.header;
+    if (!validDate) return '';
     const datePart = formatDisplayDate(validDate, 'dd-MM-yyyy');
     const hh = String(validDate.getHours()).padStart(2, '0');
     const mm = String(validDate.getMinutes()).padStart(2, '0');
-    return `${spec.header} ${datePart} ${hh}:${mm}`;
+    return `${datePart} ${hh}:${mm}`;
   }
 
   private parseCorrigendumDateRowValue(srNo: number, rawValue: unknown): Date | null {
@@ -6184,11 +6231,12 @@ export class StepFormDialog {
 
     const rowsArray = new FormArray<FormGroup>([]);
     for (const item of CORRIGENDUM_DEFAULT_PARAMETERS) {
+      const initialVal = item.sr_no === 3 ? item.header : '';
       rowsArray.push(
         this.createTableRowGroup(def, {
           sr_no: item.sr_no,
-          as_per_tender_doc: item.header,
-          as_per_corrigendum: item.header,
+          as_per_tender_doc: initialVal,
+          as_per_corrigendum: initialVal,
         }),
       );
     }

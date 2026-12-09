@@ -598,7 +598,7 @@
                     <p-datepicker [formControl]="getCorrigendumDateControl(rIdx, rowGroup)"
                       [inputId]="'corr_dt_' + rIdx" dateFormat="dd-mm-yy" hourFormat="24" [showTime]="true"
                       [showIcon]="true" [showClear]="true" [minDate]="getCorrigendumRowMinDate(rIdx, rowGroup)"
-                      [placeholder]="'Select ' + getCorrigendumParameterMeta(rIdx, rowGroup).title"
+                      placeholder="Select date & time..."
                       [ariaLabel]="getCorrigendumParameterMeta(rIdx, rowGroup).title + ' as per corrigendum'"
                       appendTo="body" styleClass="w-full corr-datetime-picker"
                       [class.is-changed]="isCorrigendumRowModified(rIdx)">
