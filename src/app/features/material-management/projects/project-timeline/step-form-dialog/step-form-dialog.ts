@@ -437,33 +437,9 @@ export class StepFormDialog {
     const refTitle = String(fg?.get('ref_title')?.value || '').trim();
 
     if (step) {
-      const stepData = (step.data as Record<string, unknown>) || {};
-      const fallbackRef = String(
-        stepData['tender_enquiry_no'] ||
-        stepData['tender_no'] ||
-        stepData['icb_no'] ||
-        stepData['ste_no'] ||
-        stepData['lte_no'] ||
-        stepData['pac_no'] ||
-        stepData['eoi_no'] ||
-        stepData['pqb_no'] ||
-        stepData['against_ref_no'] ||
-        '',
-      ).trim();
-      const fallbackTitle = String(
-        stepData['tender_title'] ||
-        stepData['icb_title'] ||
-        stepData['techno_title'] ||
-        stepData['pac_title'] ||
-        stepData['lte_title'] ||
-        stepData['ste_title'] ||
-        stepData['pqb_title'] ||
-        stepData['eoi_title'] ||
-        stepData['ref_title'] ||
-        stepData['title'] ||
-        '',
-      ).trim();
-      const defName = step.form_code ? getFormDefinition(step.form_code)?.name : null;
+      const { refNo: fallbackRef, title: fallbackTitle } = this.extractCorrigendumRefAndTitle(step);
+      const resolvedCode = resolveStepFormCode(step);
+      const defName = resolvedCode ? getFormDefinition(resolvedCode)?.name : null;
       const stepName = (step.step_name && !step.step_name.toLowerCase().includes('previous tender') && !step.step_name.toLowerCase().includes('preceding tender'))
         ? step.step_name
         : (defName || 'National Pre-Qualification Bid (PQB)');
@@ -471,7 +447,7 @@ export class StepFormDialog {
         stepName,
         refNo: againstRef || fallbackRef,
         title: refTitle || fallbackTitle,
-        formCode: step.form_code || '',
+        formCode: resolvedCode || step.form_code || '',
       };
     }
 
@@ -4103,13 +4079,82 @@ export class StepFormDialog {
     return resolveStepFormCode(s) === 'FORM_03_CORRIGENDUM';
   }
 
+  private extractCorrigendumRefAndTitle(step: ProjectStep): { refNo: string; title: string } {
+    let stepData: Record<string, unknown> = {};
+    if (typeof step.data === 'string') {
+      try {
+        stepData = JSON.parse(step.data);
+      } catch {
+        stepData = {};
+      }
+    } else if (step.data && typeof step.data === 'object') {
+      stepData = step.data as Record<string, unknown>;
+    }
+    const stepRec = step as unknown as Record<string, unknown>;
+
+    const title = String(
+      stepData['tender_title'] ||
+      stepData['icb_title'] ||
+      stepData['gte_title'] ||
+      stepData['techno_title'] ||
+      stepData['pac_title'] ||
+      stepData['lte_title'] ||
+      stepData['ste_title'] ||
+      stepData['pqb_title'] ||
+      stepData['eoi_title'] ||
+      stepData['title'] ||
+      stepData['bid_title'] ||
+      stepData['ref_title'] ||
+      stepRec['tender_title'] ||
+      stepRec['icb_title'] ||
+      stepRec['gte_title'] ||
+      stepRec['techno_title'] ||
+      stepRec['pac_title'] ||
+      stepRec['lte_title'] ||
+      stepRec['ste_title'] ||
+      stepRec['pqb_title'] ||
+      stepRec['eoi_title'] ||
+      stepRec['title'] ||
+      stepRec['ref_title'] ||
+      '',
+    ).trim();
+
+    const refNo = String(
+      stepData['tender_enquiry_no'] ||
+      stepData['tender_no'] ||
+      stepData['icb_no'] ||
+      stepData['gte_no'] ||
+      stepData['techno_no'] ||
+      stepData['ste_no'] ||
+      stepData['lte_no'] ||
+      stepData['pac_no'] ||
+      stepData['eoi_no'] ||
+      stepData['pqb_no'] ||
+      stepData['against_ref_no'] ||
+      stepRec['tender_enquiry_no'] ||
+      stepRec['tender_no'] ||
+      stepRec['icb_no'] ||
+      stepRec['gte_no'] ||
+      stepRec['techno_no'] ||
+      stepRec['ste_no'] ||
+      stepRec['lte_no'] ||
+      stepRec['pac_no'] ||
+      stepRec['eoi_no'] ||
+      stepRec['pqb_no'] ||
+      stepRec['against_ref_no'] ||
+      '',
+    ).trim();
+
+    return { refNo, title };
+  }
+
   findPrecedingTenderStep(
     allSteps: ProjectStep[],
     currentStep: ProjectStep | null,
   ): ProjectStep | undefined {
     const getStepNum = (s: ProjectStep | null | undefined): number => {
       if (!s) return 0;
-      return s.step_number ?? s.step_order ?? 0;
+      return (s.step_number && s.step_number > 0 ? s.step_number : s.step_order) ?? 0;
     };
 
     const getStepTime = (s: ProjectStep): number => {
@@ -4121,7 +4166,9 @@ export class StepFormDialog {
       return 0;
     };
 
-    const currentNum = getStepNum(currentStep);
+    const explicitTargetOrder =
+      !currentStep && typeof this.targetStepOrder === 'function' ? this.targetStepOrder() : undefined;
+    const currentNum = getStepNum(currentStep) || (explicitTargetOrder && explicitTargetOrder > 0 ? explicitTargetOrder : 0);
     const currentIndex = currentStep ? (allSteps || []).findIndex((s) => s.id && s.id === currentStep.id) : -1;
 
     // Filter out currentStep
@@ -4190,6 +4237,8 @@ export class StepFormDialog {
           cd['tender_enquiry_no'],
           cd['tender_no'],
           cd['icb_no'],
+          cd['gte_no'],
+          cd['techno_no'],
           cd['ste_no'],
           cd['lte_no'],
           cd['pac_no'],
@@ -4198,7 +4247,14 @@ export class StepFormDialog {
           cd['against_ref_no'],
           cr['tender_enquiry_no'],
           cr['tender_no'],
+          cr['icb_no'],
+          cr['gte_no'],
+          cr['ste_no'],
+          cr['lte_no'],
+          cr['pac_no'],
+          cr['eoi_no'],
           cr['pqb_no'],
+          cr['against_ref_no'],
         ].filter(Boolean).map((r) => String(r).trim().toLowerCase());
         return candRefs.includes(currentRef);
       });
@@ -4207,10 +4263,13 @@ export class StepFormDialog {
       }
     }
 
+    const isEligibleOrCompleted = (s: ProjectStep): number =>
+      this.hasTenderData(s) || s.status === 'completed' ? 1 : 0;
+
     const sortedCorrs = [...scopedCorrCandidates].sort((a, b) => {
-      const hasDataA = this.hasTenderData(a) ? 1 : 0;
-      const hasDataB = this.hasTenderData(b) ? 1 : 0;
-      if (hasDataA !== hasDataB) return hasDataB - hasDataA;
+      const readyA = isEligibleOrCompleted(a);
+      const readyB = isEligibleOrCompleted(b);
+      if (readyA !== readyB) return readyB - readyA;
 
       const numDiff = getStepNum(b) - getStepNum(a);
       if (numDiff !== 0) return numDiff;
@@ -4230,9 +4289,9 @@ export class StepFormDialog {
     };
 
     const sortedTenders = [...scopedTenderCandidates].sort((a, b) => {
-      const hasDataA = this.hasTenderData(a) ? 1 : 0;
-      const hasDataB = this.hasTenderData(b) ? 1 : 0;
-      if (hasDataA !== hasDataB) return hasDataB - hasDataA;
+      const readyA = isEligibleOrCompleted(a);
+      const readyB = isEligibleOrCompleted(b);
+      if (readyA !== readyB) return readyB - readyA;
 
       const numDiff = getStepNum(b) - getStepNum(a);
       if (numDiff !== 0) return numDiff;
@@ -4550,8 +4609,9 @@ export class StepFormDialog {
       this.fetchAndApplyLatestPqbToCorrigendum(pId, targetStep, showNotification);
       return;
     }
-    const targetDef = targetStep.form_code
-      ? getFormDefinition(targetStep.form_code)
+    const resolvedCode = resolveStepFormCode(targetStep);
+    const targetDef = resolvedCode
+      ? getFormDefinition(resolvedCode)
       : targetStep.step_name
         ? getFormDefinition(targetStep.step_name)
         : undefined;
@@ -4640,6 +4700,7 @@ export class StepFormDialog {
       d['ste_title'] ||
       d['eoi_title'] ||
       d['icb_title'] ||
+      d['gte_title'] ||
       d['pac_title'] ||
       d['techno_title'] ||
       d['ref_title'] ||
@@ -4653,23 +4714,53 @@ export class StepFormDialog {
       d['ste_no'] ||
       d['lte_no'] ||
       d['icb_no'] ||
+      d['gte_no'] ||
+      d['techno_no'] ||
       d['pac_no'] ||
       d['against_ref_no'] ||
       rec['corrigendum_no'] ||
       rec['tender_title'] ||
       rec['tender_enquiry_no'] ||
+      rec['tender_no'] ||
       rec['pqb_title'] ||
+      rec['pqb_no'] ||
       rec['eoi_title'] ||
+      rec['eoi_no'] ||
       rec['icb_title'] ||
+      rec['icb_no'] ||
+      rec['gte_title'] ||
+      rec['gte_no'] ||
+      rec['ste_title'] ||
+      rec['ste_no'] ||
+      rec['lte_title'] ||
+      rec['lte_no'] ||
+      rec['techno_title'] ||
+      rec['techno_no'] ||
       rec['pac_title'] ||
+      rec['pac_no'] ||
       rec['ref_title'] ||
       rec['against_ref_no'] ||
       (Array.isArray(d['items']) && d['items'].length > 0) ||
+      (Array.isArray(rec['items']) && rec['items'].length > 0) ||
       (Array.isArray(d['requirements']) && d['requirements'].length > 0) ||
       (Array.isArray(d['table_items']) && d['table_items'].length > 0) ||
       (Array.isArray(d['corrigendum_quantity_items']) && d['corrigendum_quantity_items'].length > 0) ||
       (Array.isArray(d['quantity_items']) && d['quantity_items'].length > 0)
     );
+  }
+
+  private getStepTimestampForCorrigendum(s: ProjectStep | null | undefined): number {
+    if (!s) return 0;
+    const primary = s.updated_at || s.created_at;
+    if (primary) {
+      const t = new Date(primary).getTime();
+      if (!isNaN(t) && t > 0) return t;
+    }
+    if (s.completed_at) {
+      const t = new Date(s.completed_at).getTime();
+      if (!isNaN(t) && t > 0) return t;
+    }
+    return 0;
   }
 
   private fetchLatestTenderFromBackend(pId: number, showNotification: boolean): void {
@@ -4689,44 +4780,37 @@ export class StepFormDialog {
       return;
     }
 
-    // 1. Check for latest Corrigendum on backend first!
-    const corrDef = getFormDefinition('FORM_03_CORRIGENDUM');
-    if (corrDef && typeof this.formApiService.getLatestEntry === 'function') {
-      this.formApiService.getLatestEntry(corrDef, pId).pipe(
-        timeout({ each: 3000, with: () => of(null) }),
-        catchError(() => of(null)),
-      ).subscribe({
-        next: (latestCorr) => {
-          if (latestCorr && this.hasTenderData(latestCorr)) {
-            this.fetchingPreviousStep?.set?.(false);
-            this.applyPreviousStepToCorrigendum(latestCorr, showNotification);
-            return;
-          }
-          this.fetchFallbackTenderFromBackend(pId, showNotification);
-        },
-        error: () => {
-          this.fetchFallbackTenderFromBackend(pId, showNotification);
-        },
-      });
-      return;
-    }
-
-    this.fetchFallbackTenderFromBackend(pId, showNotification);
-  }
-
-  private fetchFallbackTenderFromBackend(pId: number, showNotification: boolean): void {
-    // Try dedicated /api/v1/corrigendums/latest-tender endpoint first
     if (typeof this.formApiService.getLatestTenderForCorrigendum === 'function') {
-      this.formApiService.getLatestTenderForCorrigendum(pId).pipe(
-        timeout({ each: 3000, with: () => of(null) }),
-        catchError(() => of(null)),
-      ).subscribe({
-        next: (directTender) => {
-          if (directTender && this.hasTenderData(directTender)) {
+      const corrDef = getFormDefinition('FORM_03_CORRIGENDUM');
+      const corr$ =
+        corrDef && typeof this.formApiService.getLatestEntry === 'function'
+          ? this.formApiService
+              .getLatestEntry(corrDef, pId)
+              .pipe(timeout({ each: 3000, with: () => of(null) }), catchError(() => of(null)))
+          : of(null);
+      const directTender$ = this.formApiService
+        .getLatestTenderForCorrigendum(pId)
+        .pipe(timeout({ each: 3000, with: () => of(null) }), catchError(() => of(null)));
+
+      forkJoin({ corr: corr$, directTender: directTender$ }).subscribe({
+        next: ({ corr, directTender }) => {
+          const validCorr = corr && this.hasTenderData(corr) ? corr : null;
+          const validTender = directTender && this.hasTenderData(directTender) ? directTender : null;
+
+          if (validCorr && validTender) {
+            const corrTime = this.getStepTimestampForCorrigendum(validCorr);
+            const tenderTime = this.getStepTimestampForCorrigendum(validTender);
+            const chosen = tenderTime > corrTime ? validTender : validCorr;
             this.fetchingPreviousStep?.set?.(false);
-            this.applyPreviousStepToCorrigendum(directTender, showNotification);
+            this.applyPreviousStepToCorrigendum(chosen, showNotification);
             return;
           }
+          if (validTender) {
+            this.fetchingPreviousStep?.set?.(false);
+            this.applyPreviousStepToCorrigendum(validTender, showNotification);
+            return;
+          }
+          // When directTender is unavailable, probe all tender endpoints alongside Corrigendum by timestamp
           this.fetchLatestTenderViaForkJoin(pId, showNotification);
         },
         error: () => {
@@ -4780,12 +4864,6 @@ export class StepFormDialog {
       finalize(() => this.fetchingPreviousStep?.set?.(false)),
     ).subscribe({
       next: (results) => {
-        // If latest Corrigendum exists on backend and has data, prefer it over older tenders
-        if (results.corr && this.hasTenderData(results.corr)) {
-          this.applyPreviousStepToCorrigendum(results.corr, showNotification);
-          return;
-        }
-
         const candidates = [
           results.gteBidDoc,
           results.gte,
@@ -4807,8 +4885,11 @@ export class StepFormDialog {
 
         let activeStep: ProjectStep | null = null;
         if (candidates.length > 0) {
+          const hasAnyExplicitTimestamp = candidates.some((s) => Boolean(s.updated_at || s.created_at));
           const getStepTime = (s: ProjectStep): number => {
-            const dtStr = s.updated_at || s.created_at || s.completed_at;
+            const dtStr = hasAnyExplicitTimestamp
+              ? (s.updated_at || s.created_at)
+              : (s.updated_at || s.created_at || s.completed_at);
             if (dtStr) {
               const t = new Date(dtStr).getTime();
               if (!isNaN(t) && t > 0) return t;
@@ -4816,9 +4897,18 @@ export class StepFormDialog {
             return 0;
           };
 
+          const checkIsCorr = (s: ProjectStep): number =>
+            (typeof this.isCorrigendumStep === 'function'
+              ? this.isCorrigendumStep(s)
+              : resolveStepFormCode(s) === 'FORM_03_CORRIGENDUM')
+              ? 1
+              : 0;
+
           const sorted = [...candidates].sort((a, b) => {
             const timeDiff = getStepTime(b) - getStepTime(a);
             if (timeDiff !== 0) return timeDiff;
+            const corrDiff = checkIsCorr(b) - checkIsCorr(a);
+            if (corrDiff !== 0) return corrDiff;
             return (Number(b.id) || 0) - (Number(a.id) || 0);
           });
           activeStep = sorted[0];
@@ -4870,46 +4960,48 @@ export class StepFormDialog {
     }
     const stepRec = targetStep as unknown as Record<string, unknown>;
 
-    // 1. Extract Title: EOI / PQB / Tender Title
-    const title = String(
-      stepData['tender_title'] ||
-      stepData['icb_title'] ||
-      stepData['techno_title'] ||
-      stepData['pac_title'] ||
-      stepData['lte_title'] ||
-      stepData['ste_title'] ||
-      stepData['pqb_title'] ||
-      stepData['eoi_title'] ||
-      stepData['title'] ||
-      stepData['bid_title'] ||
-      stepData['ref_title'] ||
-      stepRec['tender_title'] ||
-      stepRec['icb_title'] ||
-      stepRec['techno_title'] ||
-      stepRec['pac_title'] ||
-      stepRec['lte_title'] ||
-      stepRec['ste_title'] ||
-      stepRec['pqb_title'] ||
-      stepRec['eoi_title'] ||
-      stepRec['title'] ||
-      stepRec['ref_title'] ||
+    // 1. Extract Title: EOI / PQB / Tender Title & 2. Extract Ref No: Against EOI / PQB / Tender No.
+    const { refNo, title: extractedTitle } =
+      typeof this.extractCorrigendumRefAndTitle === 'function'
+        ? this.extractCorrigendumRefAndTitle(targetStep)
+        : {
+            title: String(
+              stepData['tender_title'] ||
+              stepData['icb_title'] ||
+              stepData['gte_title'] ||
+              stepData['techno_title'] ||
+              stepData['pac_title'] ||
+              stepData['lte_title'] ||
+              stepData['ste_title'] ||
+              stepData['pqb_title'] ||
+              stepData['eoi_title'] ||
+              stepData['title'] ||
+              stepData['bid_title'] ||
+              stepData['ref_title'] ||
+              stepRec['tender_title'] ||
+              stepRec['ref_title'] ||
+              '',
+            ).trim(),
+            refNo: String(
+              stepData['tender_enquiry_no'] ||
+              stepData['tender_no'] ||
+              stepData['icb_no'] ||
+              stepData['gte_no'] ||
+              stepData['techno_no'] ||
+              stepData['ste_no'] ||
+              stepData['lte_no'] ||
+              stepData['pac_no'] ||
+              stepData['eoi_no'] ||
+              stepData['pqb_no'] ||
+              stepData['against_ref_no'] ||
+              stepRec['against_ref_no'] ||
+              '',
+            ).trim(),
+          };
+    const title = (
+      extractedTitle ||
       (typeof this.effectiveProjectTitle === 'function' ? this.effectiveProjectTitle() : '') ||
-      '',
-    ).trim();
-
-    // 2. Extract Ref No: Against EOI / PQB / Tender No.
-    const refNo = String(
-      stepData['tender_enquiry_no'] ||
-      stepData['tender_no'] ||
-      stepData['icb_no'] ||
-      stepData['ste_no'] ||
-      stepData['lte_no'] ||
-      stepData['pac_no'] ||
-      stepData['eoi_no'] ||
-      stepData['pqb_no'] ||
-      stepData['against_ref_no'] ||
-      stepRec['against_ref_no'] ||
-      '',
+      ''
     ).trim();
 
     // 3. Extract Closing Date & Time
@@ -5058,11 +5150,24 @@ export class StepFormDialog {
       stepRec['emd_amount'];
     let emdStr = '';
     if (rawEmd !== undefined && rawEmd !== null && rawEmd !== '') {
-      const emdCurrency = extractStepCurrencyCode(stepData);
+      const emdCurrency = extractStepCurrencyCode({ ...stepRec, ...stepData });
       const emdSym = emdCurrency ? getCurrencySymbol(emdCurrency) : '₹';
       const emdLocale = emdSym === '₹' ? 'en-IN' : 'en-US';
       const numEmd = Number(rawEmd);
-      emdStr = !isNaN(numEmd) ? `${emdSym} ${numEmd.toLocaleString(emdLocale)}` : String(rawEmd);
+      if (!isNaN(numEmd)) {
+        emdStr = `${emdSym} ${numEmd.toLocaleString(emdLocale)}`;
+      } else {
+        const rawEmdStr = String(rawEmd).trim();
+        const parsedEmd = parseCurrencyAmount(rawEmdStr, emdCurrency || 'INR');
+        const parsedNum = Number(parsedEmd.amount);
+        if (parsedEmd.amount && !isNaN(parsedNum)) {
+          const parsedSym = getCurrencySymbol(parsedEmd.currency);
+          const parsedLocale = parsedSym === '₹' ? 'en-IN' : 'en-US';
+          emdStr = `${parsedSym} ${parsedNum.toLocaleString(parsedLocale)}`;
+        } else {
+          emdStr = rawEmdStr;
+        }
+      }
     }
     if (!emdStr) emdStr = getRowCorrVal(5, 'EMD');
 
@@ -5206,7 +5311,8 @@ export class StepFormDialog {
     this.syncCorrigendumQuantityToTableFormArray();
 
     if (showNotification) {
-      const defName = targetStep.form_code ? getFormDefinition(targetStep.form_code)?.name : null;
+      const resolvedCode = resolveStepFormCode(targetStep);
+      const defName = resolvedCode ? getFormDefinition(resolvedCode)?.name : null;
       const stepName = (targetStep.step_name && !targetStep.step_name.toLowerCase().includes('previous tender') && !targetStep.step_name.toLowerCase().includes('preceding tender'))
         ? targetStep.step_name
         : (defName || 'National Pre-Qualification Bid (PQB)');

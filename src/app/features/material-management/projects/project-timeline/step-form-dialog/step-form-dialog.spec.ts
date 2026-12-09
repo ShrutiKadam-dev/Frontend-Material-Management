@@ -3244,6 +3244,444 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
         true,
       );
     });
+
+    it('should link and patch Corrigendum dialogue and table details from Global Tender Enquiry (GTE) including multi-currency EMD', () => {
+      const comp = Object.create(StepFormDialog.prototype);
+      const fg = new FormGroup({
+        corrigendum_no: new FormControl('CORR-GTE-01'),
+        against_ref_no: new FormControl(''),
+        ref_title: new FormControl(''),
+        issue_date: new FormControl(null),
+      });
+
+      comp.formGroup = () => fg;
+      comp.resolvedDef = () => getFormDefinition('FORM_03_CORRIGENDUM');
+      comp.tableFormArray = signal<FormArray<FormGroup>>(new FormArray<FormGroup>([]));
+      comp.createTableRowGroup = StepFormDialog.prototype['createTableRowGroup'];
+      comp.extractCorrigendumRefAndTitle = StepFormDialog.prototype['extractCorrigendumRefAndTitle'];
+      comp.syncCorrigendumQuantityToTableFormArray = StepFormDialog.prototype['syncCorrigendumQuantityToTableFormArray'];
+      comp.isCorrigendumItemModified = StepFormDialog.prototype['isCorrigendumItemModified'];
+      comp.corrigendumQuantityItems = signal<CorrigendumQuantityItem[]>([]);
+      comp.messageService = { add: vi.fn() };
+      comp.linkedTenderStep = { set: vi.fn() };
+      comp.tableVersion = { update: vi.fn() };
+      comp.formVersion = { update: vi.fn() };
+      comp.cdr = { markForCheck: vi.fn() };
+
+      const gteStep: ProjectStep = {
+        id: 37,
+        project_id: 10,
+        step_number: 1,
+        step_name: 'Global Tender Enquiry (GTE)',
+        form_code: 'FORM_37_GTE',
+        status: 'completed',
+        description: '',
+        progress_percentage: 100,
+        completed_at: null,
+        data: {
+          tender_title: 'HVDC Substation Equipment Supply',
+          tender_no: 'GTE-HVDC-2026-01',
+          closing_date_time: '2026-12-20T16:00',
+          opening_date_time: '2026-12-21T11:30',
+          tender_fee: 15000,
+          emd: 50000,
+          currency: 'USD',
+          payment_terms: '80% LC at sight, 20% post SAT',
+          delivery_period: '16 Weeks',
+          delivery_terms: 'CIF',
+          items: [
+            { description: 'HVDC Converter Valve', quantity: 6, unit: 'Sets' },
+          ],
+        },
+      };
+
+      comp['applyPreviousStepToCorrigendum'](gteStep, true);
+
+      expect(fg.get('ref_title')?.value).toBe('HVDC Substation Equipment Supply');
+      expect(fg.get('against_ref_no')?.value).toBe('GTE-HVDC-2026-01');
+
+      const tableRows = comp.tableFormArray().value;
+      expect(tableRows.length).toBe(8);
+      expect(tableRows[0].as_per_tender_doc).toContain('20-12-2026 16:00');
+      expect(tableRows[1].as_per_tender_doc).toContain('21-12-2026 11:30');
+      expect(tableRows[2].as_per_tender_doc).toContain('HVDC Converter Valve - Qty: 6 Sets');
+      expect(tableRows[3].as_per_tender_doc).toContain('80% LC at sight, 20% post SAT');
+      expect(tableRows[4].as_per_tender_doc).toContain('$ 50,000');
+      expect(tableRows[5].as_per_tender_doc).toContain('16 Weeks (CIF)');
+      expect(tableRows[6].as_per_tender_doc).toContain('15,000');
+    });
+
+    it('should automatically fetch common fields into Corrigendum in ADD mode from whichever of the 8 tender forms was previously filled', () => {
+      const tenderCases: Array<{
+        label: string;
+        formCode: string;
+        stepName: string;
+        latestPayload: Record<string, unknown>;
+        expectedRefNo: string;
+        expectedTitle: string;
+        expectedClosing: string;
+        expectedOpening: string;
+        expectedItemDesc: string;
+        expectedPayTerms?: string;
+        expectedEmd?: string;
+        expectedDelivery?: string;
+        expectedFee?: string;
+      }> = [
+        {
+          label: 'LTE',
+          formCode: 'FORM_04_LTE',
+          stepName: 'Limited Tender Enquiry (LTE)',
+          latestPayload: {
+            tender_title: 'LTE Busbar Package',
+            tender_enquiry_no: 'LTE-2026-01',
+            bid_submission_due_date_time: '2026-11-10T14:00',
+            bid_opening_date_time: '2026-11-11T10:00',
+            tender_fee: 5000,
+            emd: 100000,
+            items: [{ description: 'Copper Busbar', quantity: 10, unit: 'Sets' }],
+          },
+          expectedRefNo: 'LTE-2026-01',
+          expectedTitle: 'LTE Busbar Package',
+          expectedClosing: '10-11-2026 14:00',
+          expectedOpening: '11-11-2026 10:00',
+          expectedItemDesc: 'Copper Busbar',
+          expectedEmd: '1,00,000',
+          expectedFee: '5,000',
+        },
+        {
+          label: 'STE',
+          formCode: 'FORM_33_STE',
+          stepName: 'Single Tender Enquiry (STE)',
+          latestPayload: {
+            tender_title: 'STE Relay Upgrade',
+            tender_no: 'STE-2026-02',
+            bid_submission_due_date_time: '2026-11-12T15:00',
+            bid_opening_date_time: '2026-11-13T11:00',
+            tender_fee: 2500,
+            emd: 50000,
+            items: [{ description: 'Numerical Relay', quantity: 4, unit: 'Nos' }],
+          },
+          expectedRefNo: 'STE-2026-02',
+          expectedTitle: 'STE Relay Upgrade',
+          expectedClosing: '12-11-2026 15:00',
+          expectedOpening: '13-11-2026 11:00',
+          expectedItemDesc: 'Numerical Relay',
+          expectedEmd: '50,000',
+          expectedFee: '2,500',
+        },
+        {
+          label: 'PAC Tender',
+          formCode: 'FORM_13_PAC_TENDER',
+          stepName: 'PAC Tender',
+          latestPayload: {
+            tender_title: 'PAC Spare Shaft Assembly',
+            tender_no: 'PAC-2026-03',
+            closing_date_time: '2026-11-14T16:00',
+            opening_date_time: '2026-11-15T10:30',
+            tender_fee: 1000,
+            payment_terms: '100% within 30 days',
+            delivery_period: '6 Weeks',
+            delivery_terms: 'DDP',
+            items: [{ description: 'OEM Turbine Shaft', quantity: 2, unit: 'Nos' }],
+          },
+          expectedRefNo: 'PAC-2026-03',
+          expectedTitle: 'PAC Spare Shaft Assembly',
+          expectedClosing: '14-11-2026 16:00',
+          expectedOpening: '15-11-2026 10:30',
+          expectedItemDesc: 'OEM Turbine Shaft',
+          expectedPayTerms: '100% within 30 days',
+          expectedDelivery: '6 Weeks (DDP)',
+          expectedFee: '1,000',
+        },
+        {
+          label: 'EOI',
+          formCode: 'FORM_07_EOI',
+          stepName: 'Expression of Interest (EOI)',
+          latestPayload: {
+            eoi_title: 'EOI Green Hydrogen Pilot',
+            eoi_no: 'EOI-2026-04',
+            eoi_closing_date_time: '2026-11-16T17:00',
+            eoi_opening_date_time: '2026-11-17T11:00',
+            items: [{ description: 'Electrolyzer Stack', quantity: 1, unit: 'Lot' }],
+          },
+          expectedRefNo: 'EOI-2026-04',
+          expectedTitle: 'EOI Green Hydrogen Pilot',
+          expectedClosing: '16-11-2026 17:00',
+          expectedOpening: '17-11-2026 11:00',
+          expectedItemDesc: 'Electrolyzer Stack',
+        },
+        {
+          label: 'ICB',
+          formCode: 'FORM_35_ICB',
+          stepName: 'International Competitive Bidding (ICB)',
+          latestPayload: {
+            tender_title: 'ICB GIS Switchyard',
+            tender_no: 'ICB-2026-05',
+            bid_submission_due_date_time: '2026-11-18T14:30',
+            bid_opening_date_time: '2026-11-19T11:30',
+            tender_fee: 10000,
+            emd: 250000,
+            items: [{ description: '400kV GIS Bay', quantity: 3, unit: 'Sets' }],
+          },
+          expectedRefNo: 'ICB-2026-05',
+          expectedTitle: 'ICB GIS Switchyard',
+          expectedClosing: '18-11-2026 14:30',
+          expectedOpening: '19-11-2026 11:30',
+          expectedItemDesc: '400kV GIS Bay',
+          expectedEmd: '2,50,000',
+          expectedFee: '10,000',
+        },
+        {
+          label: 'PQB',
+          formCode: 'FORM_01_PQB',
+          stepName: 'National Pre-Qualification Bid (PQB)',
+          latestPayload: {
+            pqb_title: 'PQB Hydro Civil Works',
+            pqb_no: 'PQB-2026-06',
+            pqb_closing_date_time: '2026-11-20T13:00',
+            pqb_opening_date_time: '2026-11-21T10:00',
+            items: [{ description: 'Tunnel Lining Segment', quantity: 50, unit: 'Nos' }],
+          },
+          expectedRefNo: 'PQB-2026-06',
+          expectedTitle: 'PQB Hydro Civil Works',
+          expectedClosing: '20-11-2026 13:00',
+          expectedOpening: '21-11-2026 10:00',
+          expectedItemDesc: 'Tunnel Lining Segment',
+        },
+        {
+          label: 'Techno Commercial Tender',
+          formCode: 'FORM_30_TECHNO_COMMERCIAL_TENDER',
+          stepName: 'Techno Commercial Tender',
+          latestPayload: {
+            tender_title: 'Techno Comm Boiler Controls',
+            tender_no: 'TC-2026-07',
+            bid_submission_due_date_time: '2026-11-22T15:30',
+            bid_opening_date_time: '2026-11-23T11:00',
+            tender_fee: 3000,
+            emd: 75000,
+            items: [{ description: 'DCS Controller', quantity: 5, unit: 'Units' }],
+          },
+          expectedRefNo: 'TC-2026-07',
+          expectedTitle: 'Techno Comm Boiler Controls',
+          expectedClosing: '22-11-2026 15:30',
+          expectedOpening: '23-11-2026 11:00',
+          expectedItemDesc: 'DCS Controller',
+          expectedEmd: '75,000',
+          expectedFee: '3,000',
+        },
+        {
+          label: 'GTE',
+          formCode: 'FORM_37_GTE',
+          stepName: 'Global Tender Enquiry (GTE)',
+          latestPayload: {
+            tender_title: 'GTE Offshore Wind Cable',
+            tender_no: 'GTE-2026-08',
+            closing_date_time: '2026-11-24T16:00',
+            opening_date_time: '2026-11-25T12:00',
+            tender_fee: 20000,
+            emd: 40000,
+            currency: 'EUR',
+            payment_terms: '70% LC, 30% Commissioning',
+            delivery_period: '12 Weeks',
+            delivery_terms: 'FOB',
+            items: [{ description: 'Subsea Power Cable', quantity: 25, unit: 'KM' }],
+          },
+          expectedRefNo: 'GTE-2026-08',
+          expectedTitle: 'GTE Offshore Wind Cable',
+          expectedClosing: '24-11-2026 16:00',
+          expectedOpening: '25-11-2026 12:00',
+          expectedItemDesc: 'Subsea Power Cable',
+          expectedPayTerms: '70% LC, 30% Commissioning',
+          expectedEmd: '€ 40,000',
+          expectedDelivery: '12 Weeks (FOB)',
+          expectedFee: '20,000',
+        },
+      ];
+
+      for (const tc of tenderCases) {
+        const comp = Object.create(StepFormDialog.prototype);
+        const corrCatalogDef = getFormDefinition('FORM_03_CORRIGENDUM')!;
+        comp.projectId = () => 99;
+        comp.step = () => null;
+        comp.resolvedDef = signal<FormDefinition | null>(null);
+        comp.formGroup = signal<FormGroup>(new FormGroup({}));
+        comp.tableFormArray = signal<FormArray<FormGroup>>(new FormArray<FormGroup>([]));
+        comp.stepRemarks = signal([]);
+        comp.uploadedFiles = signal([]);
+        comp.corrigendumQuantityItems = signal<CorrigendumQuantityItem[]>([]);
+        comp.linkedTenderStep = signal<ProjectStep | null>(null);
+        comp.activeTab = signal<'fields' | 'table' | 'uploads' | 'remarks'>('fields');
+        comp.newRemarkInput = signal('');
+        comp.fetchingPreviousStep = signal(false);
+        comp.isFormInvalid = signal(false);
+        comp.selectedCurrency = signal('INR');
+        comp.tableVersion = signal(0);
+        comp.formVersion = signal(0);
+        comp.cdr = { markForCheck: vi.fn() };
+        comp.messageService = { add: vi.fn() };
+        comp.ensureProjectMetadata = vi.fn();
+        comp.effectiveProjectTitle = () => '';
+        comp.effectiveCustomerName = () => '';
+        comp.effectiveSupplierName = () => '';
+        comp.existingSteps = () => [
+          {
+            id: 500,
+            project_id: 99,
+            step_number: 1,
+            step_name: tc.stepName,
+            form_code: tc.formCode,
+            status: 'completed',
+            description: '',
+            progress_percentage: 100,
+            completed_at: null,
+            data: {},
+          },
+        ];
+        comp.formApiService = {
+          getLatestEntry: vi.fn().mockImplementation((def: FormDefinition) => {
+            if (def.formCode === tc.formCode) {
+              return of({
+                id: 500,
+                project_id: 99,
+                step_number: 1,
+                step_name: tc.stepName,
+                form_code: tc.formCode,
+                status: 'completed',
+                description: '',
+                progress_percentage: 100,
+                completed_at: null,
+                data: tc.latestPayload,
+              });
+            }
+            return of(null);
+          }),
+        };
+        if (tc.formCode === 'FORM_01_PQB') {
+          comp.preQualificationBidService = {
+            getLatest: vi.fn().mockReturnValue(of({ id: 500, project_id: 99, ...tc.latestPayload })),
+          };
+        }
+        if (tc.formCode === 'FORM_30_TECHNO_COMMERCIAL_TENDER') {
+          comp.technoCommercialTenderService = {
+            getLatest: vi.fn().mockReturnValue(of({ id: 500, project_id: 99, ...tc.latestPayload })),
+          };
+        }
+
+        comp['initializeModal'](null, corrCatalogDef);
+
+        const fg = comp.formGroup();
+        expect(fg.get('against_ref_no')?.value, `${tc.label} against_ref_no`).toBe(tc.expectedRefNo);
+        expect(fg.get('ref_title')?.value, `${tc.label} ref_title`).toBe(tc.expectedTitle);
+
+        const rows = comp.tableFormArray().value;
+        expect(rows.length, `${tc.label} row count`).toBe(8);
+        expect(rows[0].as_per_tender_doc, `${tc.label} closing`).toContain(tc.expectedClosing);
+        expect(rows[1].as_per_tender_doc, `${tc.label} opening`).toContain(tc.expectedOpening);
+        expect(rows[2].as_per_tender_doc, `${tc.label} items`).toContain(tc.expectedItemDesc);
+        if (tc.expectedPayTerms) {
+          expect(rows[3].as_per_tender_doc, `${tc.label} payment_terms`).toContain(tc.expectedPayTerms);
+        }
+        if (tc.expectedEmd) {
+          expect(rows[4].as_per_tender_doc, `${tc.label} emd`).toContain(tc.expectedEmd);
+        }
+        if (tc.expectedDelivery) {
+          expect(rows[5].as_per_tender_doc, `${tc.label} delivery`).toContain(tc.expectedDelivery);
+        }
+        if (tc.expectedFee) {
+          expect(rows[6].as_per_tender_doc, `${tc.label} tender_fee`).toContain(tc.expectedFee);
+        }
+      }
+    });
+
+    it('should select later completed tender step over earlier PQB step even when pipeline summary data is empty', () => {
+      const comp = Object.create(StepFormDialog.prototype);
+      comp.hasTenderData = StepFormDialog.prototype['hasTenderData'];
+
+      const allSteps: ProjectStep[] = [
+        {
+          id: 1,
+          project_id: 77,
+          step_number: 1,
+          step_name: 'National Pre-Qualification Bid (PQB)',
+          form_code: 'FORM_01_PQB',
+          status: 'completed',
+          description: '',
+          progress_percentage: 100,
+          completed_at: null,
+          data: { pqb_title: 'Old PQB', pqb_no: 'PQB-01' },
+        },
+        {
+          id: 2,
+          project_id: 77,
+          step_number: 2,
+          step_name: 'Limited Tender Enquiry (LTE)',
+          form_code: 'FORM_04_LTE',
+          status: 'completed',
+          description: '',
+          progress_percentage: 100,
+          completed_at: null,
+          data: {}, // Summary endpoint omitted dedicated LTE fields
+        },
+      ];
+
+      const matched = comp.findPrecedingTenderStep(allSteps, null);
+      expect(matched).toBeDefined();
+      expect(matched?.form_code).toBe('FORM_04_LTE');
+    });
+
+    it('should pick newer tender form over older Corrigendum when probing backend endpoints', () => {
+      const comp = Object.create(StepFormDialog.prototype);
+      comp.hasTenderData = StepFormDialog.prototype['hasTenderData'];
+      comp.isCorrigendumStep = StepFormDialog.prototype['isCorrigendumStep'];
+      comp.fetchingPreviousStep = { set: vi.fn() };
+      comp.applyPreviousStepToCorrigendum = vi.fn();
+      comp.linkedTenderStep = { set: vi.fn() };
+      comp.ensureCorrigendumDefaultRows = vi.fn();
+      comp.cdr = { markForCheck: vi.fn() };
+      comp.messageService = { add: vi.fn() };
+
+      const olderCorrigendum: ProjectStep = {
+        id: 10,
+        project_id: 88,
+        step_number: 1,
+        step_name: 'Corrigendum',
+        form_code: 'FORM_03_CORRIGENDUM',
+        status: 'completed',
+        description: '',
+        progress_percentage: 100,
+        completed_at: null,
+        updated_at: '2026-11-01T10:00:00Z',
+        data: { against_ref_no: 'PQB-OLD', ref_title: 'Old PQB' },
+      };
+      const newerGte: ProjectStep = {
+        id: 20,
+        project_id: 88,
+        step_number: 2,
+        step_name: 'Global Tender Enquiry (GTE)',
+        form_code: 'FORM_37_GTE',
+        status: 'completed',
+        description: '',
+        progress_percentage: 100,
+        completed_at: null,
+        updated_at: '2026-11-10T10:00:00Z',
+        data: { tender_no: 'GTE-NEW-01', tender_title: 'New Global Tender' },
+      };
+
+      comp.formApiService = {
+        getLatestEntry: vi.fn().mockImplementation((def: FormDefinition) => {
+          if (def.formCode === 'FORM_03_CORRIGENDUM') return of(olderCorrigendum);
+          if (def.formCode === 'FORM_37_GTE') return of(newerGte);
+          return of(null);
+        }),
+      };
+
+      comp['fetchLatestTenderFromBackend'](88, false);
+
+      expect(comp.applyPreviousStepToCorrigendum).toHaveBeenCalledWith(
+        expect.objectContaining({ form_code: 'FORM_37_GTE' }),
+        false,
+      );
+    });
   });
 
   describe('Form 3: Corrigendum Quantity Table & Material Modification Logic', () => {
