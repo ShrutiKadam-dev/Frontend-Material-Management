@@ -2023,4 +2023,175 @@
   }
 }
 
+/* Corrigendum Card Details: Quantity Nested Table */
+.modern-items-datatable .modern-table-row.corr-qty-parent-row > td {
+  vertical-align: top !important;
+}
+
+.corr-card-qty-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 280px;
+  width: 100%;
+}
+
+.corr-card-qty-caption {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  min-height: 22px;
+}
+
+.corr-card-qty-label {
+  color: #334155;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.corr-card-qty-count {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
+  color: #475569;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 1px 8px;
+}
+
+.corr-card-qty-table {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-collapse: separate;
+  border-radius: 8px;
+  border-spacing: 0;
+  overflow: hidden;
+  table-layout: fixed;
+  width: 100%;
+
+  thead th {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    color: #475569;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 6px 10px;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+
+    &.cqt-sr {
+      text-align: center;
+      width: 38px;
+    }
+
+    &.cqt-unit {
+      text-align: center;
+      width: 96px;
+    }
+
+    &.cqt-qty {
+      text-align: right;
+      width: 108px;
+    }
+  }
+
+  tbody tr.cqt-row {
+    background: #ffffff;
+    transition: background 120ms ease;
+
+    &:not(:last-child) td {
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    &.cqt-row--modified {
+      background: #fffdf5;
+    }
+
+    &.cqt-row--new {
+      background: #f0fdf4;
+    }
+
+    td {
+      color: #0f172a;
+      font-size: 0.78rem;
+      padding: 8px 10px;
+      vertical-align: middle;
+
+      &.cqt-sr {
+        color: #475569;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.74rem;
+        font-weight: 600;
+        text-align: center;
+      }
+
+      &.cqt-desc {
+        line-height: 1.35;
+        white-space: normal;
+        word-break: break-word;
+      }
+
+      &.cqt-unit {
+        overflow-wrap: anywhere;
+        text-align: center;
+        white-space: normal;
+      }
+
+      &.cqt-qty {
+        text-align: right;
+        white-space: nowrap;
+      }
+    }
+  }
+}
+
+.cqt-desc-text {
+  color: #0f172a;
+  font-weight: 500;
+  margin-right: 6px;
+}
+
+.cqt-dash {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.cqt-status-badge {
+  border-radius: 999px;
+  display: inline-block;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
+  padding: 1px 7px;
+  text-transform: uppercase;
+  vertical-align: middle;
+
+  &--new {
+    background: #dcfce7;
+    border: 1px solid #86efac;
+    color: #166534;
+  }
+
+  &--modified {
+    background: #fef3c7;
+    border: 1px solid #fcd34d;
+    color: #92400e;
+  }
+}
+
+.corr-card-qty-empty {
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  color: #475569;
+  font-size: 0.76rem;
+  padding: 10px 12px;
+}
+
 

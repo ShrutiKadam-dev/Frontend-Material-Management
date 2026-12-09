@@ -1542,4 +1542,345 @@ describe('ProjectFormEntries Component', () => {
       expect(remarks[0].user_id).toBe(1);
     });
   });
+
+  describe('Corrigendum Quantity Table Formatting', () => {
+    const createCorrigendumEntry = (data: Record<string, unknown>): ProjectStep => ({
+      id: 301,
+      project_id: 5,
+      step_number: 3,
+      step_name: 'Corrigendum',
+      description: 'Corrigendum notice',
+      status: 'completed',
+      progress_percentage: 100,
+      completed_at: null,
+      form_code: 'FORM_03_CORRIGENDUM',
+      data,
+      remarks: [],
+    });
+
+    it('should detect Corrigendum entries and quantity row (sr_no 3 or QUANTITY prefix)', () => {
+      const entry = createCorrigendumEntry({});
+      const comp = createComponent([entry], 'FORM_03_CORRIGENDUM');
+
+      expect(comp.isCorrigendumEntry(entry)).toBe(true);
+      expect(comp.isCorrigendumQuantityRow({ sr_no: 3, as_per_tender_doc: 'QUANTITY: (TABLE)' }, 2, entry)).toBe(true);
+      expect(
+        comp.isCorrigendumQuantityRow(
+          { sr_no: 9, as_per_tender_doc: 'QUANTITY: (TABLE) 1. Item A - Qty: 10 Nos' },
+          8,
+          entry,
+        ),
+      ).toBe(true);
+      expect(comp.isCorrigendumQuantityRow({ sr_no: 1, as_per_tender_doc: 'CLOSING DATE & TIME:' }, 0, entry)).toBe(
+        false,
+      );
+
+      const nonCorrComp = createComponent(mockSteps, 'FORM_01_PQB');
+      expect(
+        nonCorrComp.isCorrigendumQuantityRow({ sr_no: 3, description: 'Parts' }, 2, mockSteps[0]),
+      ).toBe(false);
+    });
+
+    it('should map only updated/new structured corrigendum_quantity_items into aligned tender and corrigendum rows', () => {
+      const row3 = {
+        sr_no: 3,
+        as_per_tender_doc: 'QUANTITY: (TABLE) 1. 3MM Colour Shift Security Thread for CWBN Paper - Qty: 310000 KM',
+        as_per_corrigendum:
+          'QUANTITY: (TABLE) 1. 3MM Colour Shift Security Thread for CWBN Paper - Qty: 310000 KM, 2. HJGHJ - Qty: 6571 GJHJNos [MODIFIED]',
+      };
+      const entry = createCorrigendumEntry({
+        items: [row3],
+        corrigendum_quantity_items: [
+          {
+            sr_no: 1,
+            original_description: '3MM Colour Shift Security Thread for CWBN Paper',
+            original_quantity: 310000,
+            original_unit: 'KM',
+            corrigendum_description: '3MM Colour Shift Security Thread for CWBN Paper',
+            corrigendum_quantity: 310000,
+            corrigendum_unit: 'KM',
+            is_new: false,
+          },
+          {
+            sr_no: 2,
+            original_description: '—',
+            original_quantity: null,
+            original_unit: '',
+            corrigendum_description: 'HJGHJ',
+            corrigendum_quantity: 6571,
+            corrigendum_unit: 'GJHJNos',
+            is_new: true,
+          },
+        ],
+      });
+      const comp = createComponent([entry], 'FORM_03_CORRIGENDUM');
+
+      const docRows = comp.getCorrigendumQuantityRows(entry, row3, 'as_per_tender_doc');
+      expect(docRows).toEqual([
+        {
+          sr_no: 2,
+          description: '—',
+          unit: '',
+          quantity: null,
+          isModified: false,
+          isNew: true,
+        },
+      ]);
+
+      const corrRows = comp.getCorrigendumQuantityRows(entry, row3, 'as_per_corrigendum');
+      expect(corrRows).toEqual([
+        {
+          sr_no: 2,
+          description: 'HJGHJ',
+          unit: 'GJHJNos',
+          quantity: 6571,
+          isNew: true,
+          isModified: true,
+        },
+      ]);
+    });
+
+    it('should parse QUANTITY (TABLE) text fallback and show only updated/new rows', () => {
+      const row3 = {
+        sr_no: 3,
+        as_per_tender_doc:
+          'QUANTITY: (TABLE) 1. Unchanged Thread - Qty: 100 KM, 2. 3MM Colour Shift Security Thread for CWBN Paper - Qty: 310000 KM',
+        as_per_corrigendum:
+          'QUANTITY: (TABLE) 1. Unchanged Thread - Qty: 100 KM, 2. 3MM Colour Shift Security Thread for CWBN Paper - Qty: 350000 KM [MODIFIED], 3. HJGHJ - Qty: 6571 GJHJNos [MODIFIED]',
+      };
+      const entry = createCorrigendumEntry({ items: [row3] });
+      const comp = createComponent([entry], 'FORM_03_CORRIGENDUM');
+
+      const docRows = comp.getCorrigendumQuantityRows(entry, row3, 'as_per_tender_doc');
+      expect(docRows).toEqual([
+        {
+          sr_no: 2,
+          description: '3MM Colour Shift Security Thread for CWBN Paper',
+          unit: 'KM',
+          quantity: 310000,
+          isNew: false,
+          isModified: false,
+        },
+        {
+          sr_no: 3,
+          description: '—',
+          unit: '',
+          quantity: null,
+          isNew: true,
+          isModified: false,
+        },
+      ]);
+
+      const corrRows = comp.getCorrigendumQuantityRows(entry, row3, 'as_per_corrigendum');
+      expect(corrRows).toEqual([
+        {
+          sr_no: 2,
+          description: '3MM Colour Shift Security Thread for CWBN Paper',
+          unit: 'KM',
+          quantity: 350000,
+          isNew: false,
+          isModified: true,
+        },
+        {
+          sr_no: 3,
+          description: 'HJGHJ',
+          unit: 'GJHJNos',
+          quantity: 6571,
+          isNew: true,
+          isModified: true,
+        },
+      ]);
+    });
+
+    it('should return empty array when QUANTITY (TABLE) has no line items and format quantities cleanly', () => {
+      const emptyRow3 = {
+        sr_no: 3,
+        as_per_tender_doc: 'QUANTITY: (TABLE)',
+        as_per_corrigendum: 'QUANTITY: (TABLE)',
+      };
+      const entry = createCorrigendumEntry({ items: [emptyRow3] });
+      const comp = createComponent([entry], 'FORM_03_CORRIGENDUM');
+
+      expect(comp.getCorrigendumQuantityRows(entry, emptyRow3, 'as_per_tender_doc')).toEqual([]);
+      expect(comp.getCorrigendumQuantityRows(entry, emptyRow3, 'as_per_corrigendum')).toEqual([]);
+      expect(comp.formatQuantityNumber(310000)).toBe('3,10,000');
+    });
+
+    it('should filter Corrigendum Details table items to show only updated fields', () => {
+      const entry = createCorrigendumEntry({
+        corrigendum_quantity_items: [
+          {
+            sr_no: 1,
+            original_description: '3MM Colour Shift Security Thread for CWBN Paper',
+            original_quantity: 310000,
+            original_unit: 'KM',
+            corrigendum_description: '3MM Colour Shift Security Thread for CWBN Paper',
+            corrigendum_quantity: 310000,
+            corrigendum_unit: 'KM',
+            is_new: false,
+          },
+          {
+            sr_no: 2,
+            original_description: '—',
+            original_quantity: null,
+            original_unit: '',
+            corrigendum_description: 'HJGHJ',
+            corrigendum_quantity: 6571,
+            corrigendum_unit: 'GJHJNos',
+            is_new: true,
+          },
+        ],
+        items: [
+          {
+            sr_no: 1,
+            as_per_tender_doc: 'CLOSING DATE & TIME: 01-12-2026 14:00',
+            as_per_corrigendum: 'CLOSING DATE & TIME: 15-12-2026 14:00',
+          },
+          {
+            sr_no: 2,
+            as_per_tender_doc: 'OPENING DATE & TIME: 01-12-2026 15:00',
+            as_per_corrigendum: 'OPENING DATE & TIME: 01-12-2026 15:00',
+          },
+          {
+            sr_no: 3,
+            as_per_tender_doc:
+              'QUANTITY: (TABLE) 1. 3MM Colour Shift Security Thread for CWBN Paper - Qty: 310000 KM',
+            as_per_corrigendum:
+              'QUANTITY: (TABLE) 1. 3MM Colour Shift Security Thread for CWBN Paper - Qty: 310000 KM, 2. HJGHJ - Qty: 6571 GJHJNos [MODIFIED]',
+          },
+          {
+            sr_no: 4,
+            as_per_tender_doc: 'PAYMENT TERMS:',
+            as_per_corrigendum: 'PAYMENT TERMS:',
+          },
+          {
+            sr_no: 5,
+            as_per_tender_doc: 'EMD: ₹ 50,000',
+            as_per_corrigendum: 'EMD:',
+          },
+          {
+            sr_no: 7,
+            as_per_tender_doc: 'TENDER FEE',
+            as_per_corrigendum: 'TENDER FEE',
+          },
+        ],
+      });
+
+      const comp = createComponent([entry], 'FORM_03_CORRIGENDUM');
+      const visibleRows = comp.getTableItems(entry);
+
+      expect(visibleRows.map((r: Record<string, unknown>) => r['sr_no'])).toEqual([1, 3]);
+    });
+
+    it('should exclude Quantity row when no quantity items were modified or added', () => {
+      const entry = createCorrigendumEntry({
+        corrigendum_quantity_items: [
+          {
+            sr_no: 1,
+            original_description: 'Steel',
+            original_quantity: 100,
+            original_unit: 'MT',
+            corrigendum_description: 'Steel',
+            corrigendum_quantity: 100,
+            corrigendum_unit: 'MT',
+            is_new: false,
+          },
+        ],
+        items: [
+          {
+            sr_no: 3,
+            as_per_tender_doc: 'QUANTITY: (TABLE) 1. Steel - Qty: 100 MT',
+            as_per_corrigendum: 'QUANTITY: (TABLE) 1. Steel - Qty: 100 MT',
+          },
+          {
+            sr_no: 4,
+            as_per_tender_doc: 'PAYMENT TERMS:',
+            as_per_corrigendum: 'PAYMENT TERMS: Net 30 Days',
+          },
+        ],
+      });
+
+      const comp = createComponent([entry], 'FORM_03_CORRIGENDUM');
+      const visibleRows = comp.getTableItems(entry);
+
+      expect(visibleRows.map((r: Record<string, unknown>) => r['sr_no'])).toEqual([4]);
+    });
+
+    it('should pair minimal quantity_items (description, unit, quantity) with row 3 baseline tender items', () => {
+      const row3 = {
+        sr_no: 3,
+        as_per_tender_doc:
+          'QUANTITY: (TABLE) 1. 3MM Colour Shift Security Thread for CWBN Paper - Qty: 310000 KM, 2. Unchanged Item - Qty: 50 Nos',
+        as_per_corrigendum:
+          'QUANTITY: (TABLE) 1. 3MM Colour Shift Security Thread for CWBN Paper - Qty: 830 KM [MODIFIED]',
+      };
+      const entry = createCorrigendumEntry({
+        items: [row3],
+        quantity_items: [
+          {
+            sr_no: 1,
+            description: '3MM Colour Shift Security Thread for CWBN Paper',
+            unit: 'KM',
+            quantity: 830,
+          },
+        ],
+      });
+
+      const comp = createComponent([entry], 'FORM_03_CORRIGENDUM');
+      expect(comp.getCorrigendumQuantityRows(entry, row3, 'as_per_tender_doc')).toEqual([
+        {
+          sr_no: 1,
+          description: '3MM Colour Shift Security Thread for CWBN Paper',
+          unit: 'KM',
+          quantity: 310000,
+          isNew: false,
+          isModified: false,
+        },
+      ]);
+      expect(comp.getCorrigendumQuantityRows(entry, row3, 'as_per_corrigendum')).toEqual([
+        {
+          sr_no: 1,
+          description: '3MM Colour Shift Security Thread for CWBN Paper',
+          unit: 'KM',
+          quantity: 830,
+          isNew: false,
+          isModified: true,
+        },
+      ]);
+    });
+
+    it('should display clean Corrigendum fields and SR/Description/Unit/Quantity table for clean Corrigendum payloads', () => {
+      const entry = createCorrigendumEntry({
+        closing_date_time: '2026-12-10T12:31:00',
+        emd: '₹ 75,000',
+        items: [
+          {
+            sr_no: 1,
+            description: '3MM Colour Shift Security Thread for CWBN Paper',
+            unit: 'KM',
+            quantity: 830,
+          },
+        ],
+      });
+
+      const comp = createComponent([entry], 'FORM_03_CORRIGENDUM');
+      const fields = comp.getDisplayFields(entry);
+      expect(fields.some((f: any) => f.key === 'closing_date_time')).toBe(true);
+      expect(fields.some((f: any) => f.key === 'emd' && f.value === '₹ 75,000')).toBe(true);
+      expect(comp.getEntryTableColumns(entry).map((c: any) => c.key)).toEqual([
+        'sr_no',
+        'description',
+        'unit',
+        'quantity',
+      ]);
+      expect(comp.getTableItems(entry)).toEqual([
+        {
+          sr_no: 1,
+          description: '3MM Colour Shift Security Thread for CWBN Paper',
+          unit: 'KM',
+          quantity: 830,
+        },
+      ]);
+    });
+  });
 });

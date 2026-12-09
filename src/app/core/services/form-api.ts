@@ -367,7 +367,10 @@ export class FormApiService {
     files: File[],
   ): { sanitizedBody: Record<string, unknown>; formData: FormData } {
     const rawItems = (payload['items'] ?? []) as Array<Record<string, unknown>>;
-    const cleanedItems = enrichAutoCalculatedItems(cleanTableItems(rawItems), formDef);
+    const cleanedItems =
+      formDef.formCode === 'FORM_03_CORRIGENDUM'
+        ? rawItems.filter((r) => !isTableRowEmpty(r))
+        : enrichAutoCalculatedItems(cleanTableItems(rawItems), formDef);
     const bodyPayload: Record<string, unknown> = {
       project_id: projectId,
       ...payload,

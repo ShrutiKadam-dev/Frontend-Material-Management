@@ -21,7 +21,7 @@ import { Project } from '../../../../core/models/project.model';
 import { Customer } from '../../../../core/models/customer.model';
 import { Supplier } from '../../../../core/models/supplier.model';
 import { ProjectStep, ProjectStepRemark, StepStatus } from '../../../../core/models/project-step.model';
-import { FormDefinition, FormTableColumn, FORM_CATALOG, getFormDefinition, LEGACY_STEP_TO_FORM_CODE } from '../../../../core/constants/form-catalog';
+import { FormDefinition, FormFieldDefinition, FormTableColumn, FORM_CATALOG, getFormDefinition, LEGACY_STEP_TO_FORM_CODE } from '../../../../core/constants/form-catalog';
 import {
   getCurrencySymbol,
   getQuotationCurrencySymbol,
@@ -89,6 +89,15 @@ export interface EntryDisplayField {
   isDate?: boolean;
 }
 
+export interface CorrigendumCardQuantityRow {
+  sr_no: number;
+  description: string;
+  unit: string;
+  quantity: number | null;
+  isModified?: boolean;
+  isNew?: boolean;
+}
+
 export type { CostSheetColumnTotals, CostSheetGlobalParams };
 
 export interface CostSheetBreakdownPct {
@@ -113,6 +122,23 @@ export interface CostSheetParamRow {
  * Canonical column definitions for Cost Sheet calculated breakdown (`output.items`).
  * Keys match the backend `CostSheetOutputItem` camelCase contract directly with no key translation.
  */
+export const CORRIGENDUM_MATERIAL_CARD_COLUMNS: FormTableColumn[] = [
+  { key: 'sr_no', label: 'Sr. No.', type: 'number', width: '70px' },
+  { key: 'description', label: 'Description', type: 'text' },
+  { key: 'unit', label: 'Unit', type: 'text', width: '110px' },
+  { key: 'quantity', label: 'Quantity', type: 'number', width: '110px' },
+];
+
+const CORRIGENDUM_EXTRA_DISPLAY_FIELDS: FormFieldDefinition[] = [
+  { key: 'closing_date_time', label: 'Closing Date & Time', type: 'datetime', colSpan: 2 },
+  { key: 'opening_date_time', label: 'Opening Date & Time', type: 'datetime', colSpan: 2 },
+  { key: 'payment_terms', label: 'Payment Terms', type: 'text', colSpan: 1 },
+  { key: 'emd', label: 'Earnest Money Deposit (EMD)', type: 'text', colSpan: 1 },
+  { key: 'delivery_schedule', label: 'Delivery Schedule', type: 'text', colSpan: 1 },
+  { key: 'tender_fee', label: 'Tender Fee', type: 'text', colSpan: 1 },
+  { key: 'technical_specifications', label: 'Technical Specification', type: 'textarea', colSpan: 4 },
+];
+
 export const COST_SHEET_CARD_COLUMNS: FormTableColumn[] = [
   { key: 'sr_no', label: 'SR. NO.', type: 'number', width: '70px' },
   { key: 'itemDescription', label: 'DESCRIPTION', type: 'text', width: '240px' },
@@ -897,6 +923,346 @@ export class ProjectFormEntries implements OnInit {
     return isCostSheetDef || entry?.form_code === 'FORM_10_COST_SHEET';
   }
 
+  isCorrigendumEntry(entry?: ProjectStep | null): boolean {
+    const defCode =
+      typeof this.formDefinition === 'function' ? this.formDefinition()?.formCode : undefined;
+    return defCode === 'FORM_03_CORRIGENDUM' || entry?.form_code === 'FORM_03_CORRIGENDUM';
+  }
+
+  isCorrigendumRowUpdated(
+    entry: ProjectStep,
+    row: Record<string, unknown>,
+    rowIndex: number,
+  ): boolean {
+    if (!row) return false;
+
+    if (this.isCorrigendumQuantityRow(row, rowIndex, entry)) {
+      const corrRows = this.getCorrigendumQuantityRows(entry, row, 'as_per_corrigendum');
+      const docRows = this.getCorrigendumQuantityRows(entry, row, 'as_per_tender_doc');
+      if (corrRows.some((r) => Boolean(r.isModified || r.isNew))) {
+        return true;
+      }
+
+      const data = this.getNormalizedEntryData(entry);
+      const entryRec = entry as unknown as Record<string, unknown>;
+      const rawStructured =
+        (data?.['corrigendum_quantity_items'] as unknown) ??
+        (data?.['quantity_items'] as unknown) ??
+        entryRec?.['corrigendum_quantity_items'] ??
+        entryRec?.['quantity_items'];
+
+      if (Array.isArray(rawStructured)) {
+        return docRows.length !== corrRows.length;
+      }
+
+      const corrStripped = String(row['as_per_corrigendum'] ?? '')
+        .replace(/^QUANTITY:\s*(?:\(TABLE\)\s*)?/i, '')
+        .trim();
+      if (!corrStripped) return false;
+      return docRows.length !== corrRows.length;
+    }
+
+    const docVal = String(row['as_per_tender_doc'] ?? '').trim();
+    const corrVal = String(row['as_per_corrigendum'] ?? '').trim();
+    if (!corrVal) return false;
+
+    const bareHeaders = [
+      'CLOSING DATE & TIME',
+      'OPENING DATE & TIME',
+      'QUANTITY: (TABLE)',
+      'QUANTITY',
+      'PAYMENT TERMS',
+      'EMD',
+      'DELIVERY SCHEDULE',
+      'TENDER FEE',
+      'TECHNICAL SPECIFICATION',
+    ];
+    const normalizedCorr = corrVal.replace(/:+$/, '').trim().toUpperCase();
+    if (bareHeaders.includes(normalizedCorr) || corrVal.toUpperCase() === 'QUANTITY: (TABLE)') {
+      return false;
+    }
+
+    return corrVal !== docVal;
+  }
+
+  isCorrigendumQuantityRow(
+    row: Record<string, unknown>,
+    _rowIndex: number,
+    entry?: ProjectStep | null,
+  ): boolean {
+    if (!row || !this.isCorrigendumEntry(entry)) return false;
+    if (!('as_per_tender_doc' in row) && !('as_per_corrigendum' in row)) return false;
+    if (Number(row['sr_no']) === 3) return true;
+    const docText = String(row['as_per_tender_doc'] ?? '');
+    const corrText = String(row['as_per_corrigendum'] ?? '');
+    return /^QUANTITY:\s*\(TABLE\)/i.test(docText) || /^QUANTITY:\s*\(TABLE\)/i.test(corrText);
+  }
+
+  private isCorrigendumMaterialItemList(entry: ProjectStep): boolean {
+    if (!this.isCorrigendumEntry(entry)) return false;
+    const data = this.getNormalizedEntryData(entry);
+    const entryRec = entry as unknown as Record<string, unknown>;
+    const raw = (Array.isArray(data?.['items'])
+      ? data['items']
+      : Array.isArray(entryRec['items'])
+        ? entryRec['items']
+        : []) as Array<Record<string, unknown>>;
+    return (
+      raw.length > 0 &&
+      raw.every((r) => r && !('as_per_tender_doc' in r) && !('as_per_corrigendum' in r))
+    );
+  }
+
+  getCorrigendumQuantityRows(
+    entry: ProjectStep,
+    row: Record<string, unknown>,
+    colKey: string,
+  ): CorrigendumCardQuantityRow[] {
+    if (colKey !== 'as_per_tender_doc' && colKey !== 'as_per_corrigendum') {
+      return [];
+    }
+
+    const data = this.getNormalizedEntryData(entry);
+    const entryRec = entry as unknown as Record<string, unknown>;
+    const rawStructured =
+      (data?.['corrigendum_quantity_items'] as unknown) ??
+      (data?.['quantity_items'] as unknown) ??
+      entryRec?.['corrigendum_quantity_items'] ??
+      entryRec?.['quantity_items'];
+
+    if (Array.isArray(rawStructured) && rawStructured.length > 0) {
+      const baselineDocRows = this.parseCorrigendumQuantityText(String(row['as_per_tender_doc'] ?? ''));
+      return this.mapStructuredCorrigendumQuantityItems(
+        rawStructured as Array<Record<string, unknown>>,
+        colKey,
+        baselineDocRows,
+      );
+    }
+
+    const docRows = this.parseCorrigendumQuantityText(String(row['as_per_tender_doc'] ?? ''));
+    const corrRows = this.parseCorrigendumQuantityText(String(row['as_per_corrigendum'] ?? ''));
+    const maxLen = Math.max(docRows.length, corrRows.length);
+
+    const pairedResult: CorrigendumCardQuantityRow[] = [];
+    for (let idx = 0; idx < maxLen; idx++) {
+      const base = docRows[idx];
+      const corr = corrRows[idx];
+
+      if (base && corr) {
+        const descChanged = corr.description.trim() !== base.description.trim();
+        const qtyChanged = corr.quantity !== base.quantity;
+        const unitChanged = corr.unit.trim().toLowerCase() !== base.unit.trim().toLowerCase();
+        const isModified = corr.hasModifiedTag || descChanged || qtyChanged || unitChanged;
+        if (!isModified) continue;
+
+        pairedResult.push(
+          colKey === 'as_per_tender_doc'
+            ? {
+                sr_no: base.sr_no,
+                description: base.description,
+                unit: base.unit,
+                quantity: base.quantity,
+                isNew: false,
+                isModified: false,
+              }
+            : {
+                sr_no: corr.sr_no,
+                description: corr.description,
+                unit: corr.unit,
+                quantity: corr.quantity,
+                isNew: false,
+                isModified: true,
+              },
+        );
+      } else if (!base && corr) {
+        const isNew = corr.hasModifiedTag || docRows.length > 0;
+        if (!isNew) continue;
+
+        pairedResult.push(
+          colKey === 'as_per_tender_doc'
+            ? {
+                sr_no: corr.sr_no,
+                description: '—',
+                unit: '',
+                quantity: null,
+                isNew: true,
+                isModified: false,
+              }
+            : {
+                sr_no: corr.sr_no,
+                description: corr.description,
+                unit: corr.unit,
+                quantity: corr.quantity,
+                isNew: true,
+                isModified: true,
+              },
+        );
+      } else if (base && !corr) {
+        // Only treat as removed if corrigendum text is non-empty (not just bare header)
+        const corrStripped = String(row['as_per_corrigendum'] ?? '')
+          .replace(/^QUANTITY:\s*(?:\(TABLE\)\s*)?/i, '')
+          .trim();
+        if (!corrStripped) continue;
+
+        pairedResult.push(
+          colKey === 'as_per_tender_doc'
+            ? {
+                sr_no: base.sr_no,
+                description: base.description,
+                unit: base.unit,
+                quantity: base.quantity,
+                isNew: false,
+                isModified: false,
+              }
+            : {
+                sr_no: base.sr_no,
+                description: '—',
+                unit: '',
+                quantity: null,
+                isNew: false,
+                isModified: true,
+              },
+        );
+      }
+    }
+
+    return pairedResult;
+  }
+
+  formatQuantityNumber(qty: number): string {
+    return qty.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+  }
+
+  private toQuantityNumberOrNull(val: unknown): number | null {
+    if (val === undefined || val === null || val === '') return null;
+    const num = typeof val === 'number' ? val : Number(String(val).replace(/,/g, '').trim());
+    return !isNaN(num) ? num : null;
+  }
+
+  private mapStructuredCorrigendumQuantityItems(
+    items: Array<Record<string, unknown>>,
+    colKey: 'as_per_tender_doc' | 'as_per_corrigendum',
+    baselineDocRows: Array<CorrigendumCardQuantityRow> = [],
+  ): CorrigendumCardQuantityRow[] {
+    const result: CorrigendumCardQuantityRow[] = [];
+
+    items.forEach((it, idx) => {
+      if (!it || typeof it !== 'object') return;
+      const hasExplicitOrig =
+        Boolean(String(it['original_description'] ?? '').trim()) ||
+        it['original_quantity'] !== undefined ||
+        Boolean(String(it['original_unit'] ?? '').trim());
+      const corrDesc =
+        String(
+          it['corrigendum_description'] ?? it['original_description'] ?? it['description'] ?? '',
+        ).trim() || '—';
+      const baselineMatch = !hasExplicitOrig && !it['is_new']
+        ? baselineDocRows.find(
+            (b) => b.description.trim().toLowerCase() === corrDesc.toLowerCase(),
+          ) ?? (baselineDocRows.length === items.length ? baselineDocRows[idx] : undefined)
+        : undefined;
+
+      const origDesc = hasExplicitOrig
+        ? String(it['original_description'] ?? '').trim()
+        : (baselineMatch?.description ?? '');
+      const origQty = hasExplicitOrig
+        ? this.toQuantityNumberOrNull(it['original_quantity'])
+        : (baselineMatch?.quantity ?? null);
+      const corrQty = this.toQuantityNumberOrNull(
+        it['corrigendum_quantity'] ?? it['original_quantity'] ?? it['quantity'],
+      );
+      const origUnit = hasExplicitOrig
+        ? String(it['original_unit'] ?? '').trim()
+        : (baselineMatch?.unit ?? '');
+      const corrUnit = String(
+        it['corrigendum_unit'] ?? it['original_unit'] ?? it['unit'] ?? '',
+      ).trim();
+      const isNew =
+        Boolean(it['is_new']) ||
+        ((origDesc === '' || origDesc === '—') && origQty === null && origUnit === '');
+      const isModified =
+        isNew ||
+        origDesc !== corrDesc ||
+        origQty !== corrQty ||
+        origUnit.toLowerCase() !== corrUnit.toLowerCase();
+
+      if (!isModified && !isNew) return;
+
+      const srNo = Number(it['sr_no']) || idx + 1;
+
+      if (colKey === 'as_per_tender_doc') {
+        result.push(
+          isNew
+            ? {
+                sr_no: srNo,
+                description: '—',
+                unit: '',
+                quantity: null,
+                isNew: true,
+                isModified: false,
+              }
+            : {
+                sr_no: srNo,
+                description: origDesc || String(it['description'] ?? '').trim() || '—',
+                unit: origUnit || String(it['unit'] ?? '').trim(),
+                quantity: origQty ?? this.toQuantityNumberOrNull(it['quantity']),
+                isNew: false,
+                isModified: false,
+              },
+        );
+      } else {
+        result.push({
+          sr_no: srNo,
+          description: corrDesc,
+          unit: corrUnit,
+          quantity: corrQty,
+          isNew,
+          isModified: true,
+        });
+      }
+    });
+
+    return result;
+  }
+
+  private parseCorrigendumQuantityText(
+    rawText: string,
+  ): Array<CorrigendumCardQuantityRow & { hasModifiedTag: boolean }> {
+    const stripped = rawText.replace(/^QUANTITY:\s*(?:\(TABLE\)\s*)?/i, '').trim();
+    if (!stripped) return [];
+
+    const parts = stripped.includes('\n')
+      ? stripped.split('\n').map((p) => p.trim()).filter(Boolean)
+      : stripped.split(/,\s*(?=\d+\.\s*)/).map((p) => p.trim()).filter(Boolean);
+
+    return parts.map((part, idx) => {
+      const hasModifiedTag = /\[MODIFIED\]/i.test(part);
+      const withoutTag = part.replace(/\[MODIFIED\]/gi, '').trim();
+      const srMatch = withoutTag.match(/^(\d+)\.\s*(.*)$/);
+      const srNo = srMatch ? Number(srMatch[1]) : idx + 1;
+      const clean = (srMatch ? srMatch[2] : withoutTag).trim();
+
+      const qtyMatch = clean.match(/^(.*?)\s*-\s*Qty:\s*([\d,]+(?:\.\d+)?)\s*(.*)$/i);
+      if (qtyMatch) {
+        return {
+          sr_no: srNo,
+          description: qtyMatch[1].trim() || '—',
+          quantity: this.toQuantityNumberOrNull(qtyMatch[2]),
+          unit: qtyMatch[3].trim(),
+          hasModifiedTag,
+        };
+      }
+
+      return {
+        sr_no: srNo,
+        description: clean || '—',
+        quantity: null,
+        unit: '',
+        hasModifiedTag,
+      };
+    });
+  }
+
   private getCostSheetOutputItems(entry: ProjectStep): Array<Record<string, unknown>> {
     const data = this.getNormalizedEntryData(entry);
     const entryRec = entry as unknown as Record<string, unknown>;
@@ -918,6 +1284,9 @@ export class ProjectFormEntries implements OnInit {
       const defCols =
         typeof this.formDefinition === 'function' ? this.formDefinition()?.tableConfig?.columns : undefined;
       return defCols && defCols.length > 0 ? defCols : COST_SHEET_CARD_COLUMNS;
+    }
+    if (this.isCorrigendumMaterialItemList(entry)) {
+      return CORRIGENDUM_MATERIAL_CARD_COLUMNS;
     }
     const def = this.formDefinition();
     const baseCols =
@@ -1172,8 +1541,21 @@ export class ProjectFormEntries implements OnInit {
     const entryCurrencySymbol = this.getEntryCurrencySymbol(entry);
     const entryCurrencyUnit = this.getEntryCurrencyUnit(entry);
 
-    for (const f of def.fields) {
-      const val = entryData[f.key];
+    const fieldsToRender: FormFieldDefinition[] = [...def.fields];
+    if (this.isCorrigendumEntry(entry)) {
+      const existingKeys = new Set(fieldsToRender.map((f) => f.key));
+      for (const extra of CORRIGENDUM_EXTRA_DISPLAY_FIELDS) {
+        if (!existingKeys.has(extra.key)) {
+          fieldsToRender.push(extra);
+        }
+      }
+    }
+
+    for (const f of fieldsToRender) {
+      let val = entryData[f.key];
+      if (val === undefined && f.key === 'technical_specifications') {
+        val = entryData['technical_specification'];
+      }
       if (val !== undefined && val !== null && val !== '') {
         let formattedVal = String(val);
         const strVal = typeof val === 'string' ? val.trim() : '';
@@ -1419,7 +1801,11 @@ export class ProjectFormEntries implements OnInit {
       raw = entryRec['items'] as Array<Record<string, unknown>>;
     }
 
-    return raw.filter((r) => !isTableRowEmpty(r));
+    const nonEmptyRows = raw.filter((r) => !isTableRowEmpty(r));
+    if (this.isCorrigendumEntry(entry) && !this.isCorrigendumMaterialItemList(entry)) {
+      return nonEmptyRows.filter((row, idx) => this.isCorrigendumRowUpdated(entry, row, idx));
+    }
+    return nonEmptyRows;
   }
 
   getEntryAttachments(entry: ProjectStep): AttachmentItem[] {

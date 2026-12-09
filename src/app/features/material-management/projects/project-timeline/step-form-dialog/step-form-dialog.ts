@@ -69,6 +69,7 @@ import {
   getTableRowCellValue,
   hasGstConfigured,
   isCustomerField,
+  isDateBefore,
   isNonCurrencyTableTotal,
   isProjectTitleField,
   isSupplierField,
@@ -122,6 +123,86 @@ const NAC_SOURCE_FORM_CODES = new Set([
   'FORM_39_BID_DOC_EOI',
   'FORM_15_BID_DOCUMENT',
 ]);
+
+const CORRIGENDUM_DEFAULT_PARAMETERS: ReadonlyArray<{ sr_no: number; header: string }> = [
+  { sr_no: 1, header: 'CLOSING DATE & TIME:' },
+  { sr_no: 2, header: 'OPENING DATE & TIME:' },
+  { sr_no: 3, header: 'QUANTITY: (TABLE)' },
+  { sr_no: 4, header: 'PAYMENT TERMS:' },
+  { sr_no: 5, header: 'EMD:' },
+  { sr_no: 6, header: 'DELIVERY SCHEDULE:' },
+  { sr_no: 7, header: 'TENDER FEE' },
+  { sr_no: 8, header: 'TECHNICAL SPECIFICATION:' },
+];
+
+const CORRIGENDUM_SPEC_FIELD_MAP: ReadonlyArray<{
+  sr_no: number;
+  fieldKey: string;
+  altKeys?: ReadonlyArray<string>;
+  header: string;
+  prefixRegex: RegExp;
+  isDateTime?: boolean;
+}> = [
+  {
+    sr_no: 1,
+    fieldKey: 'closing_date_time',
+    header: 'CLOSING DATE & TIME:',
+    prefixRegex: /^CLOSING\s*DATE\s*(?:&|AND)?\s*TIME\s*:?\s*/i,
+    isDateTime: true,
+  },
+  {
+    sr_no: 2,
+    fieldKey: 'opening_date_time',
+    header: 'OPENING DATE & TIME:',
+    prefixRegex: /^OPENING\s*DATE\s*(?:&|AND)?\s*TIME\s*:?\s*/i,
+    isDateTime: true,
+  },
+  {
+    sr_no: 4,
+    fieldKey: 'payment_terms',
+    header: 'PAYMENT TERMS:',
+    prefixRegex: /^PAYMENT\s*TERMS\s*:?\s*/i,
+  },
+  {
+    sr_no: 5,
+    fieldKey: 'emd',
+    altKeys: ['emd_amount', 'earnest_money_deposit'],
+    header: 'EMD:',
+    prefixRegex: /^(?:EMD|EARNEST\s*MONEY\s*DEPOSIT\s*\(EMD\))\s*:?\s*/i,
+  },
+  {
+    sr_no: 6,
+    fieldKey: 'delivery_schedule',
+    header: 'DELIVERY SCHEDULE:',
+    prefixRegex: /^DELIVERY\s*SCHEDULE\s*:?\s*/i,
+  },
+  {
+    sr_no: 7,
+    fieldKey: 'tender_fee',
+    header: 'TENDER FEE',
+    prefixRegex: /^TENDER\s*FEE\s*:?\s*/i,
+  },
+  {
+    sr_no: 8,
+    fieldKey: 'technical_specifications',
+    altKeys: ['technical_specification'],
+    header: 'TECHNICAL SPECIFICATION:',
+    prefixRegex: /^TECHNICAL\s*SPECIFICATIONS?\s*:?\s*/i,
+  },
+];
+
+const CORRIGENDUM_DATE_ROW_SPECS: Readonly<
+  Record<number, { header: string; prefixRegex: RegExp }>
+> = {
+  1: {
+    header: 'CLOSING DATE & TIME:',
+    prefixRegex: /^CLOSING\s*DATE\s*(?:&|AND)?\s*TIME\s*:?\s*/i,
+  },
+  2: {
+    header: 'OPENING DATE & TIME:',
+    prefixRegex: /^OPENING\s*DATE\s*(?:&|AND)?\s*TIME\s*:?\s*/i,
+  },
+};
 
 const CORRIGENDUM_FETCH_BUTTON_LABELS: Readonly<Record<string, string>> = {
   FORM_03_CORRIGENDUM: 'Fetch from Latest Corrigendum',
@@ -424,6 +505,9 @@ export class StepFormDialog {
   readonly isCorrigendum = computed(() => this.resolvedDef()?.formCode === 'FORM_03_CORRIGENDUM');
   readonly linkedTenderStep = signal<ProjectStep | null>(null);
   readonly corrigendumQuantityItems = signal<CorrigendumQuantityItem[]>([]);
+  readonly corrigendumClosingDateControl = new FormControl<Date | null>(null);
+  readonly corrigendumOpeningDateControl = new FormControl<Date | null>(null);
+  private corrigendumDateSubs: Subscription[] = [];
   readonly corrigendumModifiedItemCount = computed(() =>
     this.corrigendumQuantityItems().filter((it) => this.isCorrigendumItemModified(it)).length,
   );
@@ -4351,16 +4435,7 @@ export class StepFormDialog {
       : undefined;
 
     if (candidateInMemory) {
-      const fg = typeof this.formGroup === 'function' ? this.formGroup() : this.formGroup;
-      if (fg && fg.get('corrigendum_no') && !fg.get('corrigendum_no')?.value) {
-        const existingCorrs = (inMemory || []).filter(
-          (s) =>
-            s.form_code === 'FORM_03_CORRIGENDUM' ||
-            (s.step_name && s.step_name.toLowerCase().includes('corrigendum')),
-        );
-        const nextCorrNo = (existingCorrs.length + 1).toString();
-        fg.get('corrigendum_no')?.setValue(nextCorrNo);
-      }
+      this.applyNextCorrigendumNumber?.(inMemory || []);
       if (this.isNationalPqbStep(candidateInMemory)) {
         this.fetchAndApplyLatestPqbToCorrigendum(pId, candidateInMemory, showNotification);
         return;
@@ -4378,16 +4453,7 @@ export class StepFormDialog {
         catchError(() => of([] as ProjectStep[])),
       ).subscribe({
         next: (allSteps) => {
-          const fg = typeof this.formGroup === 'function' ? this.formGroup() : this.formGroup;
-          if (fg && fg.get('corrigendum_no') && !fg.get('corrigendum_no')?.value) {
-            const existingCorrs = (allSteps || []).filter(
-              (s) =>
-                s.form_code === 'FORM_03_CORRIGENDUM' ||
-                (s.step_name && s.step_name.toLowerCase().includes('corrigendum')),
-            );
-            const nextCorrNo = (existingCorrs.length + 1).toString();
-            fg.get('corrigendum_no')?.setValue(nextCorrNo);
-          }
+          this.applyNextCorrigendumNumber?.(allSteps || []);
           const candidateFromSteps = this.findPrecedingTenderStep(allSteps || [], currentStep);
           if (candidateFromSteps) {
             if (this.isNationalPqbStep(candidateFromSteps)) {
@@ -4797,6 +4863,10 @@ export class StepFormDialog {
           const validCorr = corr && this.hasTenderData(corr) ? corr : null;
           const validTender = directTender && this.hasTenderData(directTender) ? directTender : null;
 
+          if (validCorr) {
+            const inMem = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
+            this.applyNextCorrigendumNumber?.(Array.isArray(inMem) ? inMem : [], [validCorr]);
+          }
           if (validCorr && validTender) {
             const corrTime = this.getStepTimestampForCorrigendum(validCorr);
             const tenderTime = this.getStepTimestampForCorrigendum(validTender);
@@ -4945,7 +5015,11 @@ export class StepFormDialog {
     });
   }
 
-  private applyPreviousStepToCorrigendum(targetStep: ProjectStep, showNotification: boolean): void {
+  private applyPreviousStepToCorrigendum(
+    targetStep: ProjectStep,
+    showNotification: boolean,
+    preserveExistingEdits = false,
+  ): void {
     this.fetchingPreviousStep?.set?.(false);
 
     let stepData: Record<string, unknown> = {};
@@ -5116,10 +5190,17 @@ export class StepFormDialog {
       }
     }
 
+    const existingQItems =
+      typeof this.corrigendumQuantityItems === 'function' ? this.corrigendumQuantityItems() : [];
+    const nextQItems =
+      preserveExistingEdits && existingQItems.length > 0
+        ? this.mergeBaselineWithSavedCorrigendumItems(mappedQuantityItems, existingQItems)
+        : mappedQuantityItems;
+
     if (!this.corrigendumQuantityItems || typeof this.corrigendumQuantityItems.set !== 'function') {
-      (this as any).corrigendumQuantityItems = signal<CorrigendumQuantityItem[]>(mappedQuantityItems);
+      (this as any).corrigendumQuantityItems = signal<CorrigendumQuantityItem[]>(nextQItems);
     } else {
-      this.corrigendumQuantityItems.set(mappedQuantityItems);
+      this.corrigendumQuantityItems.set(nextQItems);
     }
 
     let qtySummary = '';
@@ -5210,14 +5291,18 @@ export class StepFormDialog {
     const fg = this.formGroup();
     if (fg) {
       const patchObj: Record<string, unknown> = {};
-      if (title && fg.get('ref_title')) {
+      if (title && fg.get('ref_title') && (!preserveExistingEdits || !fg.get('ref_title')?.value)) {
         patchObj['ref_title'] = title;
       }
-      if (refNo && fg.get('against_ref_no')) {
+      if (refNo && fg.get('against_ref_no') && (!preserveExistingEdits || !fg.get('against_ref_no')?.value)) {
         patchObj['against_ref_no'] = refNo;
       }
-      fg.patchValue(patchObj);
-      fg.markAsDirty();
+      if (Object.keys(patchObj).length > 0) {
+        fg.patchValue(patchObj);
+        if (!preserveExistingEdits) {
+          fg.markAsDirty();
+        }
+      }
     }
 
     // Build the 8 template rows as shown in photo
@@ -5309,6 +5394,7 @@ export class StepFormDialog {
     this.formVersion?.update?.((v) => v + 1);
     this.cdr?.markForCheck?.();
     this.syncCorrigendumQuantityToTableFormArray();
+    this.syncCorrigendumDateControlsFromTable?.();
 
     if (showNotification) {
       const resolvedCode = resolveStepFormCode(targetStep);
@@ -5324,7 +5410,101 @@ export class StepFormDialog {
     }
   }
 
-  private resolveLinkedTenderStepForCorrigendum(): void {
+  private extractCorrigendumSequenceNumber(stepOrRecord: unknown): number {
+    if (!stepOrRecord || typeof stepOrRecord !== 'object') return 0;
+    const rec = stepOrRecord as Record<string, unknown>;
+    let data: Record<string, unknown> = {};
+    if (typeof rec['data'] === 'string') {
+      try {
+        data = JSON.parse(rec['data']);
+      } catch {
+        data = {};
+      }
+    } else if (rec['data'] && typeof rec['data'] === 'object') {
+      data = rec['data'] as Record<string, unknown>;
+    }
+    const rawNo = rec['corrigendum_no'] ?? data['corrigendum_no'];
+    if (rawNo === undefined || rawNo === null || rawNo === '') return 0;
+    const trimmed = String(rawNo).trim();
+    if (/^\d+$/.test(trimmed)) return Number(trimmed);
+    const trailingDigits = trimmed.match(/(\d+)\s*$/);
+    return trailingDigits ? Number(trailingDigits[1]) : 0;
+  }
+
+  private computeNextCorrigendumNumber(
+    inMemorySteps: ReadonlyArray<ProjectStep> = [],
+    backendEntries: ReadonlyArray<unknown> = [],
+  ): string {
+    const isCorr = (s: ProjectStep) =>
+      typeof this.isCorrigendumStep === 'function'
+        ? this.isCorrigendumStep(s)
+        : s.form_code === 'FORM_03_CORRIGENDUM' ||
+          Boolean(s.step_name && s.step_name.toLowerCase().includes('corrigendum'));
+
+    const inMemoryCorrs = (inMemorySteps || []).filter(isCorr);
+    const allSources: unknown[] = [...inMemoryCorrs, ...(backendEntries || [])];
+    const maxNumber = allSources.reduce<number>(
+      (max, item) => Math.max(max, this.extractCorrigendumSequenceNumber(item)),
+      0,
+    );
+    const minCount = Math.max(inMemoryCorrs.length, (backendEntries || []).length);
+    return String(Math.max(maxNumber, minCount) + 1);
+  }
+
+  private applyNextCorrigendumNumber(
+    inMemorySteps: ReadonlyArray<ProjectStep> = [],
+    backendEntries: ReadonlyArray<unknown> = [],
+  ): void {
+    const fg = typeof this.formGroup === 'function' ? this.formGroup() : this.formGroup;
+    const ctrl = fg?.get?.('corrigendum_no');
+    if (!ctrl || ctrl.dirty) return;
+
+    const nextNo = this.computeNextCorrigendumNumber(inMemorySteps, backendEntries);
+    if (String(ctrl.value ?? '') !== nextNo) {
+      ctrl.setValue(nextNo, { emitEvent: false });
+      this.formVersion?.update?.((v) => v + 1);
+      this.cdr?.markForCheck?.();
+    }
+  }
+
+  private resolveNextCorrigendumNumber(pId: number): void {
+    const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
+    const safeInMemory = Array.isArray(inMemory) ? inMemory : [];
+    this.applyNextCorrigendumNumber(safeInMemory);
+
+    if (!pId || !this.formApiService) return;
+    const corrDef = getFormDefinition('FORM_03_CORRIGENDUM');
+    const entries$ =
+      corrDef && typeof this.formApiService.getEntries === 'function'
+        ? this.formApiService.getEntries(corrDef, pId).pipe(
+            timeout({ each: 3000, with: () => of([] as ProjectStep[]) }),
+            catchError(() => of([] as ProjectStep[])),
+          )
+        : of([] as ProjectStep[]);
+
+    entries$.subscribe({
+      next: (entries) => {
+        if (Array.isArray(entries) && entries.length > 0) {
+          this.applyNextCorrigendumNumber(safeInMemory, entries);
+          return;
+        }
+        if (typeof this.formApiService?.getLatestCorrigendum === 'function') {
+          this.formApiService
+            .getLatestCorrigendum(pId)
+            .pipe(catchError(() => of(null)))
+            .subscribe({
+              next: (latest) => {
+                if (latest) {
+                  this.applyNextCorrigendumNumber(safeInMemory, [latest]);
+                }
+              },
+            });
+        }
+      },
+    });
+  }
+
+  private resolveLinkedTenderStepForCorrigendum(hydrateBaseline = false): void {
     if (this.isResolvingCorrigendum) return;
     const pId = typeof this.projectId === 'function' ? this.projectId() : (this.projectId as unknown as number);
     if (!pId) return;
@@ -5337,7 +5517,11 @@ export class StepFormDialog {
 
     if (candidateInMemory) {
       this.linkedTenderStep.set(candidateInMemory);
-      this.cdr.markForCheck();
+      if (hydrateBaseline && this.hasTenderData(candidateInMemory)) {
+        this.applyPreviousStepToCorrigendum(candidateInMemory, false, true);
+      } else {
+        this.cdr.markForCheck();
+      }
       return;
     }
 
@@ -5354,7 +5538,11 @@ export class StepFormDialog {
         const candidate = this.findPrecedingTenderStep(allSteps || [], currentStep);
         if (candidate) {
           this.linkedTenderStep.set(candidate);
-          this.cdr.markForCheck();
+          if (hydrateBaseline && this.hasTenderData(candidate)) {
+            this.applyPreviousStepToCorrigendum(candidate, false, true);
+          } else {
+            this.cdr.markForCheck();
+          }
         }
       },
     });
@@ -5389,11 +5577,11 @@ export class StepFormDialog {
       });
     const docData = origLines.length > 0 ? `QUANTITY: (TABLE) ${origLines.join(', ')}` : 'QUANTITY: (TABLE)';
 
-    const corrLines = items.map((it, idx) => {
+    const modifiedItems = items.filter((it) => this.isCorrigendumItemModified(it));
+    const corrLines = modifiedItems.map((it, idx) => {
       const q = it.corrigendum_quantity !== null && it.corrigendum_quantity !== undefined ? it.corrigendum_quantity : '';
       const u = it.corrigendum_unit ? ` ${it.corrigendum_unit}` : '';
-      const mod = this.isCorrigendumItemModified(it) ? ' [MODIFIED]' : '';
-      return q !== '' ? `${idx + 1}. ${it.corrigendum_description} - Qty: ${q}${u}${mod}` : `${idx + 1}. ${it.corrigendum_description}${mod}`;
+      return q !== '' ? `${idx + 1}. ${it.corrigendum_description} - Qty: ${q}${u} [MODIFIED]` : `${idx + 1}. ${it.corrigendum_description} [MODIFIED]`;
     });
     const corrData = corrLines.length > 0 ? `QUANTITY: (TABLE) ${corrLines.join(', ')}` : 'QUANTITY: (TABLE)';
 
@@ -5508,33 +5696,269 @@ export class StepFormDialog {
     return 'Unchanged';
   }
 
+  private isCorrigendumRowDataModified(row: Record<string, unknown>, fallbackIdx?: number): boolean {
+    const srNo = Number(row['sr_no'] ?? (fallbackIdx !== undefined ? fallbackIdx + 1 : 0));
+    if (srNo === 3 || fallbackIdx === 2) {
+      return this.corrigendumQuantityItems().some((it) => this.isCorrigendumItemModified(it));
+    }
+    const docVal = String(row['as_per_tender_doc'] || '').trim();
+    const corrVal = String(row['as_per_corrigendum'] || '').trim();
+    if (!corrVal) return false;
+
+    const normalizedCorr = corrVal.replace(/:+$/, '').trim().toLowerCase();
+    const isBareHeader = CORRIGENDUM_DEFAULT_PARAMETERS.some(
+      (p) => p.header.replace(/:+$/, '').trim().toLowerCase() === normalizedCorr,
+    );
+    if (isBareHeader) return false;
+
+    return corrVal !== docVal;
+  }
+
+  /**
+   * Builds the clean Corrigendum save payload containing ONLY Corrigendum data:
+   * - `fields`: only modified/entered specification values (closing_date_time, opening_date_time,
+   *   payment_terms, emd, delivery_schedule, tender_fee, technical_specifications) without tender baseline text.
+   * - `items`: only updated/added material rows formatted strictly as `{ sr_no, description, unit, quantity }`.
+   */
+  private buildCorrigendumPayload(tableRows: Array<Record<string, unknown>>): {
+    items: Array<{ sr_no: number; description: string; unit: string; quantity: number | null }>;
+    fields: Record<string, unknown>;
+  } {
+    const fields: Record<string, unknown> = {};
+
+    for (const spec of CORRIGENDUM_SPEC_FIELD_MAP) {
+      const row =
+        tableRows.find((r) => Number(r['sr_no']) === spec.sr_no) || tableRows[spec.sr_no - 1];
+      if (!row || !this.isCorrigendumRowDataModified(row, spec.sr_no - 1)) continue;
+
+      if (spec.isDateTime) {
+        const ctrl =
+          spec.sr_no === 2 ? this.corrigendumOpeningDateControl : this.corrigendumClosingDateControl;
+        const dt =
+          toValidDate(ctrl?.value) ??
+          this.parseCorrigendumDateRowValue(spec.sr_no, row['as_per_corrigendum']);
+        const formattedDt = dt ? formatLocalDateTime(dt) : undefined;
+        if (formattedDt) {
+          fields[spec.fieldKey] = formattedDt;
+        }
+      } else {
+        const rawCorr = String(row['as_per_corrigendum'] ?? '').trim();
+        const cleanedVal = rawCorr.replace(spec.prefixRegex, '').trim();
+        if (cleanedVal) {
+          fields[spec.fieldKey] = cleanedVal;
+        }
+      }
+    }
+
+    const allQtyItems =
+      typeof this.corrigendumQuantityItems === 'function' ? this.corrigendumQuantityItems() : [];
+    const items = allQtyItems
+      .filter((it) => this.isCorrigendumItemModified(it))
+      .map((it, idx) => ({
+        sr_no: idx + 1,
+        description: (it.corrigendum_description || it.original_description || '').trim(),
+        unit: (it.corrigendum_unit || it.original_unit || '').trim(),
+        quantity:
+          it.corrigendum_quantity !== null && it.corrigendum_quantity !== undefined
+            ? it.corrigendum_quantity
+            : it.original_quantity,
+      }));
+
+    return { items, fields };
+  }
+
+  private mergeCorrigendumSavedRows(
+    savedRows: Array<Record<string, unknown>>,
+    savedData: Record<string, unknown> = {},
+  ): Array<Record<string, unknown>> {
+    const hasLegacyComparisonRows = savedRows.some(
+      (r) => 'as_per_tender_doc' in r || 'as_per_corrigendum' in r,
+    );
+
+    if (hasLegacyComparisonRows) {
+      const bySr = new Map<number, Record<string, unknown>>();
+      const extras: Array<Record<string, unknown>> = [];
+
+      for (const row of savedRows) {
+        const sr = Number(row['sr_no']);
+        if (sr >= 1 && sr <= CORRIGENDUM_DEFAULT_PARAMETERS.length && !bySr.has(sr)) {
+          bySr.set(sr, row);
+        } else {
+          extras.push(row);
+        }
+      }
+
+      const merged = CORRIGENDUM_DEFAULT_PARAMETERS.map((param) => {
+        const saved = bySr.get(param.sr_no);
+        if (!saved) {
+          return {
+            sr_no: param.sr_no,
+            as_per_tender_doc: param.header,
+            as_per_corrigendum: param.header,
+          };
+        }
+        return {
+          ...saved,
+          sr_no: param.sr_no,
+          as_per_tender_doc: saved['as_per_tender_doc'] || param.header,
+          as_per_corrigendum: saved['as_per_corrigendum'] || param.header,
+        };
+      });
+
+      return [...merged, ...extras];
+    }
+
+    const specBySr = new Map(CORRIGENDUM_SPEC_FIELD_MAP.map((s) => [s.sr_no, s]));
+    return CORRIGENDUM_DEFAULT_PARAMETERS.map((param) => {
+      const spec = specBySr.get(param.sr_no);
+      let corrText = param.header;
+      if (spec) {
+        const rawVal = [spec.fieldKey, ...(spec.altKeys ?? [])]
+          .map((k) => savedData[k])
+          .find((v) => v !== undefined && v !== null && String(v).trim() !== '');
+
+        if (rawVal !== undefined && rawVal !== null && String(rawVal).trim() !== '') {
+          if (spec.isDateTime) {
+            const dt = parseLocalDateTime(rawVal as string | Date);
+            if (dt) {
+              const datePart = formatDisplayDate(dt, 'dd-MM-yyyy');
+              const hh = String(dt.getHours()).padStart(2, '0');
+              const mm = String(dt.getMinutes()).padStart(2, '0');
+              corrText = `${param.header} ${datePart} ${hh}:${mm}`;
+            } else {
+              corrText = `${param.header} ${String(rawVal).trim()}`;
+            }
+          } else {
+            corrText = `${param.header} ${String(rawVal).trim()}`;
+          }
+        }
+      }
+
+      return {
+        sr_no: param.sr_no,
+        as_per_tender_doc: param.header,
+        as_per_corrigendum: corrText,
+      };
+    });
+  }
+
+  private mergeBaselineWithSavedCorrigendumItems(
+    baselineItems: CorrigendumQuantityItem[],
+    savedItems: CorrigendumQuantityItem[],
+  ): CorrigendumQuantityItem[] {
+    if (baselineItems.length === 0) {
+      return savedItems.map((it, idx) => ({ ...it, sr_no: idx + 1 }));
+    }
+
+    const result: CorrigendumQuantityItem[] = baselineItems.map((b) => ({ ...b }));
+    const usedSaved = new Set<number>();
+
+    savedItems.forEach((saved, sIdx) => {
+      if (saved.is_new) return;
+      const origForMatch =
+        saved.original_description && saved.original_description !== '—'
+          ? saved.original_description
+          : '';
+      const matchKey = (origForMatch || saved.corrigendum_description)
+        .trim()
+        .toLowerCase();
+      if (!matchKey || matchKey === '—') return;
+
+      const baseIdx = result.findIndex(
+        (b) => b.original_description.trim().toLowerCase() === matchKey,
+      );
+      if (baseIdx >= 0) {
+        usedSaved.add(sIdx);
+        result[baseIdx] = {
+          ...result[baseIdx],
+          corrigendum_description: saved.corrigendum_description,
+          corrigendum_quantity: saved.corrigendum_quantity,
+          corrigendum_unit: saved.corrigendum_unit,
+          is_new: false,
+        };
+      }
+    });
+
+    savedItems.forEach((saved, sIdx) => {
+      if (usedSaved.has(sIdx)) return;
+      result.push({
+        ...saved,
+        sr_no: result.length + 1,
+        original_description: saved.original_description || '—',
+        is_new: true,
+      });
+    });
+
+    return result.map((it, idx) => ({ ...it, sr_no: idx + 1 }));
+  }
+
+  private hydrateCorrigendumQuantityItemsForEdit(
+    rawSavedQItems: Array<Record<string, unknown>> | undefined,
+    row3?: Record<string, unknown>,
+  ): CorrigendumQuantityItem[] {
+    const baselineParsed = row3
+      ? this.parseQuantityItemsFromRow({ as_per_tender_doc: row3['as_per_tender_doc'] ?? '' })
+      : [];
+
+    if (!Array.isArray(rawSavedQItems) || rawSavedQItems.length === 0) {
+      return row3 ? this.parseQuantityItemsFromRow(row3) : [];
+    }
+
+    const normalizedSaved: CorrigendumQuantityItem[] = rawSavedQItems.map((raw, idx) => {
+      const origDesc = String(raw['original_description'] ?? '').trim();
+      const corrDesc = String(raw['corrigendum_description'] ?? raw['description'] ?? origDesc).trim();
+      const rawOrigQty = raw['original_quantity'];
+      const origQty =
+        rawOrigQty !== null && rawOrigQty !== undefined && rawOrigQty !== '' && !isNaN(Number(rawOrigQty))
+          ? Number(rawOrigQty)
+          : null;
+      const rawCorrQty = raw['corrigendum_quantity'] ?? raw['quantity'] ?? rawOrigQty;
+      const corrQty =
+        rawCorrQty !== null && rawCorrQty !== undefined && rawCorrQty !== '' && !isNaN(Number(rawCorrQty))
+          ? Number(rawCorrQty)
+          : null;
+      const origUnit = String(raw['original_unit'] ?? '').trim();
+      const corrUnit = String(raw['corrigendum_unit'] ?? raw['unit'] ?? origUnit).trim();
+      const hasExplicitOrig =
+        Boolean(origDesc) || origQty !== null || Boolean(origUnit);
+      const explicitIsNew = raw['is_new'] === true;
+
+      return {
+        id: raw['id'] ? String(raw['id']) : `saved-corr-${idx + 1}`,
+        sr_no: Number(raw['sr_no']) || idx + 1,
+        original_description: origDesc || (explicitIsNew ? '—' : ''),
+        original_quantity: origQty,
+        original_unit: origUnit,
+        corrigendum_description: corrDesc,
+        corrigendum_quantity: corrQty,
+        corrigendum_unit: corrUnit,
+        is_new: explicitIsNew || (hasExplicitOrig && (origDesc === '' || origDesc === '—') && origQty === null && origUnit === ''),
+      };
+    });
+
+    if (baselineParsed.length === 0) {
+      return normalizedSaved.map((it) => ({
+        ...it,
+        original_description: it.original_description || '—',
+      }));
+    }
+
+    return this.mergeBaselineWithSavedCorrigendumItems(baselineParsed, normalizedSaved);
+  }
+
   isCorrigendumRowModified(rowIdx: number): boolean {
     const tableArr = typeof this.tableFormArray === 'function' ? this.tableFormArray() : null;
     if (!tableArr) return false;
     const row = tableArr.at(rowIdx);
     if (!row) return false;
-    const srNo = Number(row.get('sr_no')?.value);
-    if (srNo === 3 || rowIdx === 2) {
-      return this.corrigendumQuantityItems().some((it) => this.isCorrigendumItemModified(it));
-    }
-    const docVal = String(row.get('as_per_tender_doc')?.value || '').trim();
-    const corrVal = String(row.get('as_per_corrigendum')?.value || '').trim();
-    if (!corrVal) return false;
-
-    const headerPrefixes = [
-      'CLOSING DATE & TIME:',
-      'OPENING DATE & TIME:',
-      'PAYMENT TERMS:',
-      'EMD:',
-      'DELIVERY SCHEDULE:',
-      'TENDER FEE',
-      'TECHNICAL SPECIFICATION:',
-    ];
-
-    const isJustHeader = headerPrefixes.some((p) => corrVal.toLowerCase() === p.toLowerCase() || corrVal.toLowerCase() === (p + ':').toLowerCase());
-    if (isJustHeader) return false;
-
-    return corrVal !== docVal;
+    return this.isCorrigendumRowDataModified(
+      {
+        sr_no: row.get('sr_no')?.value,
+        as_per_tender_doc: row.get('as_per_tender_doc')?.value,
+        as_per_corrigendum: row.get('as_per_corrigendum')?.value,
+      },
+      rowIdx,
+    );
   }
 
   copyOriginalToCorrigendum(rowIdx: number): void {
@@ -5550,11 +5974,108 @@ export class StepFormDialog {
     const docVal = row.get('as_per_tender_doc')?.value || '';
     row.get('as_per_corrigendum')?.setValue(docVal);
     row.get('as_per_corrigendum')?.markAsDirty();
+    this.syncCorrigendumDateControlsFromTable?.();
     this.tableVersion?.update?.((v) => v + 1);
   }
 
   onCorrigendumRowChange(rowIdx: number): void {
     this.tableVersion?.update?.((v) => v + 1);
+  }
+
+  private getCorrigendumDateRowSrNo(rIdx: number, rowGroup?: FormGroup): number {
+    const rawSr = rowGroup?.get('sr_no')?.value;
+    if (rawSr !== undefined && rawSr !== null && rawSr !== '') {
+      return Number(rawSr);
+    }
+    const tableArr = typeof this.tableFormArray === 'function' ? this.tableFormArray() : null;
+    const row = tableArr?.at(rIdx);
+    const rowSr = row?.get('sr_no')?.value;
+    return rowSr !== undefined && rowSr !== null && rowSr !== '' ? Number(rowSr) : rIdx + 1;
+  }
+
+  /** Returns true for Corrigendum rows representing Closing or Opening Date & Time. */
+  isCorrigendumDateTimeRow(rIdx: number, rowGroup?: FormGroup): boolean {
+    const srNo = this.getCorrigendumDateRowSrNo(rIdx, rowGroup);
+    return srNo === 1 || srNo === 2;
+  }
+
+  /** Returns true when the row is the Corrigendum Opening Date & Time row (sr_no === 2). */
+  isCorrigendumOpeningDateRow(rIdx: number, rowGroup?: FormGroup): boolean {
+    return this.getCorrigendumDateRowSrNo(rIdx, rowGroup) === 2;
+  }
+
+  /** Returns the reactive Date FormControl bound to the Corrigendum Closing or Opening Date & Time picker. */
+  getCorrigendumDateControl(rIdx: number, rowGroup?: FormGroup): FormControl<Date | null> {
+    const srNo = this.getCorrigendumDateRowSrNo(rIdx, rowGroup);
+    return srNo === 2 ? this.corrigendumOpeningDateControl : this.corrigendumClosingDateControl;
+  }
+
+  /** Returns the minimum selectable date for the Corrigendum Opening Date & Time picker when Closing Date & Time is set. */
+  getCorrigendumRowMinDate(rIdx: number, rowGroup?: FormGroup): Date | null {
+    if (this.getCorrigendumDateRowSrNo(rIdx, rowGroup) !== 2) return null;
+    this.tableVersion?.();
+    return toValidDate(this.corrigendumClosingDateControl?.value);
+  }
+
+  /** Returns true when both Corrigendum Closing and Opening Date & Time are set and Opening is earlier than Closing. */
+  isCorrigendumOpeningBeforeClosing(): boolean {
+    const isCorr = typeof this.isCorrigendum === 'function' ? this.isCorrigendum() : false;
+    if (!isCorr) return false;
+    this.tableVersion?.();
+    const closing = toValidDate(this.corrigendumClosingDateControl?.value);
+    const opening = toValidDate(this.corrigendumOpeningDateControl?.value);
+    if (!closing || !opening) return false;
+    return isDateBefore(opening, closing, true, true);
+  }
+
+  private formatCorrigendumDateRowValue(srNo: number, value: Date | null): string {
+    const spec = CORRIGENDUM_DATE_ROW_SPECS[srNo];
+    if (!spec) return '';
+    const validDate = toValidDate(value);
+    if (!validDate) return spec.header;
+    const datePart = formatDisplayDate(validDate, 'dd-MM-yyyy');
+    const hh = String(validDate.getHours()).padStart(2, '0');
+    const mm = String(validDate.getMinutes()).padStart(2, '0');
+    return `${spec.header} ${datePart} ${hh}:${mm}`;
+  }
+
+  private parseCorrigendumDateRowValue(srNo: number, rawValue: unknown): Date | null {
+    const spec = CORRIGENDUM_DATE_ROW_SPECS[srNo];
+    if (!spec || typeof rawValue !== 'string') return null;
+    const stripped = rawValue.replace(spec.prefixRegex, '').trim();
+    if (!stripped) return null;
+    return parseLocalDateTime(stripped);
+  }
+
+  /** Syncs a selected Date & Time value from the picker back into the table row's `as_per_corrigendum` control. */
+  onCorrigendumDateControlChange(srNo: number, value: Date | null): void {
+    const tableArr = typeof this.tableFormArray === 'function' ? this.tableFormArray() : null;
+    if (!tableArr) return;
+    const row =
+      tableArr.controls.find((r) => Number(r.get('sr_no')?.value) === srNo) || tableArr.at(srNo - 1);
+    if (!row) return;
+
+    const formatted = this.formatCorrigendumDateRowValue(srNo, value);
+    row.get('as_per_corrigendum')?.setValue(formatted);
+    row.get('as_per_corrigendum')?.markAsDirty();
+    this.formGroup?.()?.markAsDirty?.();
+    this.tableVersion?.update?.((v) => v + 1);
+    this.cdr?.markForCheck?.();
+  }
+
+  /** Populates the Corrigendum Closing/Opening Date & Time controls from the current table rows without re-emitting change events. */
+  syncCorrigendumDateControlsFromTable(): void {
+    const tableArr = typeof this.tableFormArray === 'function' ? this.tableFormArray() : null;
+    for (const srNo of [1, 2]) {
+      const ctrl = srNo === 2 ? this.corrigendumOpeningDateControl : this.corrigendumClosingDateControl;
+      if (!ctrl || typeof ctrl.setValue !== 'function') continue;
+
+      const row =
+        tableArr?.controls.find((r) => Number(r.get('sr_no')?.value) === srNo) || tableArr?.at(srNo - 1);
+      const rawCorr = row?.get('as_per_corrigendum')?.value;
+      const parsed = this.parseCorrigendumDateRowValue(srNo, rawCorr);
+      ctrl.setValue(parsed, { emitEvent: false });
+    }
   }
 
   private isSyncingScroll = false;
@@ -5661,19 +6182,8 @@ export class StepFormDialog {
     if (!def || def.formCode !== 'FORM_03_CORRIGENDUM' || !def.tableConfig) return;
     if (this.tableFormArray().length > 0) return;
 
-    const templateHeaders = [
-      { sr_no: 1, header: 'CLOSING DATE & TIME:' },
-      { sr_no: 2, header: 'OPENING DATE & TIME:' },
-      { sr_no: 3, header: 'QUANTITY: (TABLE)' },
-      { sr_no: 4, header: 'PAYMENT TERMS:' },
-      { sr_no: 5, header: 'EMD:' },
-      { sr_no: 6, header: 'DELIVERY SCHEDULE:' },
-      { sr_no: 7, header: 'TENDER FEE' },
-      { sr_no: 8, header: 'TECHNICAL SPECIFICATION:' },
-    ];
-
     const rowsArray = new FormArray<FormGroup>([]);
-    for (const item of templateHeaders) {
+    for (const item of CORRIGENDUM_DEFAULT_PARAMETERS) {
       rowsArray.push(
         this.createTableRowGroup(def, {
           sr_no: item.sr_no,
@@ -5685,6 +6195,7 @@ export class StepFormDialog {
     if (typeof this.tableFormArray?.set === 'function') {
       this.tableFormArray.set(rowsArray);
     }
+    this.syncCorrigendumDateControlsFromTable?.();
     this.tableVersion?.update?.((v) => v + 1);
     this.cdr?.markForCheck?.();
   }
@@ -5692,7 +6203,17 @@ export class StepFormDialog {
   constructor() {
     this.destroyRef?.onDestroy(() => {
       this.formStatusSub?.unsubscribe();
+      this.corrigendumDateSubs.forEach((s) => s.unsubscribe());
     });
+
+    this.corrigendumDateSubs.push(
+      this.corrigendumClosingDateControl.valueChanges.subscribe((val) => {
+        this.onCorrigendumDateControlChange(1, val);
+      }),
+      this.corrigendumOpeningDateControl.valueChanges.subscribe((val) => {
+        this.onCorrigendumDateControlChange(2, val);
+      }),
+    );
 
     let lastInitializedKey = '';
 
@@ -5720,6 +6241,8 @@ export class StepFormDialog {
           this.deleteConfirmVisible.set(false);
           this.fetchingPreviousStep?.set?.(false);
           this.linkedTenderStep?.set?.(null);
+          this.corrigendumClosingDateControl.setValue(null, { emitEvent: false });
+          this.corrigendumOpeningDateControl.setValue(null, { emitEvent: false });
           this.fetchingNationalPqb?.set?.(false);
           this.pqbAutoPatched?.set?.(false);
           this.fetchingTechnoCommercialPqb?.set?.(false);
@@ -5933,10 +6456,10 @@ export class StepFormDialog {
       }
 
       if (def!.formCode === 'FORM_03_CORRIGENDUM') {
-        if (!savedData['items'] || (Array.isArray(savedData['items']) && savedData['items'].length === 0) || !savedData['against_ref_no'] || !savedData['ref_title']) {
+        if (!savedData['against_ref_no'] || !savedData['ref_title']) {
           this.loadFromPreviousTenderStep(false);
         } else {
-          this.resolveLinkedTenderStepForCorrigendum();
+          this.resolveLinkedTenderStepForCorrigendum(true);
         }
       }
 
@@ -6010,19 +6533,8 @@ export class StepFormDialog {
       }
       if (defInput.formCode === 'FORM_03_CORRIGENDUM') {
         this.ensureCorrigendumDefaultRows();
-        const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
-        const existingCorrs = Array.isArray(inMemory)
-          ? inMemory.filter(
-              (s) =>
-                s.form_code === 'FORM_03_CORRIGENDUM' ||
-                (s.step_name && s.step_name.toLowerCase().includes('corrigendum')),
-            )
-          : [];
-        const nextCorrNo = (existingCorrs.length + 1).toString();
-        const fg = typeof this.formGroup === 'function' ? this.formGroup() : this.formGroup;
-        if (fg && fg.get('corrigendum_no') && !fg.get('corrigendum_no')?.value) {
-          fg.get('corrigendum_no')?.setValue(nextCorrNo);
-        }
+        const pId = typeof this.projectId === 'function' ? this.projectId() : (this.projectId as unknown as number);
+        this.resolveNextCorrigendumNumber(pId);
         this.loadFromPreviousTenderStep(false);
       }
       if (
@@ -6163,24 +6675,31 @@ export class StepFormDialog {
           .filter((r) => !isTableRowEmpty(r))
         : [];
 
-      for (const row of savedRows) {
+      const rowsToPopulate =
+        def.formCode === 'FORM_03_CORRIGENDUM'
+          ? this.mergeCorrigendumSavedRows(savedRows, savedData)
+          : savedRows;
+
+      for (const row of rowsToPopulate) {
         rowsArray.push(this.createTableRowGroup(def, row));
       }
       this.tableFormArray.set(rowsArray);
 
       if (def.formCode === 'FORM_03_CORRIGENDUM') {
-        const savedQItems = (savedData['corrigendum_quantity_items'] || savedData['quantity_items']) as CorrigendumQuantityItem[] | undefined;
-        if (Array.isArray(savedQItems) && savedQItems.length > 0) {
-          this.corrigendumQuantityItems.set(savedQItems);
-        } else {
-          const row3 = savedRows.find((r) => Number(r['sr_no']) === 3) || savedRows[2];
-          if (row3) {
-            const parsed = this.parseQuantityItemsFromRow(row3);
-            this.corrigendumQuantityItems.set(parsed);
-          } else {
-            this.corrigendumQuantityItems.set([]);
-          }
-        }
+        const cleanMaterialRows = savedRows.filter(
+          (r) => !('as_per_tender_doc' in r) && !('as_per_corrigendum' in r),
+        );
+        const rawSavedQItems =
+          cleanMaterialRows.length > 0
+            ? cleanMaterialRows
+            : ((savedData['corrigendum_quantity_items'] || savedData['quantity_items']) as
+                | Array<Record<string, unknown>>
+                | undefined);
+        const row3 = rowsToPopulate.find((r) => Number(r['sr_no']) === 3) || rowsToPopulate[2];
+        this.corrigendumQuantityItems.set(
+          this.hydrateCorrigendumQuantityItemsForEdit(rawSavedQItems, row3),
+        );
+        this.syncCorrigendumDateControlsFromTable?.();
       }
     } else {
       this.tableFormArray.set(new FormArray<FormGroup>([]));
@@ -6800,6 +7319,20 @@ export class StepFormDialog {
       return;
     }
 
+    if (
+      def.formCode === 'FORM_03_CORRIGENDUM' &&
+      typeof this.isCorrigendumOpeningBeforeClosing === 'function' &&
+      this.isCorrigendumOpeningBeforeClosing()
+    ) {
+      this.activeTab?.set?.('table');
+      this.messageService?.add?.({
+        severity: 'warn',
+        summary: 'Invalid Date Sequence',
+        detail: 'Opening Date & Time must be after Closing Date & Time.',
+      });
+      return;
+    }
+
     this.saving.set(true);
 
     const rawFormData: Record<string, unknown> = { ...this.formGroup().value };
@@ -6818,7 +7351,10 @@ export class StepFormDialog {
     }
 
     const rawTableData = (this.tableFormArray().value || []) as Array<Record<string, unknown>>;
-    const cleanedTableData = cleanTableItems(rawTableData);
+    const cleanedTableData =
+      def.formCode === 'FORM_03_CORRIGENDUM'
+        ? rawTableData.filter((r) => !isTableRowEmpty(r))
+        : cleanTableItems(rawTableData);
 
     const sanitizedPayload = sanitizePayloadDates(
       {
@@ -6850,8 +7386,11 @@ export class StepFormDialog {
     };
 
     if (def.formCode === 'FORM_03_CORRIGENDUM') {
-      combinedData['corrigendum_quantity_items'] = this.corrigendumQuantityItems();
-      combinedData['quantity_items'] = this.corrigendumQuantityItems();
+      const corrPayload = this.buildCorrigendumPayload(
+        (sanitizedItems ?? cleanedTableData) as Array<Record<string, unknown>>,
+      );
+      Object.assign(combinedData, corrPayload.fields);
+      combinedData['items'] = corrPayload.items;
     }
 
     const netAmount =

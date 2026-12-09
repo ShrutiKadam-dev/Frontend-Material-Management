@@ -1958,6 +1958,28 @@
                     box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
                     outline: none;
                   }
+
+                  &.baseline-field--readonly,
+                  &[readonly] {
+                    cursor: default;
+                    resize: none;
+
+                    &:hover {
+                      background: transparent;
+                      border-color: transparent;
+                    }
+
+                    &:focus {
+                      background: transparent;
+                      border-color: transparent;
+                      box-shadow: none;
+                    }
+
+                    &:focus-visible {
+                      outline: 2px solid #94a3b8;
+                      outline-offset: 1px;
+                    }
+                  }
                 }
 
                 .copy-arrow-btn {
@@ -2017,6 +2039,30 @@
                     border-color: #2563eb;
                     box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
                     outline: none;
+                  }
+                }
+
+                ::ng-deep .corr-datetime-picker {
+                  width: 100%;
+
+                  .p-datepicker {
+                    width: 100%;
+                  }
+
+                  .p-inputtext {
+                    border-color: #cbd5e1;
+                    border-radius: 5px;
+                    color: #0f172a;
+                    font-size: 12px;
+                    min-height: 36px;
+                    padding: 6px 10px;
+                    width: 100%;
+                  }
+
+                  &.is-changed .p-inputtext {
+                    background: #fffdf5;
+                    border-color: #f59e0b;
+                    box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.15);
                   }
                 }
 

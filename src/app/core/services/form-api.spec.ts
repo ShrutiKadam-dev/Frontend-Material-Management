@@ -756,5 +756,49 @@ describe('FormApiService', () => {
       expect(sentData.total_gross_amount).toBeUndefined();
       expect(created.data?.['total_net_amount']).toBeUndefined();
     });
+
+    it('should serialize clean FORM_03_CORRIGENDUM payload with items containing sr_no, description, unit, quantity', async () => {
+      const corrDef = getFormDefinition('FORM_03_CORRIGENDUM')!;
+      const mockHttp = {
+        get: vi.fn(),
+        post: vi.fn().mockReturnValue(
+          of({
+            id: 305,
+            project_id: 20,
+            corrigendum_no: '1',
+            closing_date_time: '2026-12-10T12:31:00',
+            emd: '₹ 75,000',
+            items: [{ sr_no: 1, description: 'Thread', unit: 'KM', quantity: 80 }],
+          }),
+        ),
+        patch: vi.fn(),
+        delete: vi.fn(),
+      };
+
+      const service = Object.create(FormApiService.prototype);
+      service.http = mockHttp;
+      service.apiBaseUrl = 'http://localhost:5000';
+
+      await new Promise<ProjectStep>((resolve) => {
+        service
+          .createEntry(corrDef, 20, {
+            corrigendum_no: '1',
+            closing_date_time: '2026-12-10T12:31:00',
+            emd: '₹ 75,000',
+            items: [{ sr_no: 1, description: 'Thread', unit: 'KM', quantity: 80 }],
+          })
+          .subscribe(resolve);
+      });
+
+      const [, fd] = mockHttp.post.mock.calls[0];
+      const sentData = JSON.parse(fd.get('data') as string);
+      expect(sentData.closing_date_time).toBe('2026-12-10T12:31:00');
+      expect(sentData.emd).toBe('₹ 75,000');
+      expect(sentData.items).toEqual([
+        { sr_no: 1, description: 'Thread', unit: 'KM', quantity: 80 },
+      ]);
+      expect(sentData.corrigendum_quantity_items).toBeUndefined();
+      expect(sentData.quantity_items).toBeUndefined();
+    });
   });
 });

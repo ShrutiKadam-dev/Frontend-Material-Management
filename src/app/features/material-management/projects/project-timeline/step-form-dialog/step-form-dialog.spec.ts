@@ -3734,6 +3734,8 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       comp.effectiveProjectTitle = () => 'Substation Package';
       comp.isCorrigendum = () => true;
       comp.corrigendumTotalAmendedCount = () => comp.computeCorrigendumTotalAmendedCount();
+      comp.corrigendumClosingDateControl = new FormControl<Date | null>(null);
+      comp.corrigendumOpeningDateControl = new FormControl<Date | null>(null);
 
       return { comp, fg, tableArray };
     }
@@ -3930,8 +3932,8 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       expect(comp.isCorrigendumRowModified(0)).toBe(false);
     });
 
-    it('should persist corrigendum_quantity_items in combined payload during saveStep', () => {
-      const { comp, fg, tableArray } = setupCorrigendumComp();
+    it('should persist clean material items and omit corrigendum_quantity_items / quantity_items during saveStep', () => {
+      const { comp } = setupCorrigendumComp();
 
       const mockFormApiService = {
         createEntry: vi.fn().mockReturnValue(of({ id: 501, step_name: 'Corrigendum' })),
@@ -3966,14 +3968,16 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
 
       expect(mockFormApiService.createEntry).toHaveBeenCalled();
       const payload = mockFormApiService.createEntry.mock.calls[0][2];
-      expect(payload.corrigendum_quantity_items).toBeDefined();
-      expect(payload.corrigendum_quantity_items.length).toBe(1);
-      expect(payload.corrigendum_quantity_items[0].corrigendum_description).toBe('Step-up Transformer Heavy Duty');
-      expect(payload.corrigendum_quantity_items[0].corrigendum_quantity).toBe(4);
-
-      // Row 3 in items should have the synchronized text
-      const row3Item = payload.items.find((r: any) => Number(r.sr_no) === 3);
-      expect(row3Item.as_per_corrigendum).toContain('Step-up Transformer Heavy Duty - Qty: 4 Nos [MODIFIED]');
+      expect(payload.corrigendum_quantity_items).toBeUndefined();
+      expect(payload.quantity_items).toBeUndefined();
+      expect(payload.items).toEqual([
+        {
+          sr_no: 1,
+          description: 'Step-up Transformer Heavy Duty',
+          unit: 'Nos',
+          quantity: 4,
+        },
+      ]);
     });
 
     it('should return accurate parameter metadata from getCorrigendumParameterMeta', () => {
@@ -4013,6 +4017,314 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       ]);
       comp.syncCorrigendumQuantityToTableFormArray();
       expect(comp.corrigendumTotalAmendedCount()).toBe(2);
+    });
+
+    it('should identify Closing and Opening Date & Time rows and bind reactive date controls', () => {
+      const { comp } = setupCorrigendumComp();
+      comp.ensureCorrigendumDefaultRows();
+
+      const rows = comp.tableFormArray().controls;
+      expect(comp.isCorrigendumDateTimeRow(0, rows[0])).toBe(true);
+      expect(comp.isCorrigendumDateTimeRow(1, rows[1])).toBe(true);
+      expect(comp.isCorrigendumDateTimeRow(3, rows[3])).toBe(false);
+      expect(comp.isCorrigendumOpeningDateRow(0, rows[0])).toBe(false);
+      expect(comp.isCorrigendumOpeningDateRow(1, rows[1])).toBe(true);
+      expect(comp.getCorrigendumDateControl(0, rows[0])).toBe(comp.corrigendumClosingDateControl);
+      expect(comp.getCorrigendumDateControl(1, rows[1])).toBe(comp.corrigendumOpeningDateControl);
+    });
+
+    it('should format selected Date & Time into as_per_corrigendum and clear back to header prefix', () => {
+      const { comp } = setupCorrigendumComp();
+      comp.ensureCorrigendumDefaultRows();
+
+      const closingRow = comp.tableFormArray().at(0);
+      closingRow.get('as_per_tender_doc')?.setValue('CLOSING DATE & TIME: 20-08-2026 15:00');
+
+      const newClosing = new Date(2026, 7, 25, 16, 45, 0);
+      comp.corrigendumClosingDateControl.setValue(newClosing, { emitEvent: false });
+      comp.onCorrigendumDateControlChange(1, newClosing);
+
+      expect(closingRow.get('as_per_corrigendum')?.value).toBe('CLOSING DATE & TIME: 25-08-2026 16:45');
+      expect(comp.isCorrigendumRowModified(0)).toBe(true);
+      expect(comp.corrigendumTotalAmendedCount()).toBe(1);
+      expect(comp.getCorrigendumRowMinDate(1, comp.tableFormArray().at(1))).toEqual(newClosing);
+
+      // Clearing date resets back to header prefix and clears modified flag
+      comp.corrigendumClosingDateControl.setValue(null, { emitEvent: false });
+      comp.onCorrigendumDateControlChange(1, null);
+      expect(closingRow.get('as_per_corrigendum')?.value).toBe('CLOSING DATE & TIME:');
+      expect(comp.isCorrigendumRowModified(0)).toBe(false);
+      expect(comp.corrigendumTotalAmendedCount()).toBe(0);
+    });
+
+    it('should sync Closing and Opening date controls when copying baseline or hydrating saved corrigendum rows', () => {
+      const { comp } = setupCorrigendumComp();
+      comp.ensureCorrigendumDefaultRows();
+
+      const closingRow = comp.tableFormArray().at(0);
+      const openingRow = comp.tableFormArray().at(1);
+      closingRow.get('as_per_tender_doc')?.setValue('CLOSING DATE & TIME: 10-09-2026 14:00');
+      openingRow.get('as_per_tender_doc')?.setValue('OPENING DATE & TIME: 11-09-2026 11:30');
+
+      comp.copyOriginalToCorrigendum(0);
+      expect(closingRow.get('as_per_corrigendum')?.value).toBe('CLOSING DATE & TIME: 10-09-2026 14:00');
+      expect(comp.corrigendumClosingDateControl.value).toEqual(new Date(2026, 8, 10, 14, 0, 0));
+      expect(comp.isCorrigendumRowModified(0)).toBe(false);
+
+      // Simulate hydrating saved amended values
+      openingRow.get('as_per_corrigendum')?.setValue('OPENING DATE & TIME: 15-09-2026 10:15');
+      comp.syncCorrigendumDateControlsFromTable();
+      expect(comp.corrigendumOpeningDateControl.value).toEqual(new Date(2026, 8, 15, 10, 15, 0));
+    });
+
+    it('should block saveStep when Corrigendum Opening Date & Time is earlier than Closing Date & Time', () => {
+      const { comp } = setupCorrigendumComp();
+      comp.ensureCorrigendumDefaultRows();
+
+      const mockFormApiService = {
+        createEntry: vi.fn().mockReturnValue(of({ id: 502, step_name: 'Corrigendum' })),
+      };
+      comp.formApiService = mockFormApiService;
+      comp.projectId = () => 10;
+      comp.step = () => null;
+      comp.saving = signal<boolean>(false);
+      comp.uploadedFiles = signal<any[]>([]);
+      comp.stepRemarks = signal<any[]>([]);
+      comp.activeTab = signal<'fields' | 'table' | 'uploads' | 'remarks'>('fields');
+      comp.stepSaved = { emit: vi.fn() };
+      comp.close = vi.fn();
+
+      const closing = new Date(2026, 8, 20, 15, 0, 0);
+      const earlierOpening = new Date(2026, 8, 18, 11, 0, 0);
+      comp.corrigendumClosingDateControl.setValue(closing, { emitEvent: false });
+      comp.corrigendumOpeningDateControl.setValue(earlierOpening, { emitEvent: false });
+      comp.onCorrigendumDateControlChange(1, closing);
+      comp.onCorrigendumDateControlChange(2, earlierOpening);
+
+      expect(comp.isCorrigendumOpeningBeforeClosing()).toBe(true);
+
+      comp.saveStep();
+
+      expect(mockFormApiService.createEntry).not.toHaveBeenCalled();
+      expect(comp.activeTab()).toBe('table');
+      expect(comp.messageService.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'warn',
+          summary: 'Invalid Date Sequence',
+        }),
+      );
+    });
+
+    it('should pass ONLY updated Corrigendum fields and clean { sr_no, description, unit, quantity } items in saveStep', () => {
+      const { comp } = setupCorrigendumComp();
+
+      const mockFormApiService = {
+        createEntry: vi.fn().mockReturnValue(of({ id: 503, step_name: 'Corrigendum' })),
+      };
+      comp.formApiService = mockFormApiService;
+      comp.projectId = () => 20;
+      comp.step = () => null;
+      comp.saving = signal<boolean>(false);
+      comp.uploadedFiles = signal<any[]>([]);
+      comp.stepRemarks = signal<any[]>([]);
+      comp.stepSaved = { emit: vi.fn() };
+      comp.close = vi.fn();
+
+      const tenderStep: ProjectStep = {
+        id: 88,
+        project_id: 20,
+        step_number: 1,
+        step_name: 'Limited Tender Enquiry (LTE)',
+        form_code: 'FORM_04_LTE',
+        status: 'completed',
+        description: '',
+        progress_percentage: 100,
+        completed_at: null,
+        data: {
+          tender_title: 'Security Thread Procurement',
+          tender_enquiry_no: 'LTE-2026-01',
+          emd: 5811000,
+          items: [
+            { description: '3MM Colour Shift Security Thread for CWBN Paper', quantity: 310000, unit: 'KM' },
+            { description: 'Unchanged Packaging Roll', quantity: 500, unit: 'Nos' },
+          ],
+        },
+      };
+
+      comp['applyPreviousStepToCorrigendum'](tenderStep, false);
+
+      // Update Closing Date (row 1), Payment Terms (row 4), Item 0 qty (310000 -> 830), and add a new item
+      const newClosing = new Date(2026, 11, 10, 12, 31, 0);
+      comp.corrigendumClosingDateControl.setValue(newClosing, { emitEvent: false });
+      comp.onCorrigendumDateControlChange(1, newClosing);
+      comp.tableFormArray().at(3).get('as_per_corrigendum')?.setValue('PAYMENT TERMS: Net 45 Days');
+
+      comp.updateCorrigendumItem(0, { corrigendum_quantity: 830 });
+      comp.addCorrigendumItem();
+      comp.updateCorrigendumItem(2, {
+        corrigendum_description: 'Hologram Foil Strip',
+        corrigendum_quantity: 120,
+        corrigendum_unit: 'Rolls',
+      });
+
+      comp.saveStep();
+
+      expect(mockFormApiService.createEntry).toHaveBeenCalledTimes(1);
+      const payload = mockFormApiService.createEntry.mock.calls[0][2];
+
+      // Should not include legacy or duplicate arrays/comparison keys
+      expect(payload.corrigendum_quantity_items).toBeUndefined();
+      expect(payload.quantity_items).toBeUndefined();
+
+      // Should include only updated Corrigendum spec fields
+      expect(payload.closing_date_time).toBe('2026-12-10T12:31:00');
+      expect(payload.payment_terms).toBe('Net 45 Days');
+      expect(payload.opening_date_time).toBeUndefined();
+      expect(payload.emd).toBeUndefined();
+      expect(payload.delivery_schedule).toBeUndefined();
+      expect(payload.tender_fee).toBeUndefined();
+      expect(payload.technical_specifications).toBeUndefined();
+
+      // items contains ONLY updated/added material rows with sr_no, description, unit, quantity
+      expect(payload.items).toEqual([
+        {
+          sr_no: 1,
+          description: '3MM Colour Shift Security Thread for CWBN Paper',
+          unit: 'KM',
+          quantity: 830,
+        },
+        {
+          sr_no: 2,
+          description: 'Hologram Foil Strip',
+          unit: 'Rolls',
+          quantity: 120,
+        },
+      ]);
+      expect(payload.items[0].as_per_tender_doc).toBeUndefined();
+      expect(payload.items[0].as_per_corrigendum).toBeUndefined();
+    });
+
+    it('should hydrate all 8 rows and merge baseline + updated quantity items in edit mode from clean Corrigendum data', () => {
+      const { comp } = setupCorrigendumComp();
+
+      const cleanSavedData = {
+        closing_date_time: '2026-12-10T12:31:00',
+        emd: '₹ 75,000',
+        items: [{ sr_no: 1, description: 'Security Thread', unit: 'KM', quantity: 830 }],
+      };
+
+      const mergedRows = comp['mergeCorrigendumSavedRows'](cleanSavedData.items, cleanSavedData);
+      expect(mergedRows.length).toBe(8);
+      expect(mergedRows[0]['as_per_corrigendum']).toBe('CLOSING DATE & TIME: 10-12-2026 12:31');
+      expect(mergedRows[4]['as_per_corrigendum']).toBe('EMD: ₹ 75,000');
+      expect(mergedRows[3]['as_per_corrigendum']).toBe('PAYMENT TERMS:');
+
+      const baselineItems = [
+        {
+          id: 'base-1',
+          sr_no: 1,
+          original_description: 'Security Thread',
+          original_quantity: 310000,
+          original_unit: 'KM',
+          corrigendum_description: 'Security Thread',
+          corrigendum_quantity: 310000,
+          corrigendum_unit: 'KM',
+          is_new: false,
+        },
+        {
+          id: 'base-2',
+          sr_no: 2,
+          original_description: 'Unchanged Roll',
+          original_quantity: 500,
+          original_unit: 'Nos',
+          corrigendum_description: 'Unchanged Roll',
+          corrigendum_quantity: 500,
+          corrigendum_unit: 'Nos',
+          is_new: false,
+        },
+      ];
+      const hydratedSaved = comp['hydrateCorrigendumQuantityItemsForEdit'](cleanSavedData.items);
+      const mergedItems = comp['mergeBaselineWithSavedCorrigendumItems'](baselineItems, hydratedSaved);
+
+      expect(mergedItems.length).toBe(2);
+      expect(mergedItems[0]).toEqual(
+        expect.objectContaining({
+          original_description: 'Security Thread',
+          original_quantity: 310000,
+          corrigendum_quantity: 830,
+          is_new: false,
+        }),
+      );
+      expect(mergedItems[1]).toEqual(
+        expect.objectContaining({
+          original_description: 'Unchanged Roll',
+          original_quantity: 500,
+          corrigendum_quantity: 500,
+          is_new: false,
+        }),
+      );
+    });
+
+    it('should auto-generate sequential corrigendum_no (1, 2, 3, ...) from existing steps and backend entries', () => {
+      const { comp, fg } = setupCorrigendumComp();
+      fg.get('corrigendum_no')?.setValue('');
+      comp.existingSteps = () => [];
+      comp.formApiService = {
+        getEntries: vi.fn().mockReturnValue(of([])),
+        getLatestCorrigendum: vi.fn().mockReturnValue(of(null)),
+      };
+
+      // 0 existing -> '1'
+      comp['resolveNextCorrigendumNumber'](20);
+      expect(fg.get('corrigendum_no')?.value).toBe('1');
+
+      // Backend has Corrigendum 1 even when existingSteps is empty -> '2'
+      fg.get('corrigendum_no')?.setValue('');
+      comp.formApiService = {
+        getEntries: vi.fn().mockReturnValue(
+          of([
+            {
+              id: 101,
+              project_id: 20,
+              form_code: 'FORM_03_CORRIGENDUM',
+              step_name: 'Corrigendum',
+              status: 'completed',
+              data: { corrigendum_no: '1' },
+            },
+          ]),
+        ),
+      };
+      comp['resolveNextCorrigendumNumber'](20);
+      expect(fg.get('corrigendum_no')?.value).toBe('2');
+
+      // Backend has Corrigendum 1 and 2 -> '3'
+      fg.get('corrigendum_no')?.setValue('');
+      comp.formApiService = {
+        getEntries: vi.fn().mockReturnValue(
+          of([
+            { id: 101, form_code: 'FORM_03_CORRIGENDUM', data: { corrigendum_no: '1' } },
+            { id: 102, form_code: 'FORM_03_CORRIGENDUM', data: { corrigendum_no: '2' } },
+          ]),
+        ),
+      };
+      comp['resolveNextCorrigendumNumber'](20);
+      expect(fg.get('corrigendum_no')?.value).toBe('3');
+
+      // Gap after deletion (only Corrigendum 2 remains) -> '3' (not duplicate '2')
+      fg.get('corrigendum_no')?.setValue('');
+      comp.formApiService = {
+        getEntries: vi.fn().mockReturnValue(
+          of([{ id: 102, form_code: 'FORM_03_CORRIGENDUM', data: { corrigendum_no: '2' } }]),
+        ),
+      };
+      comp['resolveNextCorrigendumNumber'](20);
+      expect(fg.get('corrigendum_no')?.value).toBe('3');
+
+      // Respects user manual edit when control is dirty
+      fg.get('corrigendum_no')?.setValue('CUSTOM-99');
+      fg.get('corrigendum_no')?.markAsDirty();
+      comp['resolveNextCorrigendumNumber'](20);
+      expect(fg.get('corrigendum_no')?.value).toBe('CUSTOM-99');
     });
   });
 

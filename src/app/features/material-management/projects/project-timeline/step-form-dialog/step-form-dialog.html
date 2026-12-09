@@ -582,8 +582,10 @@
                 <!-- Column 2: Baseline (As Per Tender Doc) -->
                 <td class="cell-baseline">
                   <div class="baseline-wrap">
-                    <textarea pTextarea formControlName="as_per_tender_doc" rows="2"
-                      class="flat-clean-textarea baseline-field" placeholder="As per tender document..."></textarea>
+                    <textarea pTextarea formControlName="as_per_tender_doc" rows="2" readonly aria-readonly="true"
+                      [attr.aria-label]="getCorrigendumParameterMeta(rIdx, rowGroup).title + ' as per tender document (read-only)'"
+                      class="flat-clean-textarea baseline-field baseline-field--readonly"
+                      placeholder="As per tender document..."></textarea>
                     <button type="button" class="copy-arrow-btn" (click)="copyOriginalToCorrigendum(rIdx)"
                       pTooltip="Copy baseline value to Corrigendum" tooltipPosition="top"
                       aria-label="Copy to Corrigendum">
@@ -595,10 +597,29 @@
                 <!-- Column 3: Updates (As Per Corrigendum) -->
                 <td class="cell-amended">
                   <div class="amended-wrap" [class.has-changes]="isCorrigendumRowModified(rIdx)">
+                    @if (isCorrigendumDateTimeRow(rIdx, rowGroup)) {
+                    <p-datepicker [formControl]="getCorrigendumDateControl(rIdx, rowGroup)"
+                      [inputId]="'corr_dt_' + rIdx" dateFormat="dd-mm-yy" hourFormat="24" [showTime]="true"
+                      [showIcon]="true" [showClear]="true" [minDate]="getCorrigendumRowMinDate(rIdx, rowGroup)"
+                      [placeholder]="'Select ' + getCorrigendumParameterMeta(rIdx, rowGroup).title"
+                      [ariaLabel]="getCorrigendumParameterMeta(rIdx, rowGroup).title + ' as per corrigendum'"
+                      appendTo="body" styleClass="w-full corr-datetime-picker"
+                      [class.is-changed]="isCorrigendumRowModified(rIdx)">
+                    </p-datepicker>
+                    @if (isCorrigendumOpeningDateRow(rIdx, rowGroup) && isCorrigendumOpeningBeforeClosing()) {
+                    <small class="date-error-hint">
+                      <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+                      <span>Opening Date &amp; Time must be after Closing Date &amp; Time.</span>
+                    </small>
+                    }
+                    } @else {
                     <textarea pTextarea formControlName="as_per_corrigendum" (input)="onCorrigendumRowChange(rIdx)"
-                      rows="2" class="flat-clean-textarea amended-field"
+                      rows="2"
+                      [attr.aria-label]="getCorrigendumParameterMeta(rIdx, rowGroup).title + ' as per corrigendum'"
+                      class="flat-clean-textarea amended-field"
                       [class.is-changed]="isCorrigendumRowModified(rIdx)"
                       placeholder="Enter updated terms or leave unchanged..."></textarea>
+                    }
                     @if (isCorrigendumRowModified(rIdx)) {
                     <span class="row-amended-badge">Updated</span>
                     }

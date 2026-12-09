@@ -722,8 +722,8 @@
                             scope="col"
                             pFrozenColumn
                             [frozen]="isFrozenColumn(col.key)"
-                            [style.width]="col.width || 'auto'"
-                            [style.min-width]="col.type === 'currency' ? '150px' : (col.key === 'description' ? '220px' : 'auto')"
+                            [style.width]="(col.key === 'as_per_tender_doc' || col.key === 'as_per_corrigendum') ? '46%' : (col.width || 'auto')"
+                            [style.min-width]="col.type === 'currency' ? '150px' : (col.key === 'description' ? '220px' : ((col.key === 'as_per_tender_doc' || col.key === 'as_per_corrigendum') ? '340px' : 'auto'))"
                             [style.text-align]="col.key === 'sr_no' ? 'center' : (col.type === 'number' || col.type === 'currency' ? 'right' : 'left')">
                             {{ col.label }}
                           </th>
@@ -732,15 +732,80 @@
                     </ng-template>
 
                     <ng-template pTemplate="body" let-item let-itemIdx="rowIndex">
-                      <tr class="modern-table-row">
+                      <tr class="modern-table-row" [class.corr-qty-parent-row]="isCorrigendumQuantityRow(item, itemIdx, entry)">
                         @for (col of getEntryTableColumns(entry); track col.key) {
                           <td
                             pFrozenColumn
                             [frozen]="isFrozenColumn(col.key)"
                             [style.text-align]="col.key === 'sr_no' ? 'center' : (col.type === 'number' || col.type === 'currency' ? 'right' : 'left')"
-                            [style.white-space]="col.type === 'currency' ? 'nowrap' : 'normal'">
+                            [style.white-space]="col.type === 'currency' ? 'nowrap' : 'normal'"
+                            [style.vertical-align]="isCorrigendumQuantityRow(item, itemIdx, entry) ? 'top' : null">
                             @if (col.key === 'sr_no') {
                               <span class="sr-badge-pill">{{ formatCellValue(item, col, itemIdx, entry) }}</span>
+                            } @else if (isCorrigendumQuantityRow(item, itemIdx, entry) && (col.key === 'as_per_tender_doc' || col.key === 'as_per_corrigendum')) {
+                              @let qtyRows = getCorrigendumQuantityRows(entry, item, col.key);
+                              <div class="corr-card-qty-wrap">
+                                <div class="corr-card-qty-caption">
+                                  <span class="corr-card-qty-label">QUANTITY</span>
+                                  @if (qtyRows.length > 0) {
+                                    <span class="corr-card-qty-count">{{ qtyRows.length }} {{ qtyRows.length === 1 ? 'item' : 'items' }}</span>
+                                  }
+                                </div>
+                                @if (qtyRows.length > 0) {
+                                  <table
+                                    class="corr-card-qty-table"
+                                    [attr.aria-label]="col.key === 'as_per_tender_doc' ? 'Tender baseline quantity items' : 'Corrigendum quantity items'">
+                                    <thead>
+                                      <tr>
+                                        <th scope="col" class="cqt-sr">#</th>
+                                        <th scope="col" class="cqt-desc">Description</th>
+                                        <th scope="col" class="cqt-unit">Unit</th>
+                                        <th scope="col" class="cqt-qty">Qty</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      @for (qRow of qtyRows; track qRow.sr_no + '-' + $index) {
+                                        <tr
+                                          class="cqt-row"
+                                          [class.cqt-row--modified]="col.key === 'as_per_corrigendum' && qRow.isModified && !qRow.isNew"
+                                          [class.cqt-row--new]="col.key === 'as_per_corrigendum' && qRow.isNew">
+                                          <td class="cqt-sr">{{ qRow.sr_no }}</td>
+                                          <td class="cqt-desc">
+                                            @if (qRow.description !== '—') {
+                                              <span class="cqt-desc-text" [title]="qRow.description">{{ qRow.description }}</span>
+                                            } @else {
+                                              <span class="cqt-dash">—</span>
+                                            }
+                                            @if (col.key === 'as_per_corrigendum' && qRow.isNew) {
+                                              <span class="cqt-status-badge cqt-status-badge--new">New</span>
+                                            } @else if (col.key === 'as_per_corrigendum' && qRow.isModified) {
+                                              <span class="cqt-status-badge cqt-status-badge--modified">Modified</span>
+                                            }
+                                          </td>
+                                          <td class="cqt-unit">
+                                            @if (qRow.unit) {
+                                              <span class="unit-badge-pill">{{ qRow.unit }}</span>
+                                            } @else {
+                                              <span class="cqt-dash">—</span>
+                                            }
+                                          </td>
+                                          <td class="cqt-qty">
+                                            @if (qRow.quantity !== null) {
+                                              <span class="qty-badge-pill">{{ formatQuantityNumber(qRow.quantity) }}</span>
+                                            } @else {
+                                              <span class="cqt-dash">—</span>
+                                            }
+                                          </td>
+                                        </tr>
+                                      }
+                                    </tbody>
+                                  </table>
+                                } @else {
+                                  <div class="corr-card-qty-empty">
+                                    <span>{{ col.key === 'as_per_tender_doc' ? 'No baseline materials specified' : 'No quantity updates recorded' }}</span>
+                                  </div>
+                                }
+                              </div>
                             } @else if (col.type === 'currency' || col.key.includes('price') || col.key.includes('amount')) {
                               <span class="currency-cell-val">{{ formatCellValue(item, col, itemIdx, entry) }}</span>
                             } @else if (col.type === 'number') {
