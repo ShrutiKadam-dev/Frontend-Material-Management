@@ -367,32 +367,29 @@
       @if (isCorrigendum()) {
       <!-- ── CORRIGENDUM STREAMLINED COMPARISON VIEW ───────────────────── -->
       <div class="corr-clean-shell">
-        <!-- Minimal Top Bar -->
-        <div class="corr-minimal-bar">
-          <div class="bar-left">
-            <span class="bar-heading">
-              <i class="pi pi-sliders-h text-primary mr-1"></i>
-              Specification Comparison
-            </span>
-            @if (linkedTenderStep()) {
-            <span class="bar-link-chip">
-              Comparing: <strong>{{ corrigendumSourceStepName() }}</strong>
-              @if (linkedTenderRefNo()) {
-              <span class="bar-ref-pill">{{ linkedTenderRefNo() }}</span>
+        <!-- Global Fetch Info Banner -->
+        <div class="pqb-banner-action-bar" role="region" aria-label="Corrigendum Specification Auto-Patch Info">
+          <div class="pqb-banner-info">
+            <i class="pi pi-link" aria-hidden="true"></i>
+            <span>
+              @if (linkedTenderStep()) {
+              Specification comparison and material items are automatically linked and patched from {{
+              corrigendumSourceStepName() }}@if (linkedTenderRefNo()) { ({{ linkedTenderRefNo() }})}.
+              } @else {
+              Fetch baseline specifications and material items from the latest preceding tender or corrigendum step.
               }
             </span>
-            }
           </div>
           <div class="bar-right">
             @if (corrigendumTotalAmendedCount() > 0) {
             <span class="bar-mod-chip">
-              <i class="pi pi-pencil mr-1"></i>{{ corrigendumTotalAmendedCount() }} Updates
+              <i class="pi pi-pencil" aria-hidden="true"></i>{{ corrigendumTotalAmendedCount() }} Updates
             </span>
             }
             <button pButton type="button" icon="pi pi-sync" [label]="corrigendumFetchButtonLabel()"
-              class="p-button-outlined p-button-sm bar-sync-btn" [loading]="fetchingPreviousStep()"
+              class="p-button-outlined p-button-secondary p-button-sm fetch-pqb-btn" [loading]="fetchingPreviousStep()"
               (click)="loadFromPreviousTenderStep(true)"
-              [pTooltip]="'Fetch specifications from ' + corrigendumSourceStepName()" tooltipPosition="top">
+              [pTooltip]="'Refresh comparison specifications from ' + corrigendumSourceStepName()" tooltipPosition="top">
             </button>
           </div>
         </div>
