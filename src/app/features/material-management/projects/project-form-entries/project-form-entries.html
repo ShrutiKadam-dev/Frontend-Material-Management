@@ -821,11 +821,6 @@
                             } @else if (isCorrigendumEntry(entry) && (col.key === 'as_per_tender_doc' || col.key === 'as_per_corrigendum')) {
                               @let corrVal = formatCorrigendumComparisonText(item, col, itemIdx, entry);
                               <div class="corr-card-field-wrap">
-                                @if (col.key === 'as_per_corrigendum' && corrVal !== '—') {
-                                  <div class="corr-card-qty-caption">
-                                    <span class="cqt-status-badge cqt-status-badge--modified">Updated</span>
-                                  </div>
-                                }
                                 @if (corrVal !== '—') {
                                   <span
                                     class="cell-desc-text"
@@ -834,6 +829,9 @@
                                     [title]="corrVal">
                                     {{ corrVal }}
                                   </span>
+                                  @if (col.key === 'as_per_corrigendum') {
+                                    <span class="cqt-status-badge cqt-status-badge--modified">Updated</span>
+                                  }
                                 } @else {
                                   <span class="corr-empty-val">
                                     {{ col.key === 'as_per_tender_doc' ? 'Not specified in previous document' : '—' }}

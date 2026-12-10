@@ -823,6 +823,14 @@ export function buildCorrigendumComparisonRowsForEntry(
           (b, bIdx) => !usedBaselineIndexes.has(bIdx) && b.description.trim().toLowerCase() === corrKey,
         );
       }
+      if (baseMatchIdx < 0 && srNo > 0) {
+        baseMatchIdx = baseline.items.findIndex(
+          (b, bIdx) => !usedBaselineIndexes.has(bIdx) && b.sr_no === srNo,
+        );
+      }
+      if (baseMatchIdx < 0 && idx < baseline.items.length && !usedBaselineIndexes.has(idx)) {
+        baseMatchIdx = idx;
+      }
 
       if (baseMatchIdx >= 0) {
         usedBaselineIndexes.add(baseMatchIdx);

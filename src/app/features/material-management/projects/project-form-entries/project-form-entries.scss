@@ -2037,9 +2037,12 @@
 }
 
 .corr-card-field-wrap {
+  align-items: center;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-start;
   min-width: 240px;
   width: 100%;
 }
@@ -2064,8 +2067,9 @@
 
 .corr-prev-val {
   background: #f8fafc;
+  border: 1px solid #e2e8f0;
   border-radius: 8px;
-  color: #64748b;
+  color: #475569;
   display: inline-block;
   font-weight: 500;
   padding: 6px 12px;
