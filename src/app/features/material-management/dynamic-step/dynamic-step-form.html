@@ -182,6 +182,7 @@
           @case ('select') {
           <p-select [id]="field.key" [formControlName]="field.key" [options]="getSelectOptions(field)"
             optionLabel="label" optionValue="value" [placeholder]="field.placeholder || ('Select ' + field.label)"
+            (onChange)="field.key === 'currency' ? onCurrencyChange($event.value) : null"
             appendTo="body" styleClass="w-full">
           </p-select>
           }

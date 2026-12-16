@@ -366,7 +366,7 @@ export function supportsCurrencySelect(
   if (!def) return false;
   return Boolean(
     def.tableConfig?.hasCurrencySelect ||
-      def.fields?.some((f) => Boolean(f.hasCurrencySelect || f.key === 'quotation_value')),
+      def.fields?.some((f) => Boolean(f.hasCurrencySelect || f.key === 'quotation_value' || f.key === 'currency')),
   );
 }
 

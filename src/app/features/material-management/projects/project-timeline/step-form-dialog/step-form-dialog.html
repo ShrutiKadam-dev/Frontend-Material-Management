@@ -294,7 +294,8 @@
 
           @case ('select') {
           <p-select [options]="getSelectOptions(field)" optionLabel="label" optionValue="value"
-            [formControlName]="field.key" [placeholder]="field.placeholder || ('Select ' + field.label)" appendTo="body"
+            [formControlName]="field.key" [placeholder]="field.placeholder || ('Select ' + field.label)"
+            (onChange)="field.key === 'currency' ? onCurrencyChange($event.value) : null" appendTo="body"
             styleClass="w-full">
           </p-select>
           }
