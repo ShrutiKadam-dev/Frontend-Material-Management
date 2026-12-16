@@ -46,6 +46,7 @@ export const FORM_POPUP_METADATA_MAP: Record<string, FormPopupMetadata> = {
   FORM_30_TECHNO_COMMERCIAL_TENDER: { category: 'ENQUIRY & TENDER', order: 8 },
   FORM_03_CORRIGENDUM: { category: 'ENQUIRY & TENDER', order: 9 },
   FORM_37_GTE: { category: 'ENQUIRY & TENDER', order: 10 },
+  FORM_40_E_TENDER: { category: 'ENQUIRY & TENDER', order: 11 },
 
   // B. BID PREPARATION & SUBMISSION
   FORM_15_BID_DOCUMENT: { category: 'BID PREPARATION & SUBMISSION', order: 1 },
@@ -56,6 +57,7 @@ export const FORM_POPUP_METADATA_MAP: Record<string, FormPopupMetadata> = {
   FORM_36_BID_DOC_ICB: { category: 'BID PREPARATION & SUBMISSION', order: 5 },
   FORM_38_BID_DOC_GTE: { category: 'BID PREPARATION & SUBMISSION', order: 6 },
   FORM_39_BID_DOC_EOI: { category: 'BID PREPARATION & SUBMISSION', order: 7 },
+  FORM_41_BID_DOC_E_TENDER: { category: 'BID PREPARATION & SUBMISSION', order: 8 },
 
   // C. RFQ & Commercial
   FORM_09_RFQ: { category: 'RFQ & Commercial', order: 1 },
@@ -1614,6 +1616,86 @@ export const FORM_CATALOG: FormDefinition[] = [
     },
     uploads: [{ key: 'upload_bid_document_eoi', label: 'Upload Bid Document - EOI', multiple: true }],
   },
+
+  // ── 40. E-TENDER ─────────────────────────────────────────────────────────
+  {
+    id: 40,
+    formCode: 'FORM_40_E_TENDER',
+    name: 'E-Tender',
+    category: 'Pre-Bidding & Tenders',
+    popupCategory: 'ENQUIRY & TENDER',
+    popupOrder: 11,
+    phaseId: 'phase-1',
+    icon: 'pi pi-desktop',
+    description:
+      'Electronic tender (E-Tender) details, submission schedule, tender fee, EMD, and requirements',
+    apiEndpoint: '/api/v1/e-tenders',
+    latestApiEndpoint: '/api/v1/e-tenders/latest',
+    fields: [
+      { key: 'tender_title', label: 'Tender Title', type: 'text', required: true, colSpan: 2 },
+      { key: 'tender_no', label: 'Tender No.', type: 'text', required: true, colSpan: 2 },
+      { key: 'tender_issue_date', label: 'Tender Issue Date', type: 'date', colSpan: 2 },
+      { key: 'closing_date_time', label: 'Closing Date & Time', type: 'datetime', colSpan: 2 },
+      { key: 'opening_date_time', label: 'Opening Date & Time', type: 'datetime', colSpan: 2 },
+      { key: 'tender_fee', label: 'Tender Fee', type: 'currency', prefix: '₹', colSpan: 1 },
+      { key: 'emd', label: 'EMD', type: 'currency', hasCurrencySelect: true, colSpan: 1 },
+    ],
+    tableConfig: {
+      title: 'Requirements',
+      columns: [
+        { key: 'sr_no', label: 'Sr. No.', type: 'number', width: '80px' },
+        { key: 'description', label: 'Description', type: 'text' },
+        { key: 'unit', label: 'Unit', type: 'text', width: '120px' },
+        { key: 'quantity', label: 'Quantity', type: 'number', width: '120px' },
+      ],
+    },
+    uploads: [{ key: 'upload_tender_document', label: 'Upload Tender Document', multiple: true }],
+  },
+
+  // ── 41. BID DOCUMENT - E-TENDER ──────────────────────────────────────────
+  {
+    id: 41,
+    formCode: 'FORM_41_BID_DOC_E_TENDER',
+    name: 'Bid Document - E-Tender',
+    category: 'Pre-Bidding & Tenders',
+    popupCategory: 'BID PREPARATION & SUBMISSION',
+    popupOrder: 8,
+    phaseId: 'phase-1',
+    icon: 'pi pi-book',
+    description:
+      'E-Tender bid submission data, corrigendum count, tender fee, EMD, GST, and quoted materials pricing',
+    apiEndpoint: '/api/v1/bid-document-e-tender',
+    latestApiEndpoint: '/api/v1/bid-document-e-tender/latest',
+    fields: [
+      { key: 'tender_title', label: 'Tender Title', type: 'text', required: true, colSpan: 2 },
+      { key: 'tender_no', label: 'Tender No.', type: 'text', required: true, colSpan: 2 },
+      { key: 'tender_issue_date', label: 'Tender Issue Date', type: 'date', colSpan: 1 },
+      { key: 'closing_date_time', label: 'Closing Date & Time', type: 'datetime', colSpan: 1 },
+      { key: 'opening_date_time', label: 'Opening Date & Time', type: 'datetime', colSpan: 1 },
+      { key: 'bid_submission_date', label: 'Bid Submission Date', type: 'date', colSpan: 1 },
+      { key: 'corrigendum_issued', label: 'Corrigendum Issued', type: 'number', colSpan: 1 },
+      { key: 'tender_fee', label: 'Tender Fee', type: 'currency', prefix: '₹', colSpan: 1 },
+      { key: 'emd', label: 'EMD', type: 'currency', hasCurrencySelect: true, colSpan: 1 },
+      { key: 'gst_pct', label: 'GST (%)', type: 'number', suffix: '%', colSpan: 1 },
+    ],
+    tableConfig: {
+      title: 'Quoted Materials & Pricing',
+      autoCalculateTotal: true,
+      hasCurrencySelect: true,
+      quantityKey: 'quantity',
+      unitPriceKey: 'rate',
+      totalKey: 'total_amount',
+      columns: [
+        { key: 'sr_no', label: 'Sr. No.', type: 'number', width: '80px' },
+        { key: 'description', label: 'Description', type: 'text' },
+        { key: 'unit', label: 'Unit', type: 'text', width: '110px' },
+        { key: 'quantity', label: 'Quantity', type: 'number', width: '110px' },
+        { key: 'rate', label: 'Rate', type: 'currency', width: '130px' },
+        { key: 'total_amount', label: 'Total Amount', type: 'currency', width: '150px' },
+      ],
+    },
+    uploads: [{ key: 'upload_bid_document', label: 'Upload Bid Document', multiple: true }],
+  },
 ];
 
 /** Lookup map by canonical form code */
@@ -1672,6 +1754,7 @@ export const LEGACY_STEP_TO_FORM_CODE: Record<number, string> = {
  * down to base forms so ambiguous substrings like "pac" inside "packing" never match.
  */
 const LEGACY_STEP_NAME_RULES: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bbid\s*doc(?:ument)?\b.*\be[-\s]*tender\b|\be[-\s]*tender\b.*\bbid\s*doc(?:ument)?\b/i, 'FORM_41_BID_DOC_E_TENDER'],
   [/\bbid\s*doc(?:ument)?\b.*\b(?:gte|global\s+tender)\b|\b(?:gte|global\s+tender)\b.*\bbid\s*doc(?:ument)?\b/i, 'FORM_38_BID_DOC_GTE'],
   [/\bbid\s*doc(?:ument)?\b.*\b(?:eoi|expression\s+of\s+interest)\b|\b(?:eoi|expression\s+of\s+interest)\b.*\bbid\s*doc(?:ument)?\b/i, 'FORM_39_BID_DOC_EOI'],
   [/\bbid\s*doc(?:ument)?\b.*\b(?:icb|international)\b|\b(?:icb|international)\b.*\bbid\s*doc(?:ument)?\b/i, 'FORM_36_BID_DOC_ICB'],
@@ -1682,6 +1765,7 @@ const LEGACY_STEP_NAME_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(?:bid\s*doc(?:ument)?|bid\s*submission)$/i, 'FORM_15_BID_DOCUMENT'],
   [/\bpurchase\s+order\b|\bpo\b/i, 'FORM_14_PURCHASE_ORDER'],
   [/\bcorrigendum\b/i, 'FORM_03_CORRIGENDUM'],
+  [/\be[-\s]*tender\b/i, 'FORM_40_E_TENDER'],
   [/\b(?:global\s+tender(?:\s+enquiry)?|gte)\b/i, 'FORM_37_GTE'],
   [/\b(?:international\s+competitive\s+bidding|icb)\b/i, 'FORM_35_ICB'],
   [/\btechno[-\s]*commercial\b/i, 'FORM_30_TECHNO_COMMERCIAL_TENDER'],

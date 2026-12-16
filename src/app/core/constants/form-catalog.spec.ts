@@ -12,9 +12,9 @@ import {
 } from './form-catalog';
 
 describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39)', () => {
-  it('should contain 39 total forms in catalog', () => {
-    expect(FORM_CATALOG.length).toBe(39);
-    expect(FORM_CATALOG_MAP.size).toBeGreaterThanOrEqual(39);
+  it('should contain 41 total forms in catalog', () => {
+    expect(FORM_CATALOG.length).toBe(41);
+    expect(FORM_CATALOG_MAP.size).toBeGreaterThanOrEqual(41);
   });
 
   describe('Form 2: BID DOCUMENT FOR PQB', () => {
@@ -828,8 +828,8 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
       ]);
     });
 
-    it('should categorise all 39 forms under the six tabs with 0 unassigned', () => {
-      expect(FORM_CATALOG.length).toBe(39);
+    it('should categorise all 41 forms under the six tabs with 0 unassigned', () => {
+      expect(FORM_CATALOG.length).toBe(41);
       for (const form of FORM_CATALOG) {
         expect(form.popupCategory).toBeDefined();
         expect(FORM_POPUP_CATEGORIES).toContain(form.popupCategory);
@@ -842,8 +842,8 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
         (f) => getFormPopupCategory(f) === 'ENQUIRY & TENDER',
       ).sort((a, b) => getFormPopupOrder(a) - getFormPopupOrder(b));
 
-      it('should have exactly 10 forms', () => {
-        expect(enquiryTenderForms.length).toBe(10);
+      it('should have exactly 11 forms', () => {
+        expect(enquiryTenderForms.length).toBe(11);
       });
 
       it('should have forms in exact sequence: 1. Customer Query, 2. LTE, 3. STE, 4. PAC, 5. EOI, 6. ICB, 7. PQB, 8. Techno-Commercial, 9. Corrigendum, 10. GTE', () => {
@@ -969,13 +969,13 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
         Array.from({ length: FORM_CATALOG.length }, (_, idx) => idx + 1),
       );
       expect(allOrdered[0].formCode).toBe('FORM_01_PQB');
-      expect(allOrdered[allOrdered.length - 3].formCode).toBe('FORM_37_GTE');
-      expect(allOrdered[allOrdered.length - 2].formCode).toBe('FORM_38_BID_DOC_GTE');
-      expect(allOrdered[allOrdered.length - 1].formCode).toBe('FORM_39_BID_DOC_EOI');
+      expect(allOrdered[allOrdered.length - 3].formCode).toBe('FORM_39_BID_DOC_EOI');
+      expect(allOrdered[allOrdered.length - 2].formCode).toBe('FORM_40_E_TENDER');
+      expect(allOrdered[allOrdered.length - 1].formCode).toBe('FORM_41_BID_DOC_E_TENDER');
 
       const enquiryOrdered = filterAndSortCatalogForms(shuffled, '', 'ENQUIRY & TENDER');
       expect(enquiryOrdered[0].formCode).toBe('FORM_08_CUSTOMER_QUERY');
-      expect(enquiryOrdered[enquiryOrdered.length - 1].formCode).toBe('FORM_37_GTE');
+      expect(enquiryOrdered[enquiryOrdered.length - 1].formCode).toBe('FORM_40_E_TENDER');
     });
   });
 
