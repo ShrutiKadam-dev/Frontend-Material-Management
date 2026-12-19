@@ -103,6 +103,94 @@ export class Dashboard implements OnInit {
     return Math.max(0, this.totalProjectsCount() - this.completedCount());
   });
 
+  // ── Dynamic Step Distribution ─────────────────────────────────
+  protected readonly dynamicStepDistribution = computed<DashboardStatusBreakdownItem[]>(() => {
+    const list = this.projects();
+    const total = list.length;
+    if (total === 0) return [];
+
+    const counts = new Map<string, number>();
+    for (const p of list) {
+      const label = p.current_step_label?.trim() || 'Initial / Unassigned';
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+
+    const styles = [
+      { badgeClass: 'stage-badge-pill--orders', fillClass: 'stage-fill--p3' },
+      { badgeClass: 'stage-badge-pill--settlement', fillClass: 'stage-fill--p2' },
+      { badgeClass: 'stage-badge-pill--pending', fillClass: 'stage-fill--p1' },
+    ];
+
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([title, count], idx) => {
+        const style = styles[idx % styles.length];
+        return {
+          id: `step-${idx}`,
+          title,
+          count,
+          percentage: Math.round((count / total) * 100),
+          badgeClass: style.badgeClass,
+          fillClass: style.fillClass,
+        };
+      });
+  });
+
+  // ── Recent Activity & Action Required ─────────────────────────
+  protected readonly recentActivityProjects = computed(() => {
+    const list = this.projects();
+    if (list.length === 0) return [];
+
+    return [...list]
+      .sort((a, b) => {
+        const timeA = a.updated_at ? new Date(a.updated_at).getTime() : 0;
+        const timeB = b.updated_at ? new Date(b.updated_at).getTime() : 0;
+        return timeB - timeA || (b.id ?? 0) - (a.id ?? 0);
+      })
+      .slice(0, 4)
+      .map((p) => ({
+        id: p.id,
+        title: p.project_title || p.project_code || `Project #${p.id}`,
+        stepLabel: p.current_step_label?.trim() || 'Initial / Unassigned',
+        subtitle: [p.customer_name, p.supplier_name].filter(Boolean).join(' → ') || p.next_action?.trim() || 'Active pipeline',
+        stepProgress: p.total_steps
+          ? `Step ${p.current_step_number ?? p.completed_steps_count ?? 1} of ${p.total_steps}`
+          : null,
+        updatedAt: p.updated_at,
+        progress: p.progress_percentage ?? 0,
+      }));
+  });
+
+  // ── Partner Workload (Top Customers & Suppliers) ───────────────
+  protected readonly topCustomers = computed(() => {
+    const counts = new Map<string, number>();
+    for (const p of this.projects()) {
+      const name = p.customer_name?.trim();
+      if (name) {
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([name, count]) => ({ name, count }));
+  });
+
+  protected readonly topSuppliers = computed(() => {
+    const counts = new Map<string, number>();
+    for (const p of this.projects()) {
+      const name = p.supplier_name?.trim();
+      if (name) {
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([name, count]) => ({ name, count }));
+  });
+
   // ── Dynamic Pipeline Status Breakdown ─────────────────────────
   protected readonly statusBreakdown = computed<DashboardStatusBreakdownItem[]>(() => {
     const list = this.projects().length > 0 ? this.projects() : (this.recentProjects() as unknown as Project[]);

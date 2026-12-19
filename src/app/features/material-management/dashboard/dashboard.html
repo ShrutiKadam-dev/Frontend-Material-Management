@@ -44,121 +44,112 @@
   <!-- ── 3. Overall Operations & Portfolio Analytics Grid ─────────────── -->
   <div class="overview-analytics-grid">
 
-    <!-- Panel 1: Pipeline Execution & Project Statuses -->
+    <!-- Panel 1: Dynamic Step Distribution -->
     <div class="analytics-card app-panel">
       <div class="analytics-header">
         <div class="header-icon-badge header-icon--stages">
-          <i class="pi pi-chart-pie" aria-hidden="true"></i>
+          <i class="pi pi-users" aria-hidden="true"></i>
         </div>
         <div class="header-text">
-          <h3>Pipeline Project Statuses</h3>
-          <p>Distribution of active projects across fulfillment stages</p>
+          <h3>Top Customers &amp; Suppliers</h3>
+          <p>Partner workload across active pipelines</p>
         </div>
       </div>
 
-      <div class="stages-breakdown-list">
-        @for (item of statusBreakdown(); track item.id) {
-        <div class="stage-bar-item">
-          <div class="stage-bar-meta">
-            <span class="stage-name">
-              <span class="stage-badge-pill" [class]="item.badgeClass">{{ item.title }}</span>
-            </span>
-            <span class="stage-count">
-              <strong>{{ item.count }}</strong> project{{ item.count === 1 ? '' : 's' }}
-              ({{ item.percentage }}%)
-            </span>
+      <div class="commercial-grid commercial-grid--stacked">
+        <div class="commercial-sub-card">
+          <div class="sub-card-header">
+            <i class="pi pi-building" aria-hidden="true"></i>
+            <span>Top Customers</span>
           </div>
-          <div class="stage-track">
-            <div class="stage-fill" [class]="item.fillClass" [style.width.%]="item.percentage"></div>
+          <div class="partner-list">
+            @for (c of topCustomers(); track c.name) {
+            <div class="partner-row">
+              <span class="partner-name" [pTooltip]="c.name" tooltipPosition="top">{{ c.name }}</span>
+              <strong class="partner-count">{{ c.count }}</strong>
+            </div>
+            } @empty {
+            <div class="empty-inline-state">No customer data</div>
+            }
           </div>
         </div>
-        }
+
+        <div class="commercial-sub-card">
+          <div class="sub-card-header">
+            <i class="pi pi-truck" aria-hidden="true"></i>
+            <span>Top Suppliers</span>
+          </div>
+          <div class="partner-list">
+            @for (s of topSuppliers(); track s.name) {
+            <div class="partner-row">
+              <span class="partner-name" [pTooltip]="s.name" tooltipPosition="top">{{ s.name }}</span>
+              <strong class="partner-count">{{ s.count }}</strong>
+            </div>
+            } @empty {
+            <div class="empty-inline-state">No supplier data</div>
+            }
+          </div>
+        </div>
       </div>
 
       <div class="analytics-card-footer">
         <div class="summary-chip">
           <span class="dot dot--info"></span>
-          <span><strong>{{ inProgressCount() }}</strong> In Progress</span>
-        </div>
-        <div class="summary-chip">
-          <span class="dot dot--success"></span>
-          <span><strong>{{ completedCount() }}</strong> Completed</span>
+          <span><strong>{{ projects().length }}</strong> Total Projects</span>
         </div>
         @if (totalAttachedStepsCount() > 0) {
         <div class="summary-chip">
           <span class="dot dot--primary"></span>
-          <span><strong>{{ totalAttachedStepsCount() }}</strong> Steps Active</span>
+          <span><strong>{{ totalAttachedStepsCount() }}</strong> Steps Attached</span>
         </div>
         }
       </div>
     </div>
 
-    <!-- Panel 2: Commercial & Settlement Status -->
+    <!-- Panel 2: Recent Activity & Next Actions -->
     <div class="analytics-card app-panel">
       <div class="analytics-header">
         <div class="header-icon-badge header-icon--finance">
-          <i class="pi pi-credit-card" aria-hidden="true"></i>
+          <i class="pi pi-bolt" aria-hidden="true"></i>
         </div>
         <div class="header-text">
-          <h3>Commercial & Payment Health</h3>
-          <p>Client invoicing and vendor payment settlement status</p>
+          <h3>Recent Activity &amp; Next Actions</h3>
+          <p>Latest updated projects and their immediate next step</p>
         </div>
       </div>
 
-      <div class="commercial-grid">
-        <!-- Customer Invoicing Box -->
-        <div class="commercial-sub-card">
-          <div class="sub-card-header">
-            <i class="pi pi-building" aria-hidden="true"></i>
-            <span>Customer Receivables</span>
+      <div class="stages-breakdown-list">
+        @for (item of recentActivityProjects(); track item.id) {
+        <a class="stage-bar-item activity-item" [routerLink]="['/projects', item.id]">
+          <div class="activity-row-top">
+            <strong class="activity-title" [pTooltip]="item.title" tooltipPosition="top">{{ item.title }}</strong>
+            <span class="stage-badge-pill stage-badge-pill--orders activity-badge">{{ item.stepLabel }}</span>
           </div>
-          <div class="payment-stats-row">
-            <div class="pstat-item">
-              <span class="pstat-label">Paid</span>
-              <strong class="pstat-val text-success">{{ customerPayments().paid }}</strong>
-            </div>
-            <div class="pstat-item">
-              <span class="pstat-label">Partial</span>
-              <strong class="pstat-val text-info">{{ customerPayments().partial }}</strong>
-            </div>
-            <div class="pstat-item">
-              <span class="pstat-label">Pending</span>
-              <strong class="pstat-val text-warning">{{ customerPayments().pending }}</strong>
-            </div>
+          <div class="activity-row-bottom">
+            <span class="activity-next">{{ item.subtitle }}</span>
+            <span class="activity-meta-right">
+              @if (item.stepProgress) {
+              <span class="activity-step-count">{{ item.stepProgress }}</span>
+              }
+              @if (item.updatedAt) {
+              <span class="activity-date">{{ item.updatedAt | appDate }}</span>
+              }
+            </span>
           </div>
-        </div>
-
-        <!-- Supplier Invoicing Box -->
-        <div class="commercial-sub-card">
-          <div class="sub-card-header">
-            <i class="pi pi-truck" aria-hidden="true"></i>
-            <span>Supplier Payables</span>
-          </div>
-          <div class="payment-stats-row">
-            <div class="pstat-item">
-              <span class="pstat-label">Paid</span>
-              <strong class="pstat-val text-success">{{ supplierPayments().paid }}</strong>
-            </div>
-            <div class="pstat-item">
-              <span class="pstat-label">Partial</span>
-              <strong class="pstat-val text-info">{{ supplierPayments().partial }}</strong>
-            </div>
-            <div class="pstat-item">
-              <span class="pstat-label">Pending</span>
-              <strong class="pstat-val text-warning">{{ supplierPayments().pending }}</strong>
-            </div>
-          </div>
-        </div>
+        </a>
+        } @empty {
+        <div class="empty-inline-state">No recent project activity.</div>
+        }
       </div>
 
       <div class="analytics-card-footer finance-footer">
         <div class="avg-deal-meta">
-          <span class="avg-label">Avg Pipeline Contract Value</span>
-          <strong class="avg-value">₹&nbsp;{{ averageDealValue() | number:'1.2-2' }}</strong>
+          <span class="avg-label">Active Pipelines</span>
+          <strong class="avg-value">{{ inProgressCount() }}</strong>
         </div>
         <div class="avg-deal-meta" style="text-align: right;">
-          <span class="avg-label">Total Portfolio Volume</span>
-          <strong class="avg-value text-primary">₹&nbsp;{{ totalPortfolioValue() | number:'1.2-2' }}</strong>
+          <span class="avg-label">Completed</span>
+          <strong class="avg-value text-primary">{{ completedCount() }}</strong>
         </div>
       </div>
     </div>
