@@ -30,46 +30,86 @@
 
   <!-- ── 2. Filters, Search Bar & View Mode Control ───────────────────── -->
   <div class="control-panel app-panel">
-    <!-- Search Bar -->
-    <div class="search-input-wrapper">
-      @if (isSearching()) {
-      <i class="pi pi-spin pi-spinner search-icon" aria-hidden="true"></i>
-      } @else {
-      <i class="pi pi-search search-icon" aria-hidden="true"></i>
-      }
-      <input type="text" class="search-input" [value]="searchQuery()" (input)="onSearchInput($event)"
-        placeholder="Search projects by name, code, client, or item/material…" aria-label="Search projects" />
-      @if (searchQuery()) {
-      <button type="button" class="clear-search-btn" (click)="clearSearch()" aria-label="Clear search">
-        <i class="pi pi-times" aria-hidden="true"></i>
+    <div class="control-panel-top">
+      <!-- Search Bar -->
+      <div class="search-input-wrapper">
+        @if (isSearching()) {
+        <i class="pi pi-spin pi-spinner search-icon" aria-hidden="true"></i>
+        } @else {
+        <i class="pi pi-search search-icon" aria-hidden="true"></i>
+        }
+        <input type="text" class="search-input" [value]="searchQuery()" (input)="onSearchInput($event)"
+          placeholder="Search projects by name, code, client, or item/material…" aria-label="Search projects" />
+        @if (searchQuery()) {
+        <button type="button" class="clear-search-btn" (click)="clearSearch()" aria-label="Clear search">
+          <i class="pi pi-times" aria-hidden="true"></i>
+        </button>
+        }
+      </div>
+
+      <!-- Customer & Supplier Filters -->
+      <div class="entity-filters" role="group" aria-label="Filter projects by customer or supplier">
+        <p-select
+          [options]="customers()"
+          [ngModel]="selectedCustomerId()"
+          (ngModelChange)="setCustomerFilter($event)"
+          optionLabel="name"
+          optionValue="id"
+          placeholder="All Customers"
+          [showClear]="true"
+          [filter]="true"
+          filterBy="name"
+          ariaLabel="Filter projects by customer"
+          styleClass="entity-filter-select"
+        />
+        <p-select
+          [options]="suppliers()"
+          [ngModel]="selectedSupplierId()"
+          (ngModelChange)="setSupplierFilter($event)"
+          optionLabel="name"
+          optionValue="id"
+          placeholder="All Suppliers"
+          [showClear]="true"
+          [filter]="true"
+          filterBy="name"
+          ariaLabel="Filter projects by supplier"
+          styleClass="entity-filter-select"
+        />
+      </div>
+    </div>
+
+    <div class="control-panel-bottom">
+      <!-- Status Filters -->
+      <div class="filter-pills-list" role="tablist" aria-label="Filter projects by status">
+        <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'all'"
+          (click)="setFilter('all')">
+          All ({{ projects().length }})
+        </button>
+        <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'in_process'"
+          (click)="setFilter('in_process')">
+          <span class="status-dot status-dot--in-process" aria-hidden="true"></span>
+          In Process ({{ inProcessCount() }})
+        </button>
+        <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'completed'"
+          (click)="setFilter('completed')">
+          <span class="status-dot status-dot--completed" aria-hidden="true"></span>
+          Completed ({{ completedCount() }})
+        </button>
+        <button type="button" class="filter-pill"
+          [class.filter-pill--active]="selectedHealthFilter() === 'closed_by_client'"
+          (click)="setFilter('closed_by_client')">
+          <span class="status-dot status-dot--closed-by-client" aria-hidden="true"></span>
+          Closed by Client ({{ closedByClientCount() }})
+        </button>
+      </div>
+
+      @if (hasActiveFilters()) {
+      <button type="button" class="reset-filters-link" (click)="resetAllFilters()">
+        <i class="pi pi-filter-slash" aria-hidden="true"></i>
+        Reset filters
       </button>
       }
     </div>
-
-    <!-- Status Filters -->
-    <div class="filter-pills-list" role="tablist" aria-label="Filter projects by status">
-      <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'all'"
-        (click)="setFilter('all')">
-        All ({{ projects().length }})
-      </button>
-      <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'in_process'"
-        (click)="setFilter('in_process')">
-        <span class="status-dot status-dot--in-process" aria-hidden="true"></span>
-        In Process ({{ inProcessCount() }})
-      </button>
-      <button type="button" class="filter-pill" [class.filter-pill--active]="selectedHealthFilter() === 'completed'"
-        (click)="setFilter('completed')">
-        <span class="status-dot status-dot--completed" aria-hidden="true"></span>
-        Completed ({{ completedCount() }})
-      </button>
-      <button type="button" class="filter-pill"
-        [class.filter-pill--active]="selectedHealthFilter() === 'closed_by_client'"
-        (click)="setFilter('closed_by_client')">
-        <span class="status-dot status-dot--closed-by-client" aria-hidden="true"></span>
-        Closed by Client ({{ closedByClientCount() }})
-      </button>
-    </div>
-
   </div>
 
   <!-- Search Feedback Active Banner -->
@@ -112,16 +152,16 @@
     </div>
     <h2>No Matching Projects Found</h2>
     <p>
-      @if (searchQuery() || selectedHealthFilter() !== 'all') {
+      @if (hasActiveFilters()) {
       No projects match your current filter or search criteria.
       } @else {
       Get started by creating your first material management project.
       }
     </p>
     <div class="empty-actions">
-      @if (searchQuery() || selectedHealthFilter() !== 'all') {
+      @if (hasActiveFilters()) {
       <button pButton type="button" icon="pi pi-filter-slash" label="Reset Filters" class="p-button-outlined"
-        (click)="clearSearch(); setFilter('all')"></button>
+        (click)="resetAllFilters()"></button>
       }
       <button pButton type="button" icon="pi pi-plus" label="New Project" class="create-project-btn"
         (click)="openAddDialog()"></button>

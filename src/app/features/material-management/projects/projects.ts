@@ -94,7 +94,16 @@ export class Projects implements OnInit {
   // ── Filter & Search States ────────────────────────────────────
   protected readonly searchQuery = signal<string>('');
   protected readonly selectedHealthFilter = signal<HealthFilter>('all');
+  protected readonly selectedCustomerId = signal<number | null>(null);
+  protected readonly selectedSupplierId = signal<number | null>(null);
   protected readonly viewMode = signal<ViewMode>('table');
+  protected readonly hasActiveFilters = computed(
+    () =>
+      Boolean(this.searchQuery().trim()) ||
+      this.selectedHealthFilter() !== 'all' ||
+      this.selectedCustomerId() !== null ||
+      this.selectedSupplierId() !== null,
+  );
 
   // ── Search Subject for Debounced Backend Query ────────────────
   private readonly searchSubject = new Subject<string>();
@@ -170,11 +179,23 @@ export class Projects implements OnInit {
   protected readonly filteredProjects = computed(() => {
     const query = this.searchQuery().toLowerCase().trim();
     const filter = this.selectedHealthFilter();
+    const customerId = this.selectedCustomerId();
+    const supplierId = this.selectedSupplierId();
     let list = this.projects();
 
     // Status filter: 'all' | 'in_process' | 'completed' | 'closed_by_client'
     if (filter !== 'all') {
       list = list.filter((p) => this.getProjectStatus(p) === filter);
+    }
+
+    // Customer-wise filter
+    if (customerId !== null) {
+      list = list.filter((p) => p.customer_id === customerId);
+    }
+
+    // Supplier-wise filter
+    if (supplierId !== null) {
+      list = list.filter((p) => p.supplier_id === supplierId);
     }
 
     // Search query filter (matches Project Title, Code, Nickname, Client, Supplier, Next Action, or Items)
@@ -498,6 +519,21 @@ export class Projects implements OnInit {
 
   protected setFilter(filter: HealthFilter): void {
     this.selectedHealthFilter.set(filter);
+  }
+
+  protected setCustomerFilter(customerId: number | null): void {
+    this.selectedCustomerId.set(customerId);
+  }
+
+  protected setSupplierFilter(supplierId: number | null): void {
+    this.selectedSupplierId.set(supplierId);
+  }
+
+  protected resetAllFilters(): void {
+    this.clearSearch();
+    this.selectedHealthFilter.set('all');
+    this.selectedCustomerId.set(null);
+    this.selectedSupplierId.set(null);
   }
 
   protected setViewMode(mode: ViewMode): void {

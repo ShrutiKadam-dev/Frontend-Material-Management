@@ -1710,6 +1710,91 @@ export const FORM_CATALOG: FormDefinition[] = [
     },
     uploads: [{ key: 'upload_bid_document', label: 'Upload Bid Document', multiple: true }],
   },
+
+  // ── 42. CLARIFICATION / SHORTFALL DOCUMENTS REQUEST RECEIVED ─────────────
+  {
+    id: 42,
+    formCode: 'FORM_42_CLARIFICATION_REQUEST_RECEIVED',
+    name: 'Clarification / Shortfall Documents Request Received',
+    category: 'Pre-Bidding & Tenders',
+    popupCategory: 'BID PREPARATION & SUBMISSION',
+    popupOrder: 9,
+    phaseId: 'phase-1',
+    icon: 'pi pi-inbox',
+    description:
+      'Customer clarification or shortfall document requests received with reference number, details, and response due date',
+    apiEndpoint: '/api/v1/clarification-requests-received',
+    latestApiEndpoint: '/api/v1/clarification-requests-received/latest',
+    fields: [
+      { key: 'customer_name', label: 'Customer Name', type: 'text', required: true, colSpan: 2 },
+      {
+        key: 'clarification_received_date',
+        label: 'Clarification Received Date',
+        type: 'date',
+        colSpan: 1,
+      },
+      {
+        key: 'clarification_reference_no',
+        label: 'Clarification Reference No.',
+        type: 'text',
+        colSpan: 1,
+      },
+      {
+        key: 'clarification_shortfall_details',
+        label: 'Clarification / Shortfall Details',
+        type: 'textarea',
+        colSpan: 4,
+      },
+      {
+        key: 'documents_requested_by_customer',
+        label: 'Documents Requested by Customer',
+        type: 'textarea',
+        colSpan: 4,
+      },
+      { key: 'response_due_date', label: 'Response Due Date', type: 'date', colSpan: 1 },
+
+    ],
+    uploads: [{ key: 'upload_document', label: 'Upload Document', multiple: true }],
+  },
+
+  // ── 43. CLARIFICATION / SHORTFALL DOCUMENTS SUBMITTED ────────────────────
+  {
+    id: 43,
+    formCode: 'FORM_43_CLARIFICATION_SUBMITTED',
+    name: 'Clarification / Shortfall Documents Submitted',
+    category: 'Pre-Bidding & Tenders',
+    popupCategory: 'BID PREPARATION & SUBMISSION',
+    popupOrder: 10,
+    phaseId: 'phase-1',
+    icon: 'pi pi-send',
+    description:
+      'Clarification points and supporting shortfall documents submitted to customer with submission date and remarks',
+    apiEndpoint: '/api/v1/clarification-documents-submitted',
+    latestApiEndpoint: '/api/v1/clarification-documents-submitted/latest',
+    fields: [
+      { key: 'customer_name', label: 'Customer Name', type: 'text', required: true, colSpan: 2 },
+      {
+        key: 'clarification_received_date',
+        label: 'Clarification Received Date',
+        type: 'date',
+        colSpan: 1,
+      },
+      {
+        key: 'response_submission_date',
+        label: 'Response Submission Date',
+        type: 'date',
+        colSpan: 1,
+      },
+      { key: 'clarification_points', label: 'Clarification Points', type: 'textarea', colSpan: 4 },
+      {
+        key: 'supporting_documents_submitted',
+        label: 'Supporting Documents Submitted',
+        type: 'textarea',
+        colSpan: 4,
+      },
+    ],
+    uploads: [{ key: 'upload_document', label: 'Upload Document', multiple: true }],
+  },
 ];
 
 /** Lookup map by canonical form code */
