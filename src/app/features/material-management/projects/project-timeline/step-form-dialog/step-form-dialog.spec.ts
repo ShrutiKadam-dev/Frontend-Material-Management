@@ -7666,5 +7666,226 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       expect(comp.getPoFetchButtonLabel()).toBe('Fetch from Bid Doc EOI');
     });
   });
+
+  describe('FORM_41_BID_DOC_E_TENDER auto-fetch from E-Tender and Corrigendum', () => {
+    const createBidDocETenderComp = (existingSteps: ProjectStep[] = []) => {
+      const comp = Object.create(StepFormDialog.prototype);
+      const fg = new FormGroup({
+        tender_title: new FormControl(''),
+        tender_no: new FormControl(''),
+        tender_issue_date: new FormControl<Date | null>(null),
+        closing_date_time: new FormControl<Date | null>(null),
+        opening_date_time: new FormControl<Date | null>(null),
+        bid_submission_date: new FormControl<Date | null>(null),
+        corrigendum_issued: new FormControl<number | null>(null),
+        tender_fee: new FormControl<number | null>(null),
+        emd: new FormControl<number | null>(null),
+        currency: new FormControl('INR'),
+      });
+      comp.formGroup = signal(fg);
+      comp.formVersion = signal(0);
+      comp.fetchingBidDocETender = signal(false);
+      comp.bidDocETenderLinkedTenderStep = signal(null);
+      comp.bidDocETenderLinkedCorrigendum = signal(null);
+      comp.existingSteps = signal(existingSteps);
+      comp.projectId = signal(42);
+      comp.resolvedDef = signal(getFormDefinition('FORM_41_BID_DOC_E_TENDER'));
+      comp.messageService = { add: vi.fn() };
+      comp.cdr = { markForCheck: vi.fn() };
+      return { comp, fg };
+    };
+
+    it('should fetch all 8 fields from latest E-Tender when no Corrigendum exists', () => {
+      const eTenderStep: ProjectStep = {
+        id: 401,
+        project_id: 42,
+        step_number: 1,
+        step_name: 'E-Tender',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_40_E_TENDER',
+        data: {
+          tender_title: 'Substation Automation E-Tender',
+          tender_no: 'ET-2026-001',
+          tender_issue_date: '2026-12-01',
+          closing_date_time: '2026-12-20T17:00',
+          opening_date_time: '2026-12-21T11:00',
+          tender_fee: 5000,
+          emd: 150000,
+        },
+      };
+
+      const { comp, fg } = createBidDocETenderComp([eTenderStep]);
+      comp.formApiService = {
+        getLatestEntry: vi.fn().mockReturnValue(of(eTenderStep)),
+        getLatestCorrigendum: vi.fn().mockReturnValue(of(null)),
+      };
+
+      comp.loadForBidDocumentETender(true);
+
+      expect(fg.get('tender_title')?.value).toBe('Substation Automation E-Tender');
+      expect(fg.get('tender_no')?.value).toBe('ET-2026-001');
+      expect(fg.get('tender_issue_date')?.value).toBeInstanceOf(Date);
+      expect(fg.get('closing_date_time')?.value).toBeInstanceOf(Date);
+      expect(fg.get('opening_date_time')?.value).toBeInstanceOf(Date);
+      expect(fg.get('corrigendum_issued')?.value).toBe(0);
+      expect(fg.get('tender_fee')?.value).toBe(5000);
+      expect(fg.get('emd')?.value).toBe(150000);
+      expect(comp.bidDocETenderLinkedTenderStep()).toEqual(eTenderStep);
+      expect(comp.bidDocETenderLinkedCorrigendum()).toBeNull();
+      expect(comp.messageService.add).toHaveBeenCalledWith(
+        expect.objectContaining({ severity: 'success' }),
+      );
+    });
+
+    it('should override dates, Tender Fee, and EMD from Corrigendum and count corrigendums while preserving Tender Issue Date from E-Tender', () => {
+      const eTenderStep: ProjectStep = {
+        id: 401,
+        project_id: 42,
+        step_number: 1,
+        step_name: 'E-Tender',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_40_E_TENDER',
+        data: {
+          tender_title: 'Substation Automation E-Tender',
+          tender_no: 'ET-2026-001',
+          tender_issue_date: '2026-12-01',
+          closing_date_time: '2026-12-20T17:00',
+          opening_date_time: '2026-12-21T11:00',
+          tender_fee: 5000,
+          emd: 150000,
+        },
+      };
+      const corrStep1: ProjectStep = {
+        id: 501,
+        project_id: 42,
+        step_number: 2,
+        step_name: 'Corrigendum',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_03_CORRIGENDUM',
+        data: { corrigendum_no: '1' },
+      };
+      const corrStep2: ProjectStep = {
+        id: 502,
+        project_id: 42,
+        step_number: 3,
+        step_name: 'Corrigendum',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_03_CORRIGENDUM',
+        data: { corrigendum_no: '2' },
+      };
+      const latestCorrigendum = {
+        corrigendum_no: '2',
+        against_ref_no: 'ET-2026-001',
+        ref_title: 'Substation Automation E-Tender (Rev)',
+        issue_date: '2026-12-10',
+        items: [
+          {
+            sr_no: 1,
+            as_per_tender_doc: 'CLOSING DATE & TIME: 2026-12-20T17:00',
+            as_per_corrigendum: 'CLOSING DATE & TIME: 2026-12-28T16:30',
+          },
+          {
+            sr_no: 2,
+            as_per_tender_doc: 'OPENING DATE & TIME: 2026-12-21T11:00',
+            as_per_corrigendum: 'OPENING DATE & TIME: 2026-12-29T10:30',
+          },
+          {
+            sr_no: 5,
+            as_per_tender_doc: 'EMD: ₹ 1,50,000',
+            as_per_corrigendum: 'EMD: ₹ 1,75,000',
+          },
+          {
+            sr_no: 7,
+            as_per_tender_doc: 'TENDER FEE: ₹ 5,000',
+            as_per_corrigendum: 'TENDER FEE: ₹ 7,500',
+          },
+        ],
+      };
+
+      const { comp, fg } = createBidDocETenderComp([eTenderStep, corrStep1, corrStep2]);
+      comp.formApiService = {
+        getLatestEntry: vi.fn().mockReturnValue(of(eTenderStep)),
+        getLatestCorrigendum: vi.fn().mockReturnValue(of(latestCorrigendum)),
+      };
+
+      comp.loadForBidDocumentETender(false);
+
+      expect(fg.get('tender_title')?.value).toBe('Substation Automation E-Tender (Rev)');
+      expect(fg.get('tender_no')?.value).toBe('ET-2026-001');
+      expect((fg.get('tender_issue_date')?.value as Date).getDate()).toBe(1);
+      expect((fg.get('closing_date_time')?.value as Date).getDate()).toBe(28);
+      expect((fg.get('opening_date_time')?.value as Date).getDate()).toBe(29);
+      expect(fg.get('corrigendum_issued')?.value).toBe(2);
+      expect(fg.get('tender_fee')?.value).toBe(7500);
+      expect(fg.get('emd')?.value).toBe(175000);
+      expect(comp.bidDocETenderLinkedTenderStep()).toEqual(eTenderStep);
+      expect(comp.bidDocETenderLinkedCorrigendum()).toEqual(latestCorrigendum);
+    });
+
+    it('should fall back to in-memory E-Tender step when API returns null', () => {
+      const eTenderStep: ProjectStep = {
+        id: 401,
+        project_id: 42,
+        step_number: 1,
+        step_name: 'E-Tender',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_40_E_TENDER',
+        data: {
+          tender_title: 'In-Memory E-Tender',
+          tender_no: 'ET-MEM-01',
+          tender_issue_date: '2026-12-05',
+          closing_date_time: '2026-12-22T15:00',
+          opening_date_time: '2026-12-23T12:00',
+          tender_fee: 2500,
+          emd: 50000,
+        },
+      };
+
+      const { comp, fg } = createBidDocETenderComp([eTenderStep]);
+      comp.formApiService = {
+        getLatestEntry: vi.fn().mockReturnValue(of(null)),
+        getLatestCorrigendum: vi.fn().mockReturnValue(of(null)),
+      };
+
+      comp.loadForBidDocumentETender(false);
+
+      expect(fg.get('tender_title')?.value).toBe('In-Memory E-Tender');
+      expect(fg.get('tender_no')?.value).toBe('ET-MEM-01');
+      expect(fg.get('corrigendum_issued')?.value).toBe(0);
+      expect(fg.get('tender_fee')?.value).toBe(2500);
+      expect(fg.get('emd')?.value).toBe(50000);
+    });
+
+    it('should warn when neither E-Tender nor Corrigendum exists', () => {
+      const { comp, fg } = createBidDocETenderComp([]);
+      comp.formApiService = {
+        getLatestEntry: vi.fn().mockReturnValue(of(null)),
+        getLatestCorrigendum: vi.fn().mockReturnValue(of(null)),
+      };
+
+      comp.loadForBidDocumentETender(true);
+
+      expect(fg.get('tender_title')?.value).toBe('');
+      expect(comp.messageService.add).toHaveBeenCalledWith(
+        expect.objectContaining({ severity: 'warn', summary: 'Source Not Found' }),
+      );
+    });
+  });
 });
+
 

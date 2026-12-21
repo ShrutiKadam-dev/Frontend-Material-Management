@@ -500,6 +500,27 @@ export class StepFormDialog {
 
   readonly bidDocLteLinkedStep = signal<ProjectStep | null>(null);
   readonly fetchingBidDocLte = signal<boolean>(false);
+  readonly isBidDocumentETender = computed(() => {
+    const def = this.resolvedDef();
+    return resolveStepFormCode({ form_code: def?.formCode, step_name: def?.name }) === 'FORM_41_BID_DOC_E_TENDER';
+  });
+  readonly bidDocETenderLinkedTenderStep = signal<ProjectStep | null>(null);
+  readonly bidDocETenderLinkedCorrigendum = signal<Record<string, unknown> | null>(null);
+  readonly fetchingBidDocETender = signal<boolean>(false);
+  readonly bidDocETenderSourceLabel = computed(() => {
+    const hasTender = Boolean(this.bidDocETenderLinkedTenderStep());
+    const hasCorr = Boolean(this.bidDocETenderLinkedCorrigendum());
+    if (hasTender && hasCorr) return 'E-Tender and Corrigendum';
+    if (hasCorr) return 'Corrigendum';
+    return 'E-Tender';
+  });
+  readonly bidDocETenderFetchButtonLabel = computed(() => {
+    const hasTender = Boolean(this.bidDocETenderLinkedTenderStep());
+    const hasCorr = Boolean(this.bidDocETenderLinkedCorrigendum());
+    if (hasTender && hasCorr) return 'Fetch from E-Tender & Corrigendum';
+    if (hasCorr) return 'Fetch from Corrigendum';
+    return 'Fetch from E-Tender';
+  });
   readonly poLinkedStep = signal<ProjectStep | null>(null);
   readonly fetchingPoData = signal<boolean>(false);
   readonly isCorrigendum = computed(() => this.resolvedDef()?.formCode === 'FORM_03_CORRIGENDUM');
@@ -3445,6 +3466,275 @@ export class StepFormDialog {
     }
   }
 
+  // ── Bid Document - E-Tender Auto-Patching (E-Tender + Corrigendum) ───
+  private getAvailableETenderStep(): ProjectStep | null {
+    const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
+    if (!Array.isArray(inMemory) || inMemory.length === 0) return null;
+    const candidates = inMemory.filter((s) => resolveStepFormCode(s) === 'FORM_40_E_TENDER');
+    if (candidates.length === 0) return null;
+    return candidates[candidates.length - 1];
+  }
+
+  private getAvailableCorrigendumStepCount(): number {
+    const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
+    if (!Array.isArray(inMemory) || inMemory.length === 0) return 0;
+    return inMemory.filter((s) => resolveStepFormCode(s) === 'FORM_03_CORRIGENDUM').length;
+  }
+
+  private getAvailableLatestCorrigendumStep(): Record<string, unknown> | null {
+    const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
+    if (!Array.isArray(inMemory) || inMemory.length === 0) return null;
+    const candidates = inMemory.filter((s) => resolveStepFormCode(s) === 'FORM_03_CORRIGENDUM');
+    if (candidates.length === 0) return null;
+    return unwrapLatestApiRecord(candidates[candidates.length - 1]);
+  }
+
+  private extractSpecRowValue(
+    row: Record<string, unknown> | undefined,
+    prefixRegex: RegExp,
+  ): string {
+    if (!row) return '';
+    const corrVal = String(row['as_per_corrigendum'] ?? '').replace(prefixRegex, '').trim();
+    if (corrVal && !corrVal.toLowerCase().startsWith('as per')) {
+      return corrVal;
+    }
+    const docVal = String(row['as_per_tender_doc'] ?? '').replace(prefixRegex, '').trim();
+    if (docVal && !docVal.toLowerCase().startsWith('as per')) {
+      return docVal;
+    }
+    return '';
+  }
+
+  private parseNumericAmountValue(raw: unknown): number | null {
+    if (raw === undefined || raw === null || raw === '') return null;
+    if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+    const str = String(raw).trim();
+    if (!str) return null;
+    const parsed = parseCurrencyAmount(str, 'INR');
+    const numericStr = (parsed.amount || str).replace(/,/g, '').trim();
+    const num = Number(numericStr);
+    return Number.isFinite(num) ? num : null;
+  }
+
+  private hasETenderDetails(step: ProjectStep | null | undefined): boolean {
+    if (!step) return false;
+    const { merged } = this.unwrapStepRecord(step);
+    return Boolean(
+      merged['tender_title'] ||
+      merged['title'] ||
+      merged['tender_no'] ||
+      merged['tender_issue_date'] ||
+      merged['closing_date_time'] ||
+      merged['opening_date_time'] ||
+      (merged['tender_fee'] !== undefined && merged['tender_fee'] !== null && merged['tender_fee'] !== '') ||
+      (merged['emd'] !== undefined && merged['emd'] !== null && merged['emd'] !== ''),
+    );
+  }
+
+  loadForBidDocumentETender(showNotification = true): void {
+    if (typeof this.fetchingBidDocETender === 'function' && this.fetchingBidDocETender()) return;
+    const pId = typeof this.projectId === 'function' ? this.projectId() : (this.projectId as unknown as number);
+    if (!pId) return;
+
+    const availableETender = this.getAvailableETenderStep();
+    const availableCorr = this.getAvailableLatestCorrigendumStep();
+    const eTenderDef = getFormDefinition('FORM_40_E_TENDER');
+    const hasFormApi = Boolean(
+      this.formApiService &&
+        (typeof this.formApiService.getLatestEntry === 'function' ||
+          typeof this.formApiService.getLatestCorrigendum === 'function'),
+    );
+
+    if (!hasFormApi) {
+      this.applySourcesToBidDocETender(
+        availableETender && this.hasETenderDetails(availableETender) ? availableETender : null,
+        availableCorr,
+        showNotification,
+      );
+      return;
+    }
+
+    const eTender$: Observable<ProjectStep | null> =
+      eTenderDef && typeof this.formApiService.getLatestEntry === 'function'
+        ? this.formApiService.getLatestEntry(eTenderDef, pId).pipe(catchError(() => of(null)))
+        : of(null);
+
+    const corrigendum$: Observable<Record<string, unknown> | null> =
+      typeof this.formApiService.getLatestCorrigendum === 'function'
+        ? this.formApiService.getLatestCorrigendum(pId).pipe(catchError(() => of(null)))
+        : of(null);
+
+    this.fetchingBidDocETender?.set?.(true);
+
+    forkJoin({ eTender: eTender$, corrigendum: corrigendum$ })
+      .pipe(finalize(() => this.fetchingBidDocETender?.set?.(false)))
+      .subscribe({
+        next: ({ eTender, corrigendum }) => {
+          const eTenderCandidate =
+            eTender && this.hasETenderDetails(eTender)
+              ? eTender
+              : availableETender && this.hasETenderDetails(availableETender)
+                ? availableETender
+                : null;
+          const unwrappedCorr = unwrapLatestApiRecord(corrigendum) || availableCorr;
+          this.applySourcesToBidDocETender(eTenderCandidate, unwrappedCorr, showNotification);
+        },
+        error: () => {
+          this.applySourcesToBidDocETender(
+            availableETender && this.hasETenderDetails(availableETender) ? availableETender : null,
+            availableCorr,
+            showNotification,
+          );
+        },
+      });
+  }
+
+  private applySourcesToBidDocETender(
+    eTenderStep: ProjectStep | null,
+    corrigendum: Record<string, unknown> | null,
+    showNotification: boolean,
+  ): void {
+    const eData = eTenderStep ? this.unwrapStepRecord(eTenderStep).merged : {};
+    const cData = corrigendum ? this.unwrapStepRecord(corrigendum).merged : {};
+    const rawCorrItems = Array.isArray(cData['items'])
+      ? (cData['items'] as Array<Record<string, unknown>>)
+      : [];
+
+    const row1 = rawCorrItems.find((r) => Number(r?.['sr_no']) === 1);
+    const row2 = rawCorrItems.find((r) => Number(r?.['sr_no']) === 2);
+    const row5 = rawCorrItems.find((r) => Number(r?.['sr_no']) === 5);
+    const row7 = rawCorrItems.find((r) => Number(r?.['sr_no']) === 7);
+
+    const tenderTitle = String(
+      cData['ref_title'] || cData['tender_title'] || eData['tender_title'] || eData['title'] || '',
+    ).trim();
+    const tenderNo = String(
+      cData['against_ref_no'] || cData['tender_no'] || eData['tender_no'] || '',
+    ).trim();
+    const rawIssueDate =
+      eData['tender_issue_date'] ||
+      eData['issue_date'] ||
+      cData['tender_issue_date'] ||
+      cData['ref_issue_date'];
+
+    const corrClosingStr = this.extractDateFromSpecRow(
+      row1,
+      /^CLOSING\s*DATE\s*(?:&|AND)?\s*TIME\s*:?\s*/i,
+    );
+    const rawClosing = cData['closing_date_time'] || corrClosingStr || eData['closing_date_time'];
+
+    const corrOpeningStr = this.extractDateFromSpecRow(
+      row2,
+      /^OPENING\s*DATE\s*(?:&|AND)?\s*TIME\s*:?\s*/i,
+    );
+    const rawOpening = cData['opening_date_time'] || corrOpeningStr || eData['opening_date_time'];
+
+    const corrFeeStr = this.extractSpecRowValue(row7, /^TENDER\s*FEE\s*:?\s*/i);
+    const tenderFeeVal = this.parseNumericAmountValue(
+      cData['tender_fee'] !== undefined && cData['tender_fee'] !== null && cData['tender_fee'] !== ''
+        ? cData['tender_fee']
+        : corrFeeStr || eData['tender_fee'],
+    );
+
+    const corrEmdStr = this.extractSpecRowValue(
+      row5,
+      /^(?:EMD|EARNEST\s*MONEY\s*DEPOSIT\s*\(EMD\))\s*:?\s*/i,
+    );
+    const rawCorrEmd = cData['emd'] ?? cData['emd_amount'] ?? cData['earnest_money_deposit'];
+    const rawTenderEmd = eData['emd'] ?? eData['emd_amount'] ?? eData['earnest_money_deposit'];
+    const emdVal = this.parseNumericAmountValue(
+      rawCorrEmd !== undefined && rawCorrEmd !== null && rawCorrEmd !== ''
+        ? rawCorrEmd
+        : corrEmdStr || rawTenderEmd,
+    );
+
+    const inMemoryCorrCount = this.getAvailableCorrigendumStepCount();
+    const corrigendumIssuedCount = corrigendum
+      ? Math.max(inMemoryCorrCount, 1)
+      : inMemoryCorrCount;
+
+    const hasAnySource = Boolean(eTenderStep || corrigendum);
+    this.bidDocETenderLinkedTenderStep?.set?.(eTenderStep);
+    this.bidDocETenderLinkedCorrigendum?.set?.(corrigendum);
+
+    const fg = this.formGroup();
+    if (fg && hasAnySource) {
+      const patchPayload: Record<string, unknown> = {};
+      if (tenderTitle && fg.get('tender_title')) {
+        patchPayload['tender_title'] = tenderTitle;
+      }
+      if (tenderNo && fg.get('tender_no')) {
+        patchPayload['tender_no'] = tenderNo;
+      }
+      if (rawIssueDate && fg.get('tender_issue_date')) {
+        const parsedIssue = parseLocalDate(rawIssueDate as string | Date);
+        if (parsedIssue) patchPayload['tender_issue_date'] = parsedIssue;
+      }
+      if (rawClosing && fg.get('closing_date_time')) {
+        const parsedClosing = parseLocalDateTime(rawClosing as string | Date);
+        if (parsedClosing) patchPayload['closing_date_time'] = parsedClosing;
+      }
+      if (rawOpening && fg.get('opening_date_time')) {
+        const parsedOpening = parseLocalDateTime(rawOpening as string | Date);
+        if (parsedOpening) patchPayload['opening_date_time'] = parsedOpening;
+      }
+      if (fg.get('corrigendum_issued')) {
+        patchPayload['corrigendum_issued'] = corrigendumIssuedCount;
+      }
+      if (tenderFeeVal !== null && fg.get('tender_fee')) {
+        patchPayload['tender_fee'] = tenderFeeVal;
+      }
+      if (emdVal !== null && fg.get('emd')) {
+        patchPayload['emd'] = emdVal;
+      }
+
+      if (Object.keys(patchPayload).length > 0) {
+        fg.patchValue(patchPayload);
+        fg.markAsDirty();
+        this.formVersion.update((v) => v + 1);
+      }
+    }
+
+    this.cdr?.markForCheck?.();
+
+    if (showNotification) {
+      if (hasAnySource) {
+        const sourceText =
+          eTenderStep && corrigendum
+            ? 'E-Tender and Corrigendum'
+            : corrigendum
+              ? 'Corrigendum'
+              : 'E-Tender';
+        this.messageService?.add({
+          severity: 'success',
+          summary: 'Details Loaded',
+          detail: `Tender details fetched from latest ${sourceText}.`,
+        });
+      } else {
+        this.messageService?.add({
+          severity: 'warn',
+          summary: 'Source Not Found',
+          detail: 'No latest E-Tender or Corrigendum found for this project.',
+        });
+      }
+    }
+  }
+
+  resolveLinkedStepsForBidDocETender(): void {
+    if (!this.bidDocETenderLinkedTenderStep()) {
+      const eTender = this.getAvailableETenderStep();
+      if (eTender) {
+        this.bidDocETenderLinkedTenderStep.set(eTender);
+      }
+    }
+    if (!this.bidDocETenderLinkedCorrigendum()) {
+      const corr = this.getAvailableLatestCorrigendumStep();
+      if (corr) {
+        this.bidDocETenderLinkedCorrigendum.set(corr);
+      }
+    }
+  }
+
   // ── Purchase Order Auto-Patching (Bid Doc LTE / STE) ─────────────────
   isBidDocSteStep(s: ProjectStep | null | undefined): boolean {
     return resolveStepFormCode(s) === 'FORM_34_BID_DOC_STE';
@@ -6351,6 +6641,9 @@ export class StepFormDialog {
           this.fetchingSupplierQuotation?.set?.(false);
           this.fetchingBidDocLte?.set?.(false);
           this.bidDocLteLinkedStep?.set?.(null);
+          this.fetchingBidDocETender?.set?.(false);
+          this.bidDocETenderLinkedTenderStep?.set?.(null);
+          this.bidDocETenderLinkedCorrigendum?.set?.(null);
           this.fetchingPoData?.set?.(false);
           this.poLinkedStep?.set?.(null);
         });
@@ -6410,6 +6703,9 @@ export class StepFormDialog {
     this.fetchingSupplierQuotation?.set?.(false);
     this.fetchingBidDocLte?.set?.(false);
     this.bidDocLteLinkedStep?.set?.(null);
+    this.fetchingBidDocETender?.set?.(false);
+    this.bidDocETenderLinkedTenderStep?.set?.(null);
+    this.bidDocETenderLinkedCorrigendum?.set?.(null);
     this.fetchingPoData?.set?.(false);
     this.poLinkedStep?.set?.(null);
 
@@ -6570,6 +6866,40 @@ export class StepFormDialog {
         }
       }
 
+      if (def!.formCode === 'FORM_41_BID_DOC_E_TENDER') {
+        const hasTitle = Boolean(savedData['tender_title'] && String(savedData['tender_title']).trim());
+        const hasNo = Boolean(savedData['tender_no'] && String(savedData['tender_no']).trim());
+        const hasIssueDate = Boolean(savedData['tender_issue_date']);
+        const hasClosing = Boolean(savedData['closing_date_time']);
+        const hasOpening = Boolean(savedData['opening_date_time']);
+        const hasCorrCount =
+          savedData['corrigendum_issued'] !== undefined &&
+          savedData['corrigendum_issued'] !== null &&
+          savedData['corrigendum_issued'] !== '';
+        const hasFee =
+          savedData['tender_fee'] !== undefined &&
+          savedData['tender_fee'] !== null &&
+          savedData['tender_fee'] !== '';
+        const hasEmd =
+          savedData['emd'] !== undefined &&
+          savedData['emd'] !== null &&
+          savedData['emd'] !== '';
+        if (
+          !hasTitle ||
+          !hasNo ||
+          !hasIssueDate ||
+          !hasClosing ||
+          !hasOpening ||
+          !hasCorrCount ||
+          !hasFee ||
+          !hasEmd
+        ) {
+          this.loadForBidDocumentETender(false);
+        } else {
+          this.resolveLinkedStepsForBidDocETender();
+        }
+      }
+
       if (
         def!.formCode === 'FORM_14_PURCHASE_ORDER' ||
         (def!.name.toLowerCase().includes('purchase order') || def!.name.toLowerCase().startsWith('po '))
@@ -6638,6 +6968,9 @@ export class StepFormDialog {
         (defInput.name.toLowerCase().includes('bid doc') && (defInput.name.toLowerCase().includes('lte') || defInput.name.toLowerCase().includes('limited tender')))
       ) {
         this.loadForBidDocumentLte(false);
+      }
+      if (defInput.formCode === 'FORM_41_BID_DOC_E_TENDER') {
+        this.loadForBidDocumentETender(false);
       }
       if (
         defInput.formCode === 'FORM_14_PURCHASE_ORDER' ||
