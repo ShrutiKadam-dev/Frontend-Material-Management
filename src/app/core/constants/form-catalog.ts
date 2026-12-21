@@ -1641,6 +1641,12 @@ export const FORM_CATALOG: FormDefinition[] = [
       { key: 'tender_fee', label: 'Tender Fee', type: 'currency', colSpan: 1 },
       { key: 'emd', label: 'EMD', type: 'currency', colSpan: 1 },
       { key: 'currency', label: 'Currency', type: 'select', options: CURRENCY_OPTIONS, colSpan: 1 },
+      {
+        key: 'supply_location',
+        label: 'Location of Supply of Materials',
+        type: 'multilocation',
+        colSpan: 4,
+      },
     ],
     tableConfig: {
       title: 'Requirements',
@@ -1680,6 +1686,12 @@ export const FORM_CATALOG: FormDefinition[] = [
       { key: 'emd', label: 'EMD', type: 'currency', colSpan: 1 },
       { key: 'currency', label: 'Currency', type: 'select', options: CURRENCY_OPTIONS, colSpan: 1 },
       { key: 'gst_pct', label: 'GST (%)', type: 'number', suffix: '%', colSpan: 1 },
+      {
+        key: 'supply_location',
+        label: 'Location of Supply of Materials',
+        type: 'multilocation',
+        colSpan: 4,
+      },
     ],
     tableConfig: {
       title: 'Quoted Materials & Pricing',
