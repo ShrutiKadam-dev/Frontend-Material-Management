@@ -288,7 +288,10 @@ function extractOpeningDateTime(data: Record<string, unknown>, rec: Record<strin
 function extractDeliverySchedule(data: Record<string, unknown>, rec: Record<string, unknown>): string {
   const rawSchedule = String(data['delivery_schedule'] ?? rec['delivery_schedule'] ?? '').trim();
   if (rawSchedule) return rawSchedule;
-  const period = String(data['delivery_period'] ?? rec['delivery_period'] ?? '').trim();
+  const rawPeriod = String(data['delivery_period'] ?? rec['delivery_period'] ?? '').trim();
+  const period = /^\d+$/.test(rawPeriod)
+    ? `${rawPeriod} ${Number(rawPeriod) === 1 ? 'Week' : 'Weeks'}`
+    : rawPeriod;
   const terms = String(data['delivery_terms'] ?? rec['delivery_terms'] ?? '').trim();
   if (period && terms) return `${period} (${terms})`;
   if (period || terms) return period || terms;

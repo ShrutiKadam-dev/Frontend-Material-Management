@@ -1826,6 +1826,9 @@ export class ProjectFormEntries implements OnInit {
             const periodLabel = /^\d+$/.test(formattedVal.trim()) ? `${calc.days} days` : formattedVal;
             formattedVal = `${periodLabel} (Valid until ${calc.validUntilDisplay})`;
           }
+        } else if (k === 'delivery_period' && /^\d+$/.test(formattedVal.trim())) {
+          const weeks = Number(formattedVal.trim());
+          formattedVal = `${weeks} ${weeks === 1 ? 'Week' : 'Weeks'}`;
         }
         const isTitle =
           (k.includes('title') || k.includes('subject') || k === 'name' || k === 'purpose') &&

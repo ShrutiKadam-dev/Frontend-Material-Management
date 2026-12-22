@@ -5544,7 +5544,10 @@ export class StepFormDialog {
 
     // 8. Extract Delivery Schedule
     const delScheduleRaw = String(stepData['delivery_schedule'] || stepRec['delivery_schedule'] || '').trim();
-    const delPeriod = String(stepData['delivery_period'] || stepRec['delivery_period'] || '').trim();
+    const rawDelPeriod = String(stepData['delivery_period'] || stepRec['delivery_period'] || '').trim();
+    const delPeriod = /^\d+$/.test(rawDelPeriod)
+      ? `${rawDelPeriod} ${Number(rawDelPeriod) === 1 ? 'Week' : 'Weeks'}`
+      : rawDelPeriod;
     const delTerms = String(stepData['delivery_terms'] || stepRec['delivery_terms'] || '').trim();
     let delSchedule = delScheduleRaw;
     if (!delSchedule) {
@@ -8103,7 +8106,8 @@ export class StepFormDialog {
   }
 
   isIntegerDaysField(key: string): boolean {
-    return key.toLowerCase().includes('validity');
+    const k = key.toLowerCase();
+    return k.includes('validity') || k === 'delivery_period';
   }
 
   onNumberKeyDown(event: KeyboardEvent, fieldKey: string): void {

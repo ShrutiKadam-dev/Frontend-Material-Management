@@ -695,4 +695,63 @@ def calculate_valid_until(form_code: str, data: dict) -> str | None:
 
 Call `normalize_validity_days(data)` before saving in `POST /api/v1/projects/<id>/steps` and `PUT /api/v1/projects/<id>/steps/<step_id>`. Optionally include `'valid_until': calculate_valid_until(step.form_code, step.data or {})` in API responses if you want server-side expiry alerts or filtering.
 
+---
+
+## 10. Delivery Period (Weeks) Normalization
+
+All `delivery_period` fields now accept **positive integer weeks only** (e.g., `4`, `8`, `12`).
+
+### A. Affected Forms
+- `FORM_11_SUPPLIER_QUOTATION` (Quotation from Supplier)
+- `FORM_13_PAC_TENDER` (PAC Tender)
+- `FORM_15_BID_DOCUMENT` (Bid Document)
+- `FORM_16_ORDER_CONFIRMATION` (Order Confirmation to Supplier)
+- `FORM_17_PROFORMA_INVOICE` (Supplier's Proforma Invoice)
+- `FORM_18_SUPPLIER_INVOICE` (Supplier's Invoice)
+- `FORM_29_BID_DOC_TECHNO_COMMERCIAL` (Bid Document - Techno Commercial Tender)
+- `FORM_31_BID_DOC_LTE` (Bid Document - Limited Tender Enquiry (LTE))
+- `FORM_34_BID_DOC_STE` (Bid Document - Single Tender Enquiry (STE))
+- `FORM_36_BID_DOC_ICB` (Bid Document - International Competitive Bidding (ICB))
+- `FORM_38_BID_DOC_GTE` (Bid Document - Global Tender Enquiry (GTE))
+- `FORM_41_BID_DOC_E_TENDER` (Bid Document - E-Tender)
+
+### B. One-Time PostgreSQL Data Cleanup (Normalize Existing Rows)
+Converts existing text values such as `"8 Weeks"` or `"12 weeks"` in `project_steps.data` JSONB into clean integer values (`8`, `12`):
+
+```sql
+UPDATE project_steps
+SET data = jsonb_set(
+    data,
+    ARRAY['delivery_period'],
+    to_jsonb(substring(data->>'delivery_period' FROM '(\d{1,4})')::int)
+),
+updated_at = CURRENT_TIMESTAMP
+WHERE data ? 'delivery_period'
+  AND jsonb_typeof(data->'delivery_period') = 'string'
+  AND data->>'delivery_period' ~ '^\s*\d{1,4}(\s*weeks?.*)?$';
+```
+
+### C. Python Flask Validation Helper
+```python
+import re
+
+def normalize_delivery_period_weeks(data: dict) -> dict:
+    """Ensure delivery_period is stored as a positive integer (weeks)."""
+    val = data.get('delivery_period')
+    if val in (None, ''):
+        return data
+    if isinstance(val, (int, float)) and val > 0:
+        data['delivery_period'] = int(round(val))
+        return data
+    if isinstance(val, str):
+        text = val.strip()
+        match = re.match(r'^(\d{1,4})(?:\s*weeks?.*)?$', text, re.IGNORECASE)
+        if not match or int(match.group(1)) <= 0:
+            raise ValueError('delivery_period must be a positive number of weeks')
+        data['delivery_period'] = int(match.group(1))
+    return data
+```
+
+Call `normalize_delivery_period_weeks(data)` alongside `normalize_validity_days(data)` before saving in `POST /api/v1/projects/<id>/steps` and `PUT /api/v1/projects/<id>/steps/<step_id>`.
+
 
