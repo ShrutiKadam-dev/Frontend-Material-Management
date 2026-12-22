@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 
@@ -43,9 +43,10 @@ export class CostSheetService {
     );
   }
 
-  export(costSheetId: number): Observable<Blob> {
+  export(costSheetId: number): Observable<HttpResponse<Blob>> {
     return this.http.get(`${this.apiBaseUrl}/api/cost-sheet/${costSheetId}/export`, {
       responseType: 'blob',
+      observe: 'response',
     });
   }
 }

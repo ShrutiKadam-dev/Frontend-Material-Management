@@ -225,7 +225,7 @@ function formatDateTimeDisplay(raw: unknown): string {
   const hasTime = str.includes('T') || str.includes(':');
   return hasTime
     ? formatDisplayDate(dt, 'dd-MM-yyyy, hh:mm a')
-    : formatDisplayDate(dt, 'd MMM yyyy');
+    : formatDisplayDate(dt);
 }
 
 function formatCurrencyFieldDisplay(raw: unknown, data: Record<string, unknown>, rec: Record<string, unknown>): string {

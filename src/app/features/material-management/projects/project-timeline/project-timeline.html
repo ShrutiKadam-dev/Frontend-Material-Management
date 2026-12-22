@@ -11,15 +11,15 @@
 
         @if (project(); as p) {
         <div class="top-nav-dates-meta" aria-label="Project timestamps">
-          <span class="top-nav-date-item" [title]="'Project created on ' + (p.created_at | appDate:'d MMM yyyy')">
+          <span class="top-nav-date-item" [title]="'Project created on ' + (p.created_at | appDate)">
             <i class="pi pi-calendar" aria-hidden="true"></i>
-            Created {{ p.created_at | appDate:'d MMM yyyy' }}
+            Created {{ p.created_at | appDate }}
           </span>
           <span class="top-nav-date-sep" aria-hidden="true">·</span>
           <span class="top-nav-date-item"
-            [title]="'Project last updated on ' + ((p.updated_at || p.created_at) | appDate:'d MMM yyyy')">
+            [title]="'Project last updated on ' + ((p.updated_at || p.created_at) | appDate)">
             <i class="pi pi-history" aria-hidden="true"></i>
-            Updated {{ (p.updated_at || p.created_at) | appDate:'d MMM yyyy' }}
+            Updated {{ (p.updated_at || p.created_at) | appDate }}
           </span>
         </div>
         }

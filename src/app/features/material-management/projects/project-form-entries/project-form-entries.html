@@ -18,12 +18,15 @@
 
         <span class="top-nav-sep" aria-hidden="true">/</span>
 
-        <nav class="eyebrow-breadcrumbs" aria-label="Breadcrumbs">
-          <button type="button" class="crumb-link" (click)="goBackToTimeline()">Project Management</button>
+        <nav class="eyebrow-breadcrumbs" aria-label="Breadcrumb">
+          <button type="button" class="crumb-link" (click)="goBackToProjects()">Projects</button>
           <span class="crumb-sep" aria-hidden="true">/</span>
-          <span class="crumb-step">Step {{ formStepNumber() }}</span>
+          <button type="button" class="crumb-link" (click)="goBackToTimeline()"
+            [title]="project()?.project_title || projectCode()">
+            {{ projectCode() }}
+          </button>
           <span class="crumb-sep" aria-hidden="true">/</span>
-          <span class="crumb-category">{{ formCategory() }}</span>
+          <span class="crumb-current" aria-current="page">{{ formDefinition()?.name || 'Form Entries' }}</span>
         </nav>
       </div>
     </div>
@@ -245,8 +248,22 @@
                 }
               </div>
 
-              <!-- Right Side: Edit & Delete Action Buttons (Text buttons matching other forms) -->
+              <!-- Right Side: Export, Edit & Delete Action Buttons (Text buttons matching other forms) -->
               <div class="ec-header-actions">
+                <button
+                  pButton
+                  type="button"
+                  icon="pi pi-download"
+                  label="Export"
+                  class="p-button-text p-button-secondary p-button-sm ec-action-export"
+                  [loading]="isExportingCostSheet(entry)"
+                  [disabled]="isExportingCostSheet(entry)"
+                  (click)="exportCostSheet(entry, $event)"
+                  pTooltip="Export this cost sheet"
+                  tooltipPosition="top"
+                  [attr.aria-label]="'Export cost sheet ' + (entry.id || idx)">
+                </button>
+
                 <button
                   pButton
                   type="button"

@@ -66,7 +66,7 @@ import { createStepRemarkItem, parseStepRemarks } from '../../../core/utils/rema
                   </span>
                   <span class="timeline-timestamp">
                     <i class="pi pi-clock" aria-hidden="true"></i>
-                    {{ safeDate(rmk.created_at) | date: 'dd MMM yyyy, hh:mm a' }}
+                    {{ safeDate(rmk.created_at) | date: 'dd-MM-yyyy, hh:mm a' }}
                   </span>
                 </div>
                 @if (canDelete()) {

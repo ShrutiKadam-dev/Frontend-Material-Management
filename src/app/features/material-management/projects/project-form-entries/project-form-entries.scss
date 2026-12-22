@@ -111,15 +111,9 @@
     user-select: none;
   }
 
-  .crumb-step {
+  .crumb-current {
     color: var(--color-primary, #c0522f);
     font-weight: 600;
-    text-transform: uppercase;
-  }
-
-  .crumb-category {
-    color: #64748b;
-    text-transform: uppercase;
   }
 }
 

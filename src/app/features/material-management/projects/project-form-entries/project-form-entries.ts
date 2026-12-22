@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
+import { HttpResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, finalize, forkJoin, Observable, of } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
@@ -32,6 +33,7 @@ import { CustomerService } from '../../../../core/services/customer';
 import { SupplierService } from '../../../../core/services/supplier';
 import { FormApiService } from '../../../../core/services/form-api';
 import { ProjectStepService } from '../../../../core/services/project-step';
+import { CostSheetService } from '../../../../core/services/cost-sheet';
 import { formatDisplayDate } from '../../../../core/utils/date.utils';
 import {
   calculateRowProduct,
@@ -215,6 +217,7 @@ export class ProjectFormEntries implements OnInit {
   private readonly supplierService = inject(SupplierService);
   private readonly formApiService = inject(FormApiService);
   private readonly projectStepService = inject(ProjectStepService, { optional: true });
+  private readonly costSheetService = inject(CostSheetService);
   private readonly attachmentService = inject(AttachmentService, { optional: true });
   private readonly messageService = inject(MessageService);
   private readonly destroyRef = inject(DestroyRef);
@@ -252,6 +255,9 @@ export class ProjectFormEntries implements OnInit {
   readonly deleteConfirmVisible = signal<boolean>(false);
   readonly stepToDelete = signal<ProjectStep | null>(null);
   readonly deleting = signal<boolean>(false);
+
+  // ── Export Signals ──────────────────────────────────────────────────
+  readonly exportingCostSheetId = signal<number | null>(null);
 
   // ── Quick Remark & Collapsible State ──────────────────────────────
   readonly quickRemarkPending = signal<boolean>(false);
@@ -598,6 +604,129 @@ export class ProjectFormEntries implements OnInit {
         )
         .subscribe((supp) => this.supplier.set(supp));
     }
+  }
+
+  goBackToProjects(): void {
+    this.router.navigate(['/projects']);
+  }
+
+  private resolveCostSheetId(entry: ProjectStep): number | null {
+    const entityId = resolveStepEntityId(entry);
+    if (entityId !== null && entityId > 0) {
+      return entityId;
+    }
+    const rawId = Number(entry.id);
+    if (!Number.isNaN(rawId) && rawId > 0) {
+      return rawId;
+    }
+    const dataId = Number((entry.data as Record<string, unknown> | undefined)?.['id']);
+    return !Number.isNaN(dataId) && dataId > 0 ? dataId : null;
+  }
+
+  isExportingCostSheet(entry: ProjectStep): boolean {
+    const id = this.resolveCostSheetId(entry);
+    return id !== null && this.exportingCostSheetId() === id;
+  }
+
+  exportCostSheet(entry: ProjectStep, event?: Event): void {
+    event?.stopPropagation();
+    const costSheetId = this.resolveCostSheetId(entry);
+    if (!costSheetId) {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'Export Failed',
+        detail: 'Unable to determine the cost sheet ID for export.',
+      });
+      return;
+    }
+    if (this.exportingCostSheetId() === costSheetId) {
+      return;
+    }
+
+    this.exportingCostSheetId.set(costSheetId);
+    this.costSheetService
+      .export(costSheetId)
+      .pipe(
+        this.safeUntilDestroyed(),
+        finalize(() => this.exportingCostSheetId.set(null)),
+      )
+      .subscribe({
+        next: (response) => {
+          const blob = response.body;
+          if (!blob) {
+            this.messageService.add({
+              severity: 'error',
+              summary: 'Export Failed',
+              detail: 'Received an empty export file from the server.',
+            });
+            return;
+          }
+
+          const filename = this.resolveCostSheetExportFilename(response, blob, costSheetId);
+          this.triggerFileDownload(blob, filename);
+          this.messageService.add({
+            severity: 'success',
+            summary: 'Export Complete',
+            detail: `Cost sheet exported as ${filename}.`,
+          });
+        },
+        error: (err: unknown) => {
+          console.error('Failed to export cost sheet', err);
+          this.messageService.add({
+            severity: 'error',
+            summary: 'Export Failed',
+            detail: 'Failed to export cost sheet. Please try again.',
+          });
+        },
+      });
+  }
+
+  private resolveCostSheetExportFilename(
+    response: HttpResponse<Blob>,
+    blob: Blob,
+    costSheetId: number,
+  ): string {
+    const disposition =
+      response.headers?.get('Content-Disposition') ||
+      response.headers?.get('content-disposition');
+    if (disposition) {
+      const utf8Match = /filename\*=UTF-8''([^;\n]+)/i.exec(disposition);
+      if (utf8Match?.[1]) {
+        try {
+          return decodeURIComponent(utf8Match[1].trim().replace(/^["']|["']$/g, ''));
+        } catch {
+          return utf8Match[1].trim().replace(/^["']|["']$/g, '');
+        }
+      }
+
+      const asciiMatch = /filename="?([^";\n]+)"?/i.exec(disposition);
+      if (asciiMatch?.[1]?.trim()) {
+        return asciiMatch[1].trim();
+      }
+    }
+
+    const mimeType = (blob.type || '').toLowerCase();
+    const ext = mimeType.includes('csv')
+      ? 'csv'
+      : mimeType.includes('pdf')
+        ? 'pdf'
+        : mimeType.includes('json')
+          ? 'json'
+          : mimeType.includes('ms-excel')
+            ? 'xls'
+            : 'xlsx';
+    return `cost_sheet_${costSheetId}.${ext}`;
+  }
+
+  private triggerFileDownload(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
   goBackToTimeline(): void {
@@ -1461,7 +1590,7 @@ export class ProjectFormEntries implements OnInit {
       return Number(val).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
     }
     if (col.type === 'date' && (typeof val === 'string' || typeof val === 'number' || val instanceof Date)) {
-      return formatDisplayDate(val, 'd MMM yyyy');
+      return formatDisplayDate(val);
     }
     return String(val);
   }
@@ -1678,11 +1807,11 @@ export class ProjectFormEntries implements OnInit {
           formattedVal = formatDisplayDate(dateInput, 'dd-MM-yyyy, hh:mm a');
         } else if (f.type === 'date') {
           const dateInput = typeof val === 'string' || typeof val === 'number' || val instanceof Date ? val : String(val);
-          formattedVal = formatDisplayDate(dateInput, 'd MMM yyyy');
+          formattedVal = formatDisplayDate(dateInput);
         } else if (strVal && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(strVal)) {
           formattedVal = formatDisplayDate(strVal, 'dd-MM-yyyy, hh:mm a');
         } else if (strVal && /^\d{4}-\d{2}-\d{2}$/.test(strVal)) {
-          formattedVal = formatDisplayDate(strVal, 'd MMM yyyy');
+          formattedVal = formatDisplayDate(strVal);
         }
 
         const k = f.key.toLowerCase();
@@ -2083,11 +2212,11 @@ export class ProjectFormEntries implements OnInit {
       ];
       for (const k of dateKeys) {
         if (d[k]) {
-          return formatDisplayDate(String(d[k]), 'd MMM yyyy');
+          return formatDisplayDate(String(d[k]));
         }
       }
     }
-    return formatDisplayDate(entry.created_at || entry.completed_at || new Date().toISOString(), 'd MMM yyyy');
+    return formatDisplayDate(entry.created_at || entry.completed_at || new Date().toISOString());
   }
 
   // ── Cost Sheet Domain Presentation & Visualization ────────────────
