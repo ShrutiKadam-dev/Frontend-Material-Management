@@ -582,3 +582,117 @@ def remove_step(project_id, step_id):
 3. ⚠️ **Data is stored flexibly in the `data JSONB` column.** This allows any of the 28 form structures to be stored cleanly without requiring 28 separate database migrations.
 4. ⚠️ **Project overall progress** is simply: `(completed_steps / total_attached_steps) * 100`.
 
+---
+
+## 9. Validity Days Normalization & Expiry Date Calculation
+
+Validity fields across Quotations, Tenders, and Bid forms now accept **positive integer days only** (`30`, `60`, `90`).
+
+### A. Affected Field Keys
+- `quotation_validity` (`FORM_11_SUPPLIER_QUOTATION`, `FORM_12_CUSTOMER_QUOTATION`)
+- `tender_validity` (`FORM_04_LTE`, `FORM_30_TECHNO_COMMERCIAL_TENDER`, `FORM_33_STE`, `FORM_35_ICB`)
+- `validity` (`FORM_13_PAC_TENDER`, `FORM_37_GTE`)
+- `bid_validity` (`FORM_15_BID_DOCUMENT`, `FORM_29_BID_DOC_TECHNO_COMMERCIAL`, `FORM_31_BID_DOC_LTE`, `FORM_34_BID_DOC_STE`, `FORM_36_BID_DOC_ICB`, `FORM_38_BID_DOC_GTE`)
+
+### B. One-Time PostgreSQL Data Cleanup (Normalize Existing Rows)
+Converts existing text values such as `"90 days"` or `"30 Days from opening"` in `project_steps.data` JSONB into clean integer values (`90`, `30`):
+
+```sql
+DO $$
+DECLARE
+    validity_key TEXT;
+BEGIN
+    FOREACH validity_key IN ARRAY ARRAY[
+        'quotation_validity',
+        'tender_validity',
+        'bid_validity',
+        'validity'
+    ]
+    LOOP
+        UPDATE project_steps
+        SET data = jsonb_set(
+            data,
+            ARRAY[validity_key],
+            to_jsonb(substring(data->>validity_key FROM '(\d{1,4})')::int)
+        ),
+        updated_at = CURRENT_TIMESTAMP
+        WHERE data ? validity_key
+          AND jsonb_typeof(data->validity_key) = 'string'
+          AND data->>validity_key ~ '^\s*\d{1,4}(\s*days?.*)?$'
+          AND data->>validity_key !~ '^\d{4}[-/]\d{1,2}[-/]\d{1,2}'
+          AND data->>validity_key !~ '^\d{1,2}[-/]\d{1,2}[-/]\d{4}';
+    END LOOP;
+END $$;
+```
+
+### C. Python Flask Validation & Expiry Calculation Helper
+```python
+from datetime import datetime, timedelta
+import re
+
+QUOTATION_CODES = {'FORM_11_SUPPLIER_QUOTATION', 'FORM_12_CUSTOMER_QUOTATION'}
+TENDER_CODES = {
+    'FORM_01_PQB', 'FORM_04_LTE', 'FORM_07_EOI', 'FORM_13_PAC_TENDER',
+    'FORM_30_TECHNO_COMMERCIAL_TENDER', 'FORM_33_STE', 'FORM_35_ICB',
+    'FORM_37_GTE', 'FORM_40_E_TENDER',
+}
+BID_CODES = {
+    'FORM_02_PQB_BID_DOCUMENT', 'FORM_15_BID_DOCUMENT',
+    'FORM_29_BID_DOC_TECHNO_COMMERCIAL', 'FORM_31_BID_DOC_LTE',
+    'FORM_34_BID_DOC_STE', 'FORM_36_BID_DOC_ICB', 'FORM_38_BID_DOC_GTE',
+    'FORM_39_BID_DOC_EOI', 'FORM_41_BID_DOC_E_TENDER',
+}
+OPENING_DATE_KEYS = (
+    'pqb_opening_date_time',
+    'eoi_opening_date_time',
+    'bid_opening_date_time',
+    'opening_date_time',
+)
+VALIDITY_KEYS = ('quotation_validity', 'tender_validity', 'bid_validity', 'validity')
+
+
+def normalize_validity_days(data: dict) -> dict:
+    """Ensure validity fields are stored as positive integers (days)."""
+    for key in VALIDITY_KEYS:
+        val = data.get(key)
+        if val in (None, ''):
+            continue
+        if isinstance(val, (int, float)) and val > 0:
+            data[key] = int(round(val))
+        elif isinstance(val, str):
+            text = val.strip()
+            match = re.match(r'^(\d{1,4})(?:\s*days?.*)?$', text, re.IGNORECASE)
+            if not match or int(match.group(1)) <= 0:
+                raise ValueError(f'{key} must be a positive number of days')
+            data[key] = int(match.group(1))
+    return data
+
+
+def calculate_valid_until(form_code: str, data: dict) -> str | None:
+    """
+    Returns ISO date (YYYY-MM-DD):
+    - Quotation from Supplier / to Customer: quotation_date + days
+    - All Tender & Bid Forms: opening_date + days
+    """
+    days = next((data.get(k) for k in VALIDITY_KEYS if isinstance(data.get(k), int) and data.get(k) > 0), None)
+    if not days:
+        return None
+
+    base_keys = ('quotation_date',) if form_code in QUOTATION_CODES else OPENING_DATE_KEYS
+    if form_code not in QUOTATION_CODES and form_code not in TENDER_CODES and form_code not in BID_CODES:
+        return None
+
+    for k in base_keys:
+        raw = data.get(k)
+        if isinstance(raw, str) and raw.strip():
+            try:
+                base_dt = datetime.fromisoformat(raw.replace('Z', '+00:00'))
+                return (base_dt.date() + timedelta(days=days)).isoformat()
+            except ValueError:
+                continue
+    return None
+```
+
+Call `normalize_validity_days(data)` before saving in `POST /api/v1/projects/<id>/steps` and `PUT /api/v1/projects/<id>/steps/<step_id>`. Optionally include `'valid_until': calculate_valid_until(step.form_code, step.data or {})` in API responses if you want server-side expiry alerts or filtering.
+
+

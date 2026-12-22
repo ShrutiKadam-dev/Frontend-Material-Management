@@ -50,6 +50,8 @@ import {
   resolveStepFormCode,
 } from '../../../../core/constants/form-catalog';
 import { StepFormDialog } from './step-form-dialog/step-form-dialog';
+import { ProjectSummaryPanel } from './project-summary-panel/project-summary-panel';
+import { getStepSummaryLine, SummaryStepLine } from './project-summary.utils';
 
 const STEP_DATE_LABELS: Readonly<Record<string, string | ((fallback: string) => string)>> = {
   FORM_01_PQB: 'PQB Closed',
@@ -127,6 +129,7 @@ export interface FormattedStepRemark {
     AppDatePipe,
     DecimalPipe,
     StepFormDialog,
+    ProjectSummaryPanel,
   ],
   templateUrl: './project-timeline.html',
   styleUrl: './project-timeline.scss',
@@ -325,6 +328,10 @@ export class ProjectTimeline implements OnInit {
   // ── Ordered Steps (Kept One by One as Added by Client) ────────────
   protected readonly orderedSteps = computed(() => this.getOrderedSteps());
   protected readonly trackStep = getStepTrackKey;
+
+  protected getStepSummary(step: ProjectStep, index: number): SummaryStepLine {
+    return getStepSummaryLine(step, index, this.orderedSteps());
+  }
 
   ngOnInit(): void {
     this.loadProjectAndSteps();

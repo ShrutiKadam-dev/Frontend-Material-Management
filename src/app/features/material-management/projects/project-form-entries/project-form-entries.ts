@@ -35,6 +35,7 @@ import { FormApiService } from '../../../../core/services/form-api';
 import { ProjectStepService } from '../../../../core/services/project-step';
 import { CostSheetService } from '../../../../core/services/cost-sheet';
 import { formatDisplayDate } from '../../../../core/utils/date.utils';
+import { calculateValidityExpiry } from '../../../../core/utils/validity.utils';
 import {
   calculateRowProduct,
   calculateTableTotalsWithGst,
@@ -1815,6 +1816,17 @@ export class ProjectFormEntries implements OnInit {
         }
 
         const k = f.key.toLowerCase();
+        if (k.includes('validity')) {
+          const calc = calculateValidityExpiry(
+            resolveStepFormCode(entry) ?? this.formDefinition()?.formCode,
+            { ...(entry as unknown as Record<string, unknown>), ...entryData },
+            this.dialogExistingSteps(),
+          );
+          if (calc) {
+            const periodLabel = /^\d+$/.test(formattedVal.trim()) ? `${calc.days} days` : formattedVal;
+            formattedVal = `${periodLabel} (Valid until ${calc.validUntilDisplay})`;
+          }
+        }
         const isTitle =
           (k.includes('title') || k.includes('subject') || k === 'name' || k === 'purpose') &&
           !k.includes('customer') &&

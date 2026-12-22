@@ -567,10 +567,10 @@
   align-items: center;
   cursor: pointer;
   display: grid;
-  /* Col 1: Spine (52px) | Col 2: Step Info (380px) | Col 3: Badges (1fr) | Col 4: Status (120px) | Col 5: Actions (72px) */
-  grid-template-columns: 52px 380px 1fr 120px 72px;
-  min-height: 56px;
-  padding: 10px 20px 10px 0;
+  /* Col 1: Spine (52px) | Col 2: Step Info (minmax) | Col 3: Badges (auto/1fr) | Col 4: Status (120px) | Col 5: Actions (72px) */
+  grid-template-columns: 52px minmax(300px, 1.45fr) minmax(180px, 1fr) 120px 72px;
+  min-height: 62px;
+  padding: 12px 20px 12px 0;
   position: relative;
   transition: background-color 0.18s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.18s cubic-bezier(0.4, 0, 0.2, 1);
 
@@ -724,12 +724,34 @@
 }
 
 .row-text-stack {
-  align-items: center;
+  align-items: flex-start;
   display: flex;
   flex: 1;
-  gap: 8px;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
   overflow: hidden;
+}
+
+.row-step-summary {
+  color: var(--color-muted, #6f665c);
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.35;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta-tag--date-warn {
+  background: #fff7ed;
+  border-color: #fed7aa;
+  color: #9a5b08;
+
+  .pi {
+    color: #c2410c;
+  }
 }
 
 .row-step-title {
@@ -2365,5 +2387,26 @@
   gap: 8px;
   justify-content: flex-end;
   padding-top: 8px;
+}
+
+.empty-filter-state {
+  align-items: center;
+  color: var(--color-muted, #6f665c);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+  padding: 36px 20px;
+  text-align: center;
+
+  .pi {
+    color: var(--color-muted-light, #9a9287);
+    font-size: 1.4rem;
+  }
+
+  p {
+    font-size: 0.86rem;
+    margin: 0;
+  }
 }
 

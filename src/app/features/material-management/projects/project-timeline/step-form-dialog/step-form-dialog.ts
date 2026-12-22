@@ -8102,6 +8102,29 @@ export class StepFormDialog {
       });
   }
 
+  isIntegerDaysField(key: string): boolean {
+    return key.toLowerCase().includes('validity');
+  }
+
+  onNumberKeyDown(event: KeyboardEvent, fieldKey: string): void {
+    const blockedKeys = this.isIntegerDaysField(fieldKey)
+      ? ['e', 'E', '+', '-', '.']
+      : ['e', 'E', '+', '-'];
+    if (blockedKeys.includes(event.key)) {
+      event.preventDefault();
+    }
+  }
+
+  onNumberInput(event: Event, fieldKey: string): void {
+    if (!this.isIntegerDaysField(fieldKey)) return;
+    const input = event.target as HTMLInputElement;
+    const digitsOnly = input.value.replace(/\D+/g, '');
+    if (input.value !== digitsOnly) {
+      input.value = digitsOnly;
+      this.formGroup().get(fieldKey)?.setValue(digitsOnly ? Number(digitsOnly) : null, { emitEvent: false });
+    }
+  }
+
   close(): void {
     this.visible.set(false);
   }

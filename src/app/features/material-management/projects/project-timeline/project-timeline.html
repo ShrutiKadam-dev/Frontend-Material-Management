@@ -147,10 +147,26 @@
   </div>
   } @else {
 
-  <!-- ── 3. High-Density, Perfectly Aligned Vertical Timeline ─────────── -->
+  <!-- ── 3. Compact Executive Summary ─────────────────────────────────── -->
+  <app-project-summary-panel
+    [steps]="orderedSteps()"
+    [activeStatusFilter]="activeStatusFilter()"
+    (statusFilterChanged)="setStatusFilter($event)"
+    (stepSelected)="navigateToStep($event)"
+  />
+
+  <!-- ── 4. High-Density, Perfectly Aligned Vertical Timeline ─────────── -->
   <div class="vertical-timeline-card app-panel">
+    @if (filteredSteps().length === 0) {
+      <div class="empty-filter-state">
+        <i class="pi pi-filter-slash" aria-hidden="true"></i>
+        <p>No steps match the selected status filter.</p>
+        <button pButton type="button" label="Show all steps" class="p-button-text p-button-sm"
+          (click)="setStatusFilter('all')"></button>
+      </div>
+    } @else {
     <ol class="project-steps-timeline">
-      @for (step of orderedSteps(); track trackStep(step); let i = $index; let isLastStep = $last; let isFirstStep = $first) {
+      @for (step of filteredSteps(); track trackStep(step); let i = $index; let isLastStep = $last; let isFirstStep = $first) {
       <li class="timeline-row" [class.timeline-row--completed]="step.status === 'completed'"
         [class.timeline-row--active]="step.status === 'in_progress'"
         [class.timeline-row--pending]="step.status === 'pending' || step.status === 'skipped'"
@@ -168,7 +184,7 @@
             <span class="node-num">{{ i + 1 }}</span>
             }
           </div>
-          @if (orderedSteps().length > 1) {
+          @if (filteredSteps().length > 1) {
           @if (isFirstStep) {
           <span class="spine-line spine-line--first"></span>
           } @else if (isLastStep) {
@@ -179,23 +195,32 @@
           }
         </div>
 
-        <!-- Col 2: Step Tag + Title + Description -->
+        <!-- Col 2: Step Tag + Title + Dynamic Summary Sentence -->
         <div class="col-step-info">
           <span class="row-step-num">Step {{ (i + 1) < 10 ? '0' + (i + 1) : (i + 1) }}</span>
-              <div class="row-text-stack">
-                <strong class="row-step-title" [title]="step.step_name">{{ step.step_name }}</strong>
-              </div>
+          <div class="row-text-stack">
+            <strong class="row-step-title" [title]="step.step_name">{{ step.step_name }}</strong>
+            @if (getStepSummary(step, i); as line) {
+              <span class="row-step-summary" [title]="line.summaryText">{{ line.summaryText }}</span>
+            }
+          </div>
         </div>
 
-        <!-- Col 3: Dates, Data Badges & Remarks -->
+        <!-- Col 3: Key Date / Warning, Data Badges & Remarks -->
         <div class="col-step-badges">
-          @if (getStepDate(step); as stepDateInfo) {
-          <span class="meta-tag meta-tag--date" [class.meta-tag--completed]="step.status === 'completed'"
-            [title]="stepDateInfo.label + ': ' + stepDateInfo.date">
-            <i class="pi pi-calendar" aria-hidden="true"></i>
-            <span class="meta-date-label">{{ stepDateInfo.label }}:</span>
-            {{ stepDateInfo.date }}
-          </span>
+          @if (getStepSummary(step, i); as line) {
+            @if (line.rightText && line.rightText !== '—') {
+              <span
+                class="meta-tag"
+                [class.meta-tag--date]="!line.rightIsWarning"
+                [class.meta-tag--completed]="!line.rightIsWarning && step.status === 'completed'"
+                [class.meta-tag--date-warn]="line.rightIsWarning"
+                [title]="line.rightText"
+              >
+                <i class="pi" [class]="line.rightIsWarning ? 'pi-exclamation-triangle' : 'pi-calendar'" aria-hidden="true"></i>
+                {{ line.rightText }}
+              </span>
+            }
           }
 
           @for (badge of getStepDataBadges(step); track badge.label) {
@@ -236,6 +261,7 @@
       </li>
       }
     </ol>
+    }
   </div>
 
   <!-- Quick Add Form as Step Callout Card -->

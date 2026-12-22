@@ -259,7 +259,13 @@
 
           @case ('number') {
           <input pInputText type="number" [id]="'field_' + field.key" [formControlName]="field.key"
-            [placeholder]="field.placeholder || '0.00'" class="form-control-input w-full" />
+            [placeholder]="field.placeholder || '0.00'"
+            [attr.min]="isIntegerDaysField(field.key) ? 1 : null"
+            [attr.step]="isIntegerDaysField(field.key) ? 1 : 'any'"
+            [attr.inputmode]="isIntegerDaysField(field.key) ? 'numeric' : 'decimal'"
+            (keydown)="onNumberKeyDown($event, field.key)"
+            (input)="onNumberInput($event, field.key)"
+            class="form-control-input w-full" />
           }
 
           @case ('currency') {
