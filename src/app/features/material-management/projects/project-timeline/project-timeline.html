@@ -147,15 +147,7 @@
   </div>
   } @else {
 
-  <!-- ── 3. Compact Executive Summary ─────────────────────────────────── -->
-  <app-project-summary-panel
-    [steps]="orderedSteps()"
-    [activeStatusFilter]="activeStatusFilter()"
-    (statusFilterChanged)="setStatusFilter($event)"
-    (stepSelected)="navigateToStep($event)"
-  />
-
-  <!-- ── 4. High-Density, Perfectly Aligned Vertical Timeline ─────────── -->
+  <!-- ── 3. High-Density, Perfectly Aligned Vertical Timeline ─────────── -->
   <div class="vertical-timeline-card app-panel">
     @if (filteredSteps().length === 0) {
       <div class="empty-filter-state">

@@ -50,7 +50,6 @@ import {
   resolveStepFormCode,
 } from '../../../../core/constants/form-catalog';
 import { StepFormDialog } from './step-form-dialog/step-form-dialog';
-import { ProjectSummaryPanel } from './project-summary-panel/project-summary-panel';
 import { getStepSummaryLine, SummaryStepLine } from './project-summary.utils';
 
 const STEP_DATE_LABELS: Readonly<Record<string, string | ((fallback: string) => string)>> = {
@@ -129,7 +128,6 @@ export interface FormattedStepRemark {
     AppDatePipe,
     DecimalPipe,
     StepFormDialog,
-    ProjectSummaryPanel,
   ],
   templateUrl: './project-timeline.html',
   styleUrl: './project-timeline.scss',
