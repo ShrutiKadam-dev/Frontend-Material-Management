@@ -161,7 +161,6 @@
     >
       <i class="pi pi-sitemap" aria-hidden="true"></i>
       <span>Project Pipeline</span>
-      <span class="section-tab-count">{{ steps().length }}</span>
     </button>
 
     <button
@@ -176,7 +175,6 @@
     >
       <i class="pi pi-table" aria-hidden="true"></i>
       <span>Project Summary</span>
-      <span class="section-tab-count">{{ orderedSteps().length }}</span>
     </button>
   </div>
 
@@ -192,6 +190,16 @@
   } @else {
   <!-- ── 3B. High-Density, Perfectly Aligned Vertical Timeline ────────── -->
   <div id="panel-project-pipeline" role="tabpanel" aria-labelledby="tab-project-pipeline" class="vertical-timeline-card app-panel">
+    <div class="section-card-header">
+      <div class="section-header-left">
+        <h2 class="section-card-title">
+          <i class="pi pi-sitemap" aria-hidden="true"></i>
+          Project Pipeline
+        </h2>
+      </div>
+      <p class="section-header-hint">Click any step to open its full form</p>
+    </div>
+
     @if (filteredSteps().length === 0) {
       <div class="empty-filter-state">
         <i class="pi pi-filter-slash" aria-hidden="true"></i>

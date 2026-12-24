@@ -5,9 +5,6 @@
         <i class="pi pi-table" aria-hidden="true"></i>
         Project Summary
       </h2>
-      <span class="summary-count-pill">
-        {{ rows().length }} {{ rows().length === 1 ? 'form' : 'forms' }}
-      </span>
       @if (loadingDetails()) {
         <span class="summary-sync-pill" aria-live="polite">
           <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>

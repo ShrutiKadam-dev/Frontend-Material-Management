@@ -46,16 +46,6 @@
   }
 }
 
-.summary-count-pill {
-  background: var(--color-surface, #ffffff);
-  border: 1px solid var(--color-border-soft, #e5e0d8);
-  border-radius: var(--radius-pill, 999px);
-  color: var(--color-muted, #645a4f);
-  font-size: 0.72rem;
-  font-weight: 600;
-  padding: 2px 10px;
-}
-
 .summary-sync-pill {
   align-items: center;
   color: var(--color-muted, #645a4f);
