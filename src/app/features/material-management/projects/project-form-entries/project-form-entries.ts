@@ -1820,7 +1820,6 @@ export class ProjectFormEntries implements OnInit {
           const calc = calculateValidityExpiry(
             resolveStepFormCode(entry) ?? this.formDefinition()?.formCode,
             { ...(entry as unknown as Record<string, unknown>), ...entryData },
-            this.dialogExistingSteps(),
           );
           if (calc) {
             const periodLabel = /^\d+$/.test(formattedVal.trim()) ? `${calc.days} days` : formattedVal;

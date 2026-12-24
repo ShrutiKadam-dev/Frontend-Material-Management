@@ -147,8 +147,51 @@
   </div>
   } @else {
 
-  <!-- ── 3. High-Density, Perfectly Aligned Vertical Timeline ─────────── -->
-  <div class="vertical-timeline-card app-panel">
+  <!-- ── 3. Section Switcher: Project Pipeline | Project Summary ──────── -->
+  <div class="timeline-section-tabs" role="tablist" aria-label="Project sections">
+    <button
+      type="button"
+      class="section-tab-btn"
+      [class.section-tab-btn--active]="activeSectionTab() === 'pipeline'"
+      role="tab"
+      id="tab-project-pipeline"
+      [attr.aria-selected]="activeSectionTab() === 'pipeline'"
+      aria-controls="panel-project-pipeline"
+      (click)="setActiveSectionTab('pipeline')"
+    >
+      <i class="pi pi-sitemap" aria-hidden="true"></i>
+      <span>Project Pipeline</span>
+      <span class="section-tab-count">{{ steps().length }}</span>
+    </button>
+
+    <button
+      type="button"
+      class="section-tab-btn"
+      [class.section-tab-btn--active]="activeSectionTab() === 'summary'"
+      role="tab"
+      id="tab-project-summary"
+      [attr.aria-selected]="activeSectionTab() === 'summary'"
+      aria-controls="panel-project-summary"
+      (click)="setActiveSectionTab('summary')"
+    >
+      <i class="pi pi-table" aria-hidden="true"></i>
+      <span>Project Summary</span>
+      <span class="section-tab-count">{{ orderedSteps().length }}</span>
+    </button>
+  </div>
+
+  @if (activeSectionTab() === 'summary') {
+  <!-- ── 3A. Project Summary Table ────────────────────────────────────── -->
+  <div id="panel-project-summary" role="tabpanel" aria-labelledby="tab-project-summary">
+    <app-project-summary-table
+      [projectId]="projectIdNumber()"
+      [steps]="orderedSteps()"
+      (stepSelected)="navigateToStep($event)"
+    />
+  </div>
+  } @else {
+  <!-- ── 3B. High-Density, Perfectly Aligned Vertical Timeline ────────── -->
+  <div id="panel-project-pipeline" role="tabpanel" aria-labelledby="tab-project-pipeline" class="vertical-timeline-card app-panel">
     @if (filteredSteps().length === 0) {
       <div class="empty-filter-state">
         <i class="pi pi-filter-slash" aria-hidden="true"></i>
@@ -255,6 +298,7 @@
     </ol>
     }
   </div>
+  }
 
   <!-- Quick Add Form as Step Callout Card -->
   <div class="timeline-quick-add-strip app-panel" (click)="openAddStepModal()" role="button" tabindex="0"

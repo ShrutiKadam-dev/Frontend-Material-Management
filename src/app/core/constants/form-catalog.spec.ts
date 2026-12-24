@@ -149,7 +149,7 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
       expect(getFormDefinition(29)).toEqual(def);
     });
 
-    it('should have all 12 fields matching specification', () => {
+    it('should have all 14 fields matching specification', () => {
       const def = getFormDefinition(29)!;
       const fieldKeys = def.fields.map((f) => f.key);
       expect(fieldKeys).toEqual([
@@ -158,6 +158,8 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
         'tender_no',
         'tender_issue_date',
         'total_no_corrigendum_issued',
+        'closing_date_time',
+        'opening_date_time',
         'bid_submission_date',
         'delivery_terms',
         'delivery_period',
@@ -263,7 +265,7 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
       expect(getFormDefinition(31)).toEqual(def);
     });
 
-    it('should have all 12 fields matching specification', () => {
+    it('should have all 14 fields matching specification', () => {
       const def = getFormDefinition(31)!;
       const fieldKeys = def.fields.map((f) => f.key);
       expect(fieldKeys).toEqual([
@@ -272,6 +274,8 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
         'tender_no',
         'tender_issue_date',
         'total_no_corrigendum_issued',
+        'closing_date_time',
+        'opening_date_time',
         'bid_submission_date',
         'delivery_terms',
         'delivery_period',
@@ -386,7 +390,7 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
       expect(getFormDefinition('FORM_BID_DOC_STE')).toBeUndefined();
     });
 
-    it('should have all 12 fields matching specification', () => {
+    it('should have all 14 fields matching specification', () => {
       const def = getFormDefinition(34)!;
       const fieldKeys = def.fields.map((f) => f.key);
       expect(fieldKeys).toEqual([
@@ -395,6 +399,8 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
         'tender_no',
         'tender_issue_date',
         'total_no_corrigendum_issued',
+        'closing_date_time',
+        'opening_date_time',
         'bid_submission_date',
         'delivery_terms',
         'delivery_period',
@@ -582,7 +588,7 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
       expect(getFormDefinition('FORM_36_BID_DOCUMENT_ICB')).toBeUndefined();
     });
 
-    it('should have all 12 fields matching specification', () => {
+    it('should have all 14 fields matching specification', () => {
       const def = getFormDefinition(36)!;
       const fieldKeys = def.fields.map((f) => f.key);
       expect(fieldKeys).toEqual([
@@ -591,6 +597,8 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
         'tender_no',
         'tender_issue_date',
         'total_no_corrigendum_issued',
+        'closing_date_time',
+        'opening_date_time',
         'bid_submission_date',
         'delivery_terms',
         'delivery_period',
@@ -708,7 +716,7 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
       expect(getFormDefinition(38)).toEqual(def);
     });
 
-    it('should have all 12 fields matching specification', () => {
+    it('should have all 14 fields matching specification', () => {
       const def = getFormDefinition(38)!;
       const fieldKeys = def.fields.map((f) => f.key);
       expect(fieldKeys).toEqual([
@@ -717,6 +725,8 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
         'tender_no',
         'tender_issue_date',
         'total_no_corrigendum_issued',
+        'closing_date_time',
+        'opening_date_time',
         'bid_submission_date',
         'delivery_terms',
         'delivery_period',
@@ -769,7 +779,7 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
       expect(getFormDefinition(39)).toEqual(def);
     });
 
-    it('should have all 5 fields matching specification', () => {
+    it('should have all 7 fields matching specification', () => {
       const def = getFormDefinition(39)!;
       const fieldKeys = def.fields.map((f) => f.key);
       expect(fieldKeys).toEqual([
@@ -777,6 +787,8 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
         'eoi_no',
         'eoi_date',
         'total_no_corrigendum_issued',
+        'eoi_closing_date_time',
+        'eoi_opening_date_time',
         'bid_submission_date',
       ]);
 

@@ -51,6 +51,7 @@ import {
 } from '../../../../core/constants/form-catalog';
 import { StepFormDialog } from './step-form-dialog/step-form-dialog';
 import { getStepSummaryLine, SummaryStepLine } from './project-summary.utils';
+import { ProjectSummaryTable } from './project-summary-table/project-summary-table';
 
 const STEP_DATE_LABELS: Readonly<Record<string, string | ((fallback: string) => string)>> = {
   FORM_01_PQB: 'PQB Closed',
@@ -96,6 +97,7 @@ const STEP_DATE_LABELS: Readonly<Record<string, string | ((fallback: string) => 
 
 export type TimelineStatusFilter = 'all' | 'completed' | 'in_progress' | 'pending';
 export type TimelineViewMode = 'grid' | 'board' | 'table';
+export type TimelineSectionTab = 'pipeline' | 'summary';
 
 export interface StepDataBadge {
   icon?: string;
@@ -128,6 +130,7 @@ export interface FormattedStepRemark {
     AppDatePipe,
     DecimalPipe,
     StepFormDialog,
+    ProjectSummaryTable,
   ],
   templateUrl: './project-timeline.html',
   styleUrl: './project-timeline.scss',
@@ -162,6 +165,7 @@ export class ProjectTimeline implements OnInit {
   protected readonly activeStatusFilter = signal<TimelineStatusFilter>('all');
   protected readonly searchQuery = signal<string>('');
   protected readonly viewMode = signal<TimelineViewMode>('grid');
+  protected readonly activeSectionTab = signal<TimelineSectionTab>('pipeline');
 
   // ── Dynamic Form Catalog & Dialog Signals ────────────────────────
   protected readonly addStepModalVisible = signal<boolean>(false);
@@ -706,6 +710,10 @@ export class ProjectTimeline implements OnInit {
 
   protected setViewMode(mode: TimelineViewMode): void {
     this.viewMode.set(mode);
+  }
+
+  protected setActiveSectionTab(tab: TimelineSectionTab): void {
+    this.activeSectionTab.set(tab);
   }
 
   protected onSearchInput(event: Event): void {

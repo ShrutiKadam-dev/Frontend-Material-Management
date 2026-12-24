@@ -20,6 +20,8 @@ export interface BidSubmission {
   tender_title?: string;
   tender_no?: string;
   tender_issue_date?: string;
+  closing_date_time?: string;
+  opening_date_time?: string;
   total_no_corrigendum_issued?: number;
   bid_validity?: string;
   delivery_terms?: string;
@@ -49,6 +51,8 @@ export interface BidSubmissionCreateInput {
   tender_title?: string;
   tender_no?: string;
   tender_issue_date?: string;
+  closing_date_time?: string;
+  opening_date_time?: string;
   total_no_corrigendum_issued?: number;
   bid_validity?: string;
   delivery_terms?: string;

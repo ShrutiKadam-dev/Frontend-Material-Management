@@ -1,0 +1,107 @@
+<div class="summary-card app-panel">
+  <div class="summary-card-header">
+    <div class="summary-header-left">
+      <h2 class="summary-card-title">
+        <i class="pi pi-table" aria-hidden="true"></i>
+        Project Summary
+      </h2>
+      <span class="summary-count-pill">
+        {{ rows().length }} {{ rows().length === 1 ? 'form' : 'forms' }}
+      </span>
+      @if (loadingDetails()) {
+        <span class="summary-sync-pill" aria-live="polite">
+          <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+          Syncing form details…
+        </span>
+      }
+      @if (amendedCount() > 0) {
+        <span
+          class="summary-amended-banner"
+          pTooltip="One or more tender values reflect updates from Corrigendum notices."
+          tooltipPosition="top"
+        >
+          <i class="pi pi-sync" aria-hidden="true"></i>
+          Corrigendum updates reflected on {{ amendedCount() }} {{ amendedCount() === 1 ? 'row' : 'rows' }}
+        </span>
+      }
+    </div>
+    <p class="summary-header-hint">Click any row to open its full form</p>
+  </div>
+
+  <div class="summary-table-scroll">
+    <table class="summary-table" aria-label="Project Summary table">
+      <thead>
+        <tr>
+          <th scope="col" class="col-step">Step</th>
+          <th scope="col" class="col-form">Form</th>
+          <th scope="col" class="col-details">Key Information</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.key) {
+          <tr
+            class="summary-row"
+            [class.summary-row--amended]="row.hasAmendment"
+            tabindex="0"
+            role="button"
+            [attr.aria-label]="'Open ' + row.formTitle"
+            (click)="onRowClick(row)"
+            (keydown.enter)="onRowClick(row)"
+            (keydown.space)="$event.preventDefault(); onRowClick(row)"
+          >
+            <td class="col-step">
+              <span class="step-num-badge">{{ formatOrderNumber(row.orderNumber) }}</span>
+            </td>
+
+            <td class="col-form">
+              <div class="form-cell-stack">
+                <strong class="form-title-text">{{ row.formTitle }}</strong>
+                @if (row.referenceNo) {
+                  <span class="form-ref-text">Ref #{{ row.referenceNo }}</span>
+                }
+              </div>
+            </td>
+
+            <td class="col-details">
+              <dl class="summary-fields-grid">
+                @for (field of row.fields; track field.key) {
+                  <div class="summary-field-cell" [class.summary-field-cell--amended]="!!field.amendedBy">
+                    <dt class="summary-field-label">{{ field.label }}</dt>
+                    <dd class="summary-field-value-wrap">
+                      <span
+                        class="summary-field-value"
+                        [class.summary-field-value--empty]="field.isEmpty"
+                        [class.summary-field-value--currency]="field.isCurrency && !field.isEmpty"
+                      >
+                        {{ field.value }}
+                      </span>
+
+                      @if (field.note) {
+                        <span class="summary-field-note">{{ field.note }}</span>
+                      }
+
+                      @if (field.amendedBy) {
+                        <span
+                          class="amendment-chip"
+                          [pTooltip]="field.originalValue ? ('Updated via ' + field.amendedBy + ' (was ' + field.originalValue + ')') : ('Updated via ' + field.amendedBy)"
+                          tooltipPosition="top"
+                        >
+                          <i class="pi pi-sync" aria-hidden="true"></i>
+                          {{ field.amendedBy }}
+                        </span>
+                      }
+
+                      @if (field.originalValue) {
+                        <span class="original-value-strike">was {{ field.originalValue }}</span>
+                      }
+                    </dd>
+                  </div>
+                }
+              </dl>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>

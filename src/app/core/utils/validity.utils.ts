@@ -1,5 +1,3 @@
-import { resolveStepFormCode } from '../constants/form-catalog';
-import { ProjectStep } from '../models/project-step.model';
 import { formatDisplayDate, formatLocalDate, parseLocalDate } from './date.utils';
 
 export interface ValidityExpiryResult {
@@ -42,40 +40,27 @@ const BID_FORM_CODES = new Set([
   'FORM_41_BID_DOC_E_TENDER',
 ]);
 
-/** Maps each Bid Document form code to its corresponding Tender form code for opening-date fallback. */
-const BID_TO_TENDER_CODE: Readonly<Record<string, string>> = {
-  FORM_02_PQB_BID_DOCUMENT: 'FORM_01_PQB',
-  FORM_31_BID_DOC_LTE: 'FORM_04_LTE',
-  FORM_34_BID_DOC_STE: 'FORM_33_STE',
-  FORM_36_BID_DOC_ICB: 'FORM_35_ICB',
-  FORM_38_BID_DOC_GTE: 'FORM_37_GTE',
-  FORM_39_BID_DOC_EOI: 'FORM_07_EOI',
-  FORM_29_BID_DOC_TECHNO_COMMERCIAL: 'FORM_30_TECHNO_COMMERCIAL_TENDER',
-  FORM_41_BID_DOC_E_TENDER: 'FORM_40_E_TENDER',
-  FORM_15_BID_DOCUMENT: 'FORM_13_PAC_TENDER',
-};
-
 const VALIDITY_FIELD_KEYS = [
   'quotation_validity',
+  'quotation_validity_days',
   'tender_validity',
+  'tender_validity_days',
   'bid_validity',
+  'bid_validity_days',
   'validity',
+  'validity_days',
 ] as const;
 
 const OPENING_DATE_KEYS = [
   'pqb_opening_date_time',
+  'pqb_opening_date',
   'eoi_opening_date_time',
+  'eoi_opening_date',
   'bid_opening_date_time',
+  'bid_opening_date',
   'opening_date_time',
+  'opening_date',
 ] as const;
-
-function extractStepFields(step: ProjectStep): Record<string, unknown> {
-  const root: Record<string, unknown> = { ...(step as unknown as Record<string, unknown>) };
-  if (step.data && typeof step.data === 'object' && !Array.isArray(step.data)) {
-    return { ...root, ...(step.data as Record<string, unknown>) };
-  }
-  return root;
-}
 
 /**
  * Extracts a positive validity period in days from values like:
@@ -141,13 +126,11 @@ function addLocalCalendarDays(base: Date, days: number): Date {
 /**
  * Calculates the actual validity expiry date for Quotations, Tenders, and Bid forms:
  * - Supplier / Customer Quotation: Quotation Date + validity days
- * - All Tender Forms & All Bid Forms: Opening Date + validity days
- *   (for Bid Forms without their own opening date, falls back to the matching Tender step in `siblingSteps`)
+ * - All Tender Forms & All Bid Forms: Opening Date + validity days (strictly from the form's own opening date field)
  */
 export function calculateValidityExpiry(
   formCode: string | null | undefined,
   data: Record<string, unknown>,
-  siblingSteps: readonly ProjectStep[] = [],
 ): ValidityExpiryResult | null {
   const normalizedCode = (formCode ?? '').trim().toUpperCase();
   const isQuotation = QUOTATION_FORM_CODES.has(normalizedCode);
@@ -172,17 +155,6 @@ export function calculateValidityExpiry(
   } else {
     baseLabel = 'Opening Date';
     baseDate = findFirstParsedDate(data, OPENING_DATE_KEYS);
-
-    // For Bid forms without an opening date on the bid record itself, look up the parent tender step
-    if (!baseDate && isBid && siblingSteps.length > 0) {
-      const parentCode = BID_TO_TENDER_CODE[normalizedCode];
-      if (parentCode) {
-        const parentStep = siblingSteps.find((s) => resolveStepFormCode(s) === parentCode);
-        if (parentStep) {
-          baseDate = findFirstParsedDate(extractStepFields(parentStep), OPENING_DATE_KEYS);
-        }
-      }
-    }
   }
 
   if (!baseDate) {
