@@ -32,22 +32,41 @@
           <th scope="col" class="col-step">Step</th>
           <th scope="col" class="col-form">Form</th>
           <th scope="col" class="col-details">Key Information</th>
+          <th scope="col" class="col-actions">Actions</th>
         </tr>
       </thead>
       <tbody>
-        @for (row of rows(); track row.key) {
+        @for (row of rows(); track row.key; let isFirst = $first; let isLast = $last) {
           <tr
             class="summary-row"
             [class.summary-row--amended]="row.hasAmendment"
-            tabindex="0"
-            role="button"
-            [attr.aria-label]="'Open ' + row.formTitle"
             (click)="onRowClick(row)"
-            (keydown.enter)="onRowClick(row)"
-            (keydown.space)="$event.preventDefault(); onRowClick(row)"
           >
             <td class="col-step">
-              <span class="step-num-badge">{{ formatOrderNumber(row.orderNumber) }}</span>
+              <div class="row-spine" [attr.aria-label]="'Step ' + formatOrderNumber(row.orderNumber) + ' - ' + statusLabel(row.status)">
+                @if (rows().length > 1) {
+                  <span
+                    class="spine-line"
+                    [class.spine-line--first]="isFirst"
+                    [class.spine-line--last]="isLast"
+                    aria-hidden="true"
+                  ></span>
+                }
+                <div
+                  class="spine-node"
+                  [class]="'spine-node--' + row.status"
+                  [pTooltip]="'Step ' + formatOrderNumber(row.orderNumber) + ' · ' + statusLabel(row.status)"
+                  tooltipPosition="right"
+                >
+                  @if (row.status === 'completed') {
+                    <i class="pi pi-check node-ico" aria-hidden="true"></i>
+                  } @else if (row.status === 'in_progress') {
+                    <i class="pi pi-spin pi-spinner node-ico" aria-hidden="true"></i>
+                  } @else {
+                    <span class="node-num">{{ formatOrderNumber(row.orderNumber) }}</span>
+                  }
+                </div>
+              </div>
             </td>
 
             <td class="col-form">
@@ -95,6 +114,33 @@
                   </div>
                 }
               </dl>
+            </td>
+
+            <td class="col-actions">
+              <div class="row-actions-group">
+                @if (row.step.form_code) {
+                  <button
+                    pButton
+                    type="button"
+                    icon="pi pi-trash"
+                    class="p-button-text p-button-sm p-button-danger row-action-btn row-action-btn--delete"
+                    pTooltip="Remove step from project"
+                    tooltipPosition="top"
+                    [attr.aria-label]="'Remove ' + row.formTitle"
+                    (click)="onDeleteClick(row, $event)"
+                  ></button>
+                }
+                <button
+                  pButton
+                  type="button"
+                  icon="pi pi-arrow-right"
+                  class="p-button-text p-button-sm row-action-btn row-action-btn--open"
+                  pTooltip="Open Step Details"
+                  tooltipPosition="top"
+                  [attr.aria-label]="'Open ' + row.formTitle + ' details'"
+                  (click)="onOpenClick(row, $event)"
+                ></button>
+              </div>
             </td>
           </tr>
         }

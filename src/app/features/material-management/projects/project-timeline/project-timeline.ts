@@ -97,7 +97,6 @@ const STEP_DATE_LABELS: Readonly<Record<string, string | ((fallback: string) => 
 
 export type TimelineStatusFilter = 'all' | 'completed' | 'in_progress' | 'pending';
 export type TimelineViewMode = 'grid' | 'board' | 'table';
-export type TimelineSectionTab = 'pipeline' | 'summary';
 
 export interface StepDataBadge {
   icon?: string;
@@ -165,7 +164,6 @@ export class ProjectTimeline implements OnInit {
   protected readonly activeStatusFilter = signal<TimelineStatusFilter>('all');
   protected readonly searchQuery = signal<string>('');
   protected readonly viewMode = signal<TimelineViewMode>('grid');
-  protected readonly activeSectionTab = signal<TimelineSectionTab>('pipeline');
 
   // ── Dynamic Form Catalog & Dialog Signals ────────────────────────
   protected readonly addStepModalVisible = signal<boolean>(false);
@@ -710,10 +708,6 @@ export class ProjectTimeline implements OnInit {
 
   protected setViewMode(mode: TimelineViewMode): void {
     this.viewMode.set(mode);
-  }
-
-  protected setActiveSectionTab(tab: TimelineSectionTab): void {
-    this.activeSectionTab.set(tab);
   }
 
   protected onSearchInput(event: Event): void {

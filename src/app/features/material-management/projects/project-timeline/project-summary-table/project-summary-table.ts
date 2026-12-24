@@ -10,9 +10,10 @@ import {
 } from '@angular/core';
 import { forkJoin, of } from 'rxjs';
 import { catchError, finalize } from 'rxjs/operators';
+import { ButtonModule } from 'primeng/button';
 import { TooltipModule } from 'primeng/tooltip';
 import { getFormDefinition, resolveStepFormCode } from '../../../../../core/constants/form-catalog';
-import { ProjectStep } from '../../../../../core/models/project-step.model';
+import { ProjectStep, StepStatus } from '../../../../../core/models/project-step.model';
 import { FormApiService } from '../../../../../core/services/form-api';
 import {
   buildProjectSummaryRows,
@@ -52,7 +53,7 @@ function pickLatestEntry(entries: readonly ProjectStep[]): ProjectStep | null {
 
 @Component({
   selector: 'app-project-summary-table',
-  imports: [TooltipModule],
+  imports: [ButtonModule, TooltipModule],
   templateUrl: './project-summary-table.html',
   styleUrl: './project-summary-table.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,6 +64,7 @@ export class ProjectSummaryTable {
   readonly projectId = input<number>(0);
   readonly steps = input.required<readonly ProjectStep[]>();
   readonly stepSelected = output<ProjectStep>();
+  readonly stepRemoved = output<ProjectStep>();
 
   private readonly entriesByFormCode = signal<ReadonlyMap<string, readonly ProjectStep[]>>(new Map());
   protected readonly loadingDetails = signal<boolean>(false);
@@ -162,7 +164,30 @@ export class ProjectSummaryTable {
     this.stepSelected.emit(row.step);
   }
 
+  protected onOpenClick(row: ProjectSummaryTableRow, event: Event): void {
+    event.stopPropagation();
+    this.stepSelected.emit(row.step);
+  }
+
+  protected onDeleteClick(row: ProjectSummaryTableRow, event: Event): void {
+    event.stopPropagation();
+    this.stepRemoved.emit(row.step);
+  }
+
   protected formatOrderNumber(num: number): string {
     return num < 10 ? `0${num}` : `${num}`;
+  }
+
+  protected statusLabel(status: StepStatus): string {
+    switch (status) {
+      case 'completed':
+        return 'Completed';
+      case 'in_progress':
+        return 'In Progress';
+      case 'skipped':
+        return 'Skipped';
+      default:
+        return 'Pending';
+    }
   }
 }

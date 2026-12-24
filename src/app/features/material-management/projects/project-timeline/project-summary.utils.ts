@@ -889,6 +889,7 @@ function getAmendedSummaryValues(
   closing?: AmendedValue;
   opening?: AmendedOpeningValue;
   emd?: AmendedValue;
+  tenderFee?: AmendedValue;
 } {
   if (amendments.length === 0 || !isAmendableTenderCode(stepCode)) return {};
 
@@ -900,13 +901,19 @@ function getAmendedSummaryValues(
   );
   if (matching.length === 0) return {};
 
-  const result: { closing?: AmendedValue; opening?: AmendedOpeningValue; emd?: AmendedValue } = {};
+  const result: {
+    closing?: AmendedValue;
+    opening?: AmendedOpeningValue;
+    emd?: AmendedValue;
+    tenderFee?: AmendedValue;
+  } = {};
   for (const m of matching) {
     if (m.closingDateTime) result.closing = { value: m.closingDateTime, source: m.sourceLabel };
     if (m.openingDateTime) {
       result.opening = { value: m.openingDateTime, source: m.sourceLabel, date: m.openingDate };
     }
     if (m.emd) result.emd = { value: m.emd, source: m.sourceLabel };
+    if (m.tenderFee) result.tenderFee = { value: m.tenderFee, source: m.sourceLabel };
   }
   return result;
 }
@@ -925,26 +932,93 @@ function applyAmendment(field: SummaryFieldItem, amendment?: AmendedValue): Summ
   };
 }
 
-function extractCorrigendumChangedLabels(data: Record<string, unknown>): string[] {
-  const labels: string[] = [];
+function formatCorrigendumValueForSummary(
+  srNo: number,
+  raw: string,
+  data: Record<string, unknown>,
+): string {
+  if (srNo === 1 || srNo === 2) {
+    return formatSummaryDateTime(raw) ?? raw;
+  }
+  if (srNo === 5 || srNo === 7) {
+    return formatCurrencyValue(raw, data) ?? raw;
+  }
+  return raw;
+}
+
+function buildCorrigendumSummaryFields(data: Record<string, unknown>): SummaryFieldItem[] {
+  const fields: SummaryFieldItem[] = [
+    makeField('issue_date', 'Corrigendum Issue Date', formatSummaryDateOnly(data['issue_date'])),
+    makeField('against_ref_no', 'Against Ref No.', asCleanString(data['against_ref_no'])),
+  ];
+
+  const changedFields: SummaryFieldItem[] = [];
+  const coveredSrNos = new Set<number>();
+
   const rawItems = data['items'];
   if (Array.isArray(rawItems)) {
     for (const raw of rawItems) {
       if (!raw || typeof raw !== 'object') continue;
       const r = raw as Record<string, unknown>;
       const sr = Number(r['sr_no']);
-      if (stripCorrigendumRowPrefix(sr, r['as_per_corrigendum']) && CORRIGENDUM_ROW_LABELS[sr]) {
-        labels.push(CORRIGENDUM_ROW_LABELS[sr]);
-      }
+      const label = CORRIGENDUM_ROW_LABELS[sr];
+      if (!label) continue;
+
+      const updatedRaw = stripCorrigendumRowPrefix(sr, r['as_per_corrigendum']);
+      if (!updatedRaw) continue;
+
+      const originalRaw = stripCorrigendumRowPrefix(sr, r['as_per_tender_doc']);
+      const updatedVal = formatCorrigendumValueForSummary(sr, updatedRaw, data);
+      const originalVal = originalRaw
+        ? formatCorrigendumValueForSummary(sr, originalRaw, data)
+        : undefined;
+      const showOriginal =
+        originalVal && originalVal.trim().toLowerCase() !== updatedVal.trim().toLowerCase()
+          ? originalVal
+          : undefined;
+
+      coveredSrNos.add(sr);
+      changedFields.push({
+        key: `corr_field_${sr}`,
+        label,
+        value: updatedVal,
+        isEmpty: false,
+        isCurrency: sr === 5 || sr === 7,
+        originalValue: showOriginal,
+      });
     }
   }
-  if (labels.length === 0) {
-    if (asCleanString(data['closing_date_time'])) labels.push('Closing Date & Time');
-    if (asCleanString(data['opening_date_time'])) labels.push('Opening Date & Time');
-    if (asCleanString(data['emd'])) labels.push('EMD');
-    if (asCleanString(data['tender_fee'])) labels.push('Tender Fee');
+
+  const scalarFallbacks: ReadonlyArray<{ sr: number; keys: readonly string[] }> = [
+    { sr: 1, keys: ['closing_date_time', 'bid_submission_due_date_time'] },
+    { sr: 2, keys: ['opening_date_time', 'bid_opening_date_time'] },
+    { sr: 4, keys: ['payment_terms'] },
+    { sr: 5, keys: ['emd', 'emd_amount'] },
+    { sr: 6, keys: ['delivery_schedule'] },
+    { sr: 7, keys: ['tender_fee'] },
+    { sr: 8, keys: ['technical_specifications', 'technical_specification'] },
+  ];
+
+  for (const fallback of scalarFallbacks) {
+    if (coveredSrNos.has(fallback.sr)) continue;
+    const rawVal = findFirstString(data, fallback.keys);
+    if (!rawVal) continue;
+    changedFields.push({
+      key: `corr_field_${fallback.sr}`,
+      label: CORRIGENDUM_ROW_LABELS[fallback.sr],
+      value: formatCorrigendumValueForSummary(fallback.sr, rawVal, data),
+      isEmpty: false,
+      isCurrency: fallback.sr === 5 || fallback.sr === 7,
+    });
   }
-  return labels;
+
+  if (changedFields.length > 0) {
+    fields.push(...changedFields);
+  } else {
+    fields.push(makeField('amended_fields', 'Fields Updated', null));
+  }
+
+  return fields;
 }
 
 function buildEffectiveDataWithAmendment(
@@ -1000,6 +1074,17 @@ function buildTenderScheduleFields(
       applyAmendment(
         makeField('emd', 'EMD', formatCurrencyValue(data['emd'], data), { isCurrency: true }),
         amended.emd,
+      ),
+    );
+  }
+
+  if (amended.tenderFee) {
+    fields.push(
+      applyAmendment(
+        makeField('tender_fee', 'Tender Fee', formatCurrencyValue(data['tender_fee'], data), {
+          isCurrency: true,
+        }),
+        amended.tenderFee,
       ),
     );
   }
@@ -1062,14 +1147,8 @@ function buildRowFieldsForStep(
     case 'FORM_12_CUSTOMER_QUOTATION':
       return buildQuotationFields(code, data, 'Customer');
 
-    case 'FORM_03_CORRIGENDUM': {
-      const changed = extractCorrigendumChangedLabels(data);
-      return [
-        makeField('issue_date', 'Corrigendum Issue Date', formatSummaryDateOnly(data['issue_date'])),
-        makeField('against_ref_no', 'Against Ref No.', asCleanString(data['against_ref_no'])),
-        makeField('amended_fields', 'Fields Updated', changed.length > 0 ? changed.join(', ') : null),
-      ];
-    }
+    case 'FORM_03_CORRIGENDUM':
+      return buildCorrigendumSummaryFields(data);
 
     case 'FORM_14_PURCHASE_ORDER': {
       const total = computeTotalWithGst(
