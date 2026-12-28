@@ -6401,21 +6401,42 @@ export class StepFormDialog {
 
   isCorrigendumItemModified(item: CorrigendumQuantityItem): boolean {
     if (item.is_new) return true;
-    const origDesc = (item.original_description || '').trim();
     const corrDesc = (item.corrigendum_description || '').trim();
-    const origQty = item.original_quantity !== null && item.original_quantity !== undefined ? Number(item.original_quantity) : null;
-    const corrQty = item.corrigendum_quantity !== null && item.corrigendum_quantity !== undefined ? Number(item.corrigendum_quantity) : null;
-    const origUnit = (item.original_unit || '').trim().toLowerCase();
+    const corrQty =
+      item.corrigendum_quantity !== null && item.corrigendum_quantity !== undefined
+        ? Number(item.corrigendum_quantity)
+        : null;
     const corrUnit = (item.corrigendum_unit || '').trim().toLowerCase();
-    return origDesc !== corrDesc || origQty !== corrQty || origUnit !== corrUnit;
+
+    // Baseline items with no corrigendum overrides entered are unchanged.
+    if (!corrDesc && corrQty === null && !corrUnit) {
+      return false;
+    }
+
+    const origDesc = (item.original_description || '').trim();
+    const origQty =
+      item.original_quantity !== null && item.original_quantity !== undefined
+        ? Number(item.original_quantity)
+        : null;
+    const origUnit = (item.original_unit || '').trim().toLowerCase();
+
+    const descModified = corrDesc !== '' && corrDesc !== origDesc;
+    const qtyModified = corrQty !== null && corrQty !== origQty;
+    const unitModified = corrUnit !== '' && corrUnit !== origUnit;
+    return descModified || qtyModified || unitModified;
   }
 
   getCorrigendumItemChangeLabel(item: CorrigendumQuantityItem): string {
     if (item.is_new) return 'New Item';
-    const descChanged = (item.original_description || '').trim() !== (item.corrigendum_description || '').trim();
+    const origDesc = (item.original_description || '').trim();
+    const corrDesc = (item.corrigendum_description || '').trim();
+    const descChanged = corrDesc !== '' && origDesc !== corrDesc;
     const origQty = item.original_quantity !== null && item.original_quantity !== undefined ? Number(item.original_quantity) : null;
     const corrQty = item.corrigendum_quantity !== null && item.corrigendum_quantity !== undefined ? Number(item.corrigendum_quantity) : null;
-    const qtyChanged = origQty !== corrQty;
+    const qtyChanged = corrQty !== null && origQty !== corrQty;
+    const origUnit = (item.original_unit || '').trim().toLowerCase();
+    const corrUnit = (item.corrigendum_unit || '').trim().toLowerCase();
+    const unitChanged = corrUnit !== '' && origUnit !== corrUnit;
 
     if (descChanged && qtyChanged) {
       return `Qty: ${origQty ?? 0} → ${corrQty ?? 0} & Desc Changed`;
@@ -6425,6 +6446,9 @@ export class StepFormDialog {
     }
     if (descChanged) {
       return 'Description Changed';
+    }
+    if (unitChanged) {
+      return 'Unit Changed';
     }
     return 'Unchanged';
   }
