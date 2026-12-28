@@ -156,6 +156,11 @@ export class ProjectSummaryTable {
     buildProjectSummaryRows(this.enrichedSteps()),
   );
 
+  protected readonly maxFieldColumns = computed<number>(() => {
+    const max = this.rows().reduce((acc, row) => Math.max(acc, row.fields.length), 0);
+    return Math.min(5, Math.max(3, max || 3));
+  });
+
   protected readonly amendedCount = computed(
     () => this.rows().filter((r) => r.hasAmendment).length,
   );

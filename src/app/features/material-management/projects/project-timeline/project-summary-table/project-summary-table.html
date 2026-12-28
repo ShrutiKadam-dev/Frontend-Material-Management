@@ -26,7 +26,11 @@
   </div>
 
   <div class="summary-table-scroll">
-    <table class="summary-table" aria-label="Project Summary table">
+    <table
+      class="summary-table"
+      aria-label="Project Summary table"
+      [style.--summary-field-cols]="maxFieldColumns()"
+    >
       <thead>
         <tr>
           <th scope="col" class="col-step">Step</th>
