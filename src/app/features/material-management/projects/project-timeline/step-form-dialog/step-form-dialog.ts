@@ -3502,12 +3502,17 @@ export class StepFormDialog {
     return inMemory.filter((s) => resolveStepFormCode(s) === 'FORM_03_CORRIGENDUM').length;
   }
 
-  private getAvailableLatestCorrigendumStep(): Record<string, unknown> | null {
+  private getAvailableLatestCorrigendumProjectStep(): ProjectStep | null {
     const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
     if (!Array.isArray(inMemory) || inMemory.length === 0) return null;
     const candidates = inMemory.filter((s) => resolveStepFormCode(s) === 'FORM_03_CORRIGENDUM');
     if (candidates.length === 0) return null;
-    return unwrapLatestApiRecord(candidates[candidates.length - 1]);
+    return candidates[candidates.length - 1];
+  }
+
+  private getAvailableLatestCorrigendumStep(): Record<string, unknown> | null {
+    const latest = this.getAvailableLatestCorrigendumProjectStep();
+    return latest ? unwrapLatestApiRecord(latest) : null;
   }
 
   private extractSpecRowValue(
@@ -3716,6 +3721,37 @@ export class StepFormDialog {
       }
     }
 
+    // Fetch Offered Materials/Services & Pricing items (Corrigendum overrides EOI when present)
+    if (hasAnySource) {
+      const corrItems = corrigendum ? this.extractCorrigendumItems(cData) : [];
+      const rawEoiItems = Array.isArray(eData['items'])
+        ? (eData['items'] as Array<Record<string, unknown>>).filter(
+            (it) =>
+              it &&
+              typeof it === 'object' &&
+              (String(it['description'] ?? '').trim() !== '' ||
+                (it['quantity'] !== null && it['quantity'] !== undefined && it['quantity'] !== '')),
+          )
+        : [];
+      const sourceItems: Array<Record<string, unknown>> =
+        corrItems.length > 0 ? corrItems : rawEoiItems;
+
+      const currentRows =
+        typeof this.tableFormArray === 'function' ? this.tableFormArray()?.controls ?? [] : [];
+      const hasExistingRows = currentRows.some((ctrl) => {
+        const val = ctrl.getRawValue() as Record<string, unknown>;
+        return (
+          String(val['description'] ?? '').trim() !== '' ||
+          (val['quantity'] !== null && val['quantity'] !== undefined && val['quantity'] !== '') ||
+          (val['unit_price'] !== null && val['unit_price'] !== undefined && val['unit_price'] !== '')
+        );
+      });
+
+      if (sourceItems.length > 0 && (showNotification || !hasExistingRows)) {
+        this.populatePqbPricingTable(sourceItems);
+      }
+    }
+
     this.cdr?.markForCheck?.();
 
     if (showNotification) {
@@ -3776,7 +3812,8 @@ export class StepFormDialog {
       merged['eoi_closing_date_time'] ||
       merged['closing_date_time'] ||
       merged['eoi_opening_date_time'] ||
-      merged['opening_date_time'],
+      merged['opening_date_time'] ||
+      (Array.isArray(merged['items']) && merged['items'].length > 0),
     );
   }
 
@@ -3786,7 +3823,8 @@ export class StepFormDialog {
     if (!pId) return;
 
     const availableEoi = this.getAvailableEoiStep();
-    const availableCorr = this.getAvailableLatestCorrigendumStep();
+    const availableCorrStep = this.getAvailableLatestCorrigendumProjectStep();
+    const availableCorr = availableCorrStep ? unwrapLatestApiRecord(availableCorrStep) : null;
     const eoiDef = getFormDefinition('FORM_07_EOI');
     const hasFormApi = Boolean(
       this.formApiService &&
@@ -3803,13 +3841,20 @@ export class StepFormDialog {
       return;
     }
 
+    const hasEoiInSteps = Boolean(availableEoi);
+    const hasCorrInSteps = Boolean(availableCorrStep);
+
+    // Call only the API(s) that exist in existingSteps; probe both only if neither is known
+    const shouldFetchEoi = hasEoiInSteps || (!hasEoiInSteps && !hasCorrInSteps);
+    const shouldFetchCorr = hasCorrInSteps || (!hasEoiInSteps && !hasCorrInSteps);
+
     const eoi$: Observable<ProjectStep | null> =
-      eoiDef && typeof this.formApiService.getLatestEntry === 'function'
+      shouldFetchEoi && eoiDef && typeof this.formApiService.getLatestEntry === 'function'
         ? this.formApiService.getLatestEntry(eoiDef, pId).pipe(catchError(() => of(null)))
         : of(null);
 
     const corrigendum$: Observable<Record<string, unknown> | null> =
-      typeof this.formApiService.getLatestCorrigendum === 'function'
+      shouldFetchCorr && typeof this.formApiService.getLatestCorrigendum === 'function'
         ? this.formApiService.getLatestCorrigendum(pId).pipe(catchError(() => of(null)))
         : of(null);
 
@@ -3838,11 +3883,70 @@ export class StepFormDialog {
       });
   }
 
+  private getRecordTimestampMs(
+    raw: Record<string, unknown> | ProjectStep | null | undefined,
+    includeExplicitOnly: boolean,
+  ): number {
+    if (!raw) return 0;
+    const rec = raw as Record<string, unknown>;
+    const dtStr = includeExplicitOnly
+      ? (rec['updated_at'] || rec['created_at'])
+      : (rec['updated_at'] || rec['created_at'] || rec['completed_at'] || rec['issue_date'] || rec['eoi_date']);
+    if (dtStr) {
+      const t = new Date(String(dtStr)).getTime();
+      if (!isNaN(t) && t > 0) return t;
+    }
+    return 0;
+  }
+
+  private selectLatestEoiSource(
+    eoiStep: ProjectStep | null,
+    corrigendum: Record<string, unknown> | null,
+  ): 'eoi' | 'corrigendum' | null {
+    if (!eoiStep && !corrigendum) return null;
+    if (eoiStep && !corrigendum) return 'eoi';
+    if (!eoiStep && corrigendum) return 'corrigendum';
+
+    const eData = this.unwrapStepRecord(eoiStep!).merged;
+    const cData = this.unwrapStepRecord(corrigendum!).merged;
+
+    const eoiExplicitTime =
+      this.getRecordTimestampMs(eoiStep, true) || this.getRecordTimestampMs(eData, true);
+    const corrExplicitTime =
+      this.getRecordTimestampMs(corrigendum, true) || this.getRecordTimestampMs(cData, true);
+
+    if (eoiExplicitTime > 0 && corrExplicitTime > 0 && eoiExplicitTime !== corrExplicitTime) {
+      return eoiExplicitTime > corrExplicitTime ? 'eoi' : 'corrigendum';
+    }
+
+    const eoiFallbackTime =
+      eoiExplicitTime ||
+      this.getRecordTimestampMs(eoiStep, false) ||
+      this.getRecordTimestampMs(eData, false);
+    const corrFallbackTime =
+      corrExplicitTime ||
+      this.getRecordTimestampMs(corrigendum, false) ||
+      this.getRecordTimestampMs(cData, false);
+
+    if (eoiFallbackTime > 0 && corrFallbackTime > 0 && eoiFallbackTime !== corrFallbackTime) {
+      return eoiFallbackTime > corrFallbackTime ? 'eoi' : 'corrigendum';
+    }
+
+    const eoiStepNum = Number(eoiStep!.step_number ?? eData['step_number']) || 0;
+    const corrStepNum = Number(corrigendum!['step_number'] ?? cData['step_number']) || 0;
+    if (eoiStepNum !== corrStepNum && eoiStepNum > 0 && corrStepNum > 0) {
+      return eoiStepNum > corrStepNum ? 'eoi' : 'corrigendum';
+    }
+
+    return 'corrigendum';
+  }
+
   private applySourcesToBidDocEoi(
     eoiStep: ProjectStep | null,
     corrigendum: Record<string, unknown> | null,
     showNotification: boolean,
   ): void {
+    // Take updated fields from Corrigendum and remaining fields from EOI
     const eData = eoiStep ? this.unwrapStepRecord(eoiStep).merged : {};
     const cData = corrigendum ? this.unwrapStepRecord(corrigendum).merged : {};
     const rawCorrItems = Array.isArray(cData['items'])
@@ -3868,11 +3972,11 @@ export class StepFormDialog {
       '',
     ).trim();
     const rawEoiDate =
-      eData['eoi_date'] ||
-      eData['issue_date'] ||
       cData['eoi_date'] ||
       cData['ref_issue_date'] ||
-      cData['tender_issue_date'];
+      cData['tender_issue_date'] ||
+      eData['eoi_date'] ||
+      eData['issue_date'];
 
     const corrClosingStr = this.extractDateFromSpecRow(
       row1,
@@ -3934,6 +4038,37 @@ export class StepFormDialog {
         fg.patchValue(patchPayload);
         fg.markAsDirty();
         this.formVersion.update((v) => v + 1);
+      }
+    }
+
+    // Fetch Offered Materials/Services & Pricing items: Corrigendum updated items take precedence over EOI items
+    if (hasAnySource) {
+      const corrItems = corrigendum ? this.extractCorrigendumItems(cData) : [];
+      const rawEoiItems = Array.isArray(eData['items'])
+        ? (eData['items'] as Array<Record<string, unknown>>).filter(
+            (it) =>
+              it &&
+              typeof it === 'object' &&
+              (String(it['description'] ?? '').trim() !== '' ||
+                (it['quantity'] !== null && it['quantity'] !== undefined && it['quantity'] !== '')),
+          )
+        : [];
+      const sourceItems: Array<Record<string, unknown>> =
+        corrItems.length > 0 ? corrItems : rawEoiItems;
+
+      const currentRows =
+        typeof this.tableFormArray === 'function' ? this.tableFormArray()?.controls ?? [] : [];
+      const hasExistingRows = currentRows.some((ctrl) => {
+        const val = ctrl.getRawValue() as Record<string, unknown>;
+        return (
+          String(val['description'] ?? '').trim() !== '' ||
+          (val['quantity'] !== null && val['quantity'] !== undefined && val['quantity'] !== '') ||
+          (val['unit_price'] !== null && val['unit_price'] !== undefined && val['unit_price'] !== '')
+        );
+      });
+
+      if (sourceItems.length > 0 && (showNotification || !hasExistingRows)) {
+        this.populatePqbPricingTable(sourceItems);
       }
     }
 
@@ -7161,13 +7296,15 @@ export class StepFormDialog {
           savedData['total_no_corrigendum_issued'] !== undefined &&
           savedData['total_no_corrigendum_issued'] !== null &&
           savedData['total_no_corrigendum_issued'] !== '';
+        const hasItems = Array.isArray(savedData['items']) && savedData['items'].length > 0;
         if (
           !hasTitle ||
           !hasNo ||
           !hasEoiDate ||
           !hasClosing ||
           !hasOpening ||
-          !hasCorrCount
+          !hasCorrCount ||
+          !hasItems
         ) {
           this.loadForBidDocumentEoi(false);
         } else {

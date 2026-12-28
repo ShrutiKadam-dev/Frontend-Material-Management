@@ -171,12 +171,12 @@
       <div class="pqb-banner-action-bar" role="region" aria-label="Bid Document EOI Auto-Patch Info">
         <div class="pqb-banner-info">
           <i class="pi pi-link" aria-hidden="true"></i>
-          <span>EOI Title, EOI No., EOI Date, Total No. Corrigendum Issued, EOI Closing Date &amp; Time, and EOI Opening Date &amp; Time are automatically linked and patched from {{ bidDocEoiSourceLabel() }}.</span>
+          <span>EOI Title, EOI No., EOI Date, Total No. Corrigendum Issued, EOI Closing Date &amp; Time, EOI Opening Date &amp; Time, and Offered Materials/Services &amp; Pricing are automatically linked and patched from {{ bidDocEoiSourceLabel() }}.</span>
         </div>
         <button pButton type="button" icon="pi pi-sync" [label]="bidDocEoiFetchButtonLabel()"
           class="p-button-outlined p-button-secondary p-button-sm fetch-pqb-btn" [loading]="fetchingBidDocEoi()"
           (click)="loadForBidDocumentEoi(true)"
-          [pTooltip]="'Refresh EOI details from ' + bidDocEoiSourceLabel()"
+          [pTooltip]="'Refresh EOI details and line items from ' + bidDocEoiSourceLabel()"
           tooltipPosition="top">
         </button>
       </div>

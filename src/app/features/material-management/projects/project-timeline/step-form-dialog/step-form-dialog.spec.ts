@@ -7901,6 +7901,8 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       });
       comp.formGroup = signal(fg);
       comp.formVersion = signal(0);
+      comp.tableFormArray = signal(new FormArray<FormGroup>([]));
+      comp.tableVersion = signal(0);
       comp.fetchingBidDocEoi = signal(false);
       comp.bidDocEoiLinkedTenderStep = signal(null);
       comp.bidDocEoiLinkedCorrigendum = signal(null);
@@ -7929,6 +7931,10 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
           eoi_date: '2026-12-01',
           eoi_closing_date_time: '2026-12-20T17:00',
           eoi_opening_date_time: '2026-12-21T11:00',
+          items: [
+            { sr_no: 1, description: 'Solar Inverter 50kW', unit: 'Nos', quantity: 4 },
+            { sr_no: 2, description: 'Battery Bank 100kWh', unit: 'Sets', quantity: 2 },
+          ],
         },
       };
 
@@ -7940,12 +7946,19 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
 
       comp.loadForBidDocumentEoi(true);
 
+      expect(comp.formApiService.getLatestEntry).toHaveBeenCalledTimes(1);
+      expect(comp.formApiService.getLatestCorrigendum).not.toHaveBeenCalled();
       expect(fg.get('eoi_title')?.value).toBe('Solar Microgrid EOI');
       expect(fg.get('eoi_no')?.value).toBe('EOI-2026-001');
       expect(fg.get('eoi_date')?.value).toBeInstanceOf(Date);
       expect(fg.get('eoi_closing_date_time')?.value).toBeInstanceOf(Date);
       expect(fg.get('eoi_opening_date_time')?.value).toBeInstanceOf(Date);
       expect(fg.get('total_no_corrigendum_issued')?.value).toBe(0);
+      expect(comp.tableFormArray().length).toBe(2);
+      expect(comp.tableFormArray().at(0).get('description')?.value).toBe('Solar Inverter 50kW');
+      expect(comp.tableFormArray().at(0).get('quantity')?.value).toBe(4);
+      expect(comp.tableFormArray().at(1).get('description')?.value).toBe('Battery Bank 100kWh');
+      expect(comp.tableFormArray().at(1).get('quantity')?.value).toBe(2);
       expect(comp.bidDocEoiLinkedTenderStep()).toEqual(eoiStep);
       expect(comp.bidDocEoiLinkedCorrigendum()).toBeNull();
       expect(comp.messageService.add).toHaveBeenCalledWith(
@@ -7953,7 +7966,7 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       );
     });
 
-    it('should override title, no., and closing/opening dates from Corrigendum and count corrigendums while preserving EOI Date from EOI', () => {
+    it('should fetch updated fields from Corrigendum and remaining fields (eoi_date, items) from EOI when both exist', () => {
       const eoiStep: ProjectStep = {
         id: 701,
         project_id: 42,
@@ -7970,6 +7983,9 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
           eoi_date: '2026-12-01',
           eoi_closing_date_time: '2026-12-20T17:00',
           eoi_opening_date_time: '2026-12-21T11:00',
+          items: [
+            { sr_no: 1, description: 'Solar Inverter 50kW', unit: 'Nos', quantity: 4 },
+          ],
         },
       };
       const corrStep1: ProjectStep = {
@@ -8023,14 +8039,59 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
 
       comp.loadForBidDocumentEoi(false);
 
+      expect(comp.formApiService.getLatestCorrigendum).toHaveBeenCalledTimes(1);
+      expect(comp.formApiService.getLatestEntry).toHaveBeenCalledTimes(1);
       expect(fg.get('eoi_title')?.value).toBe('Solar Microgrid EOI (Rev)');
       expect(fg.get('eoi_no')?.value).toBe('EOI-2026-001-REV');
       expect((fg.get('eoi_date')?.value as Date).getDate()).toBe(1);
       expect((fg.get('eoi_closing_date_time')?.value as Date).getDate()).toBe(28);
       expect((fg.get('eoi_opening_date_time')?.value as Date).getDate()).toBe(29);
       expect(fg.get('total_no_corrigendum_issued')?.value).toBe(2);
+      expect(comp.tableFormArray().length).toBe(1);
+      expect(comp.tableFormArray().at(0).get('description')?.value).toBe('Solar Inverter 50kW');
       expect(comp.bidDocEoiLinkedTenderStep()).toEqual(eoiStep);
       expect(comp.bidDocEoiLinkedCorrigendum()).toEqual(latestCorrigendum);
+    });
+
+    it('should call only getLatestCorrigendum when existingSteps contains only Corrigendum', () => {
+      const corrStep: ProjectStep = {
+        id: 801,
+        project_id: 42,
+        step_number: 1,
+        step_name: 'Corrigendum',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_03_CORRIGENDUM',
+        data: {
+          corrigendum_no: '1',
+          against_ref_no: 'EOI-CORR-ONLY',
+          ref_title: 'Corrigendum Only EOI',
+        },
+      };
+
+      const { comp, fg } = createBidDocEoiComp([corrStep]);
+      comp.formApiService = {
+        getLatestEntry: vi.fn().mockReturnValue(of(null)),
+        getLatestCorrigendum: vi.fn().mockReturnValue(of(corrStep.data)),
+      };
+
+      comp.loadForBidDocumentEoi(true);
+
+      expect(comp.formApiService.getLatestCorrigendum).toHaveBeenCalledTimes(1);
+      expect(comp.formApiService.getLatestEntry).not.toHaveBeenCalled();
+      expect(fg.get('eoi_title')?.value).toBe('Corrigendum Only EOI');
+      expect(fg.get('eoi_no')?.value).toBe('EOI-CORR-ONLY');
+      expect(fg.get('total_no_corrigendum_issued')?.value).toBe(1);
+      expect(comp.bidDocEoiLinkedTenderStep()).toBeNull();
+      expect(comp.bidDocEoiLinkedCorrigendum()).toEqual(corrStep.data);
+      expect(comp.messageService.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'success',
+          detail: 'EOI details fetched from latest Corrigendum.',
+        }),
+      );
     });
 
     it('should fall back to in-memory EOI step when API returns null', () => {
@@ -8079,6 +8140,68 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       expect(comp.messageService.add).toHaveBeenCalledWith(
         expect.objectContaining({ severity: 'warn', summary: 'Source Not Found' }),
       );
+    });
+
+    it('should override Offered Materials/Services & Pricing items from Corrigendum quantity_items when available', () => {
+      const eoiStep: ProjectStep = {
+        id: 701,
+        project_id: 42,
+        step_number: 1,
+        step_name: 'Expression of Interest (EOI)',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_07_EOI',
+        data: {
+          eoi_title: 'Solar Microgrid EOI',
+          eoi_no: 'EOI-2026-001',
+          eoi_date: '2026-12-01',
+          items: [
+            { sr_no: 1, description: 'Solar Inverter 50kW', unit: 'Nos', quantity: 4 },
+          ],
+        },
+      };
+      const latestCorrigendum = {
+        corrigendum_no: '1',
+        against_ref_no: 'EOI-2026-001',
+        ref_title: 'Solar Microgrid EOI',
+        quantity_items: [
+          { sr_no: 1, description: 'Solar Inverter 50kW', unit: 'Nos', quantity: 6, hsn_sac: '8504' },
+          { sr_no: 2, description: 'Solar Mounting Structure', unit: 'Sets', quantity: 10 },
+        ],
+      };
+
+      const corrStep: ProjectStep = {
+        id: 801,
+        project_id: 42,
+        step_number: 2,
+        step_name: 'Corrigendum',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_03_CORRIGENDUM',
+        data: latestCorrigendum,
+      };
+      const { comp } = createBidDocEoiComp([eoiStep, corrStep]);
+      comp.formApiService = {
+        getLatestEntry: vi.fn().mockReturnValue(of(eoiStep)),
+        getLatestCorrigendum: vi.fn().mockReturnValue(of(latestCorrigendum)),
+      };
+
+      comp.loadForBidDocumentEoi(false);
+
+      expect(comp.formApiService.getLatestCorrigendum).toHaveBeenCalledTimes(1);
+      expect(comp.formApiService.getLatestEntry).toHaveBeenCalledTimes(1);
+      expect(comp.tableFormArray().length).toBe(2);
+      expect(comp.tableFormArray().at(0).get('description')?.value).toBe('Solar Inverter 50kW');
+      expect(comp.tableFormArray().at(0).get('quantity')?.value).toBe(6);
+      expect(comp.tableFormArray().at(0).get('hsn_sac')?.value).toBe('8504');
+      expect(comp.tableFormArray().at(1).get('description')?.value).toBe('Solar Mounting Structure');
+      expect(comp.tableFormArray().at(1).get('quantity')?.value).toBe(10);
+      expect(comp.bidDocEoiLinkedTenderStep()).toEqual(eoiStep);
+      expect(comp.bidDocEoiLinkedCorrigendum()).toEqual(latestCorrigendum);
     });
   });
 });
