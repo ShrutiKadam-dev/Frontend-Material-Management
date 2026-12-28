@@ -7886,6 +7886,201 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       );
     });
   });
+
+  describe('FORM_39_BID_DOC_EOI auto-fetch from EOI and Corrigendum', () => {
+    const createBidDocEoiComp = (existingSteps: ProjectStep[] = []) => {
+      const comp = Object.create(StepFormDialog.prototype);
+      const fg = new FormGroup({
+        eoi_title: new FormControl(''),
+        eoi_no: new FormControl(''),
+        eoi_date: new FormControl<Date | null>(null),
+        total_no_corrigendum_issued: new FormControl<number | null>(null),
+        eoi_closing_date_time: new FormControl<Date | null>(null),
+        eoi_opening_date_time: new FormControl<Date | null>(null),
+        bid_submission_date: new FormControl<Date | null>(null),
+      });
+      comp.formGroup = signal(fg);
+      comp.formVersion = signal(0);
+      comp.fetchingBidDocEoi = signal(false);
+      comp.bidDocEoiLinkedTenderStep = signal(null);
+      comp.bidDocEoiLinkedCorrigendum = signal(null);
+      comp.existingSteps = signal(existingSteps);
+      comp.projectId = signal(42);
+      comp.resolvedDef = signal(getFormDefinition('FORM_39_BID_DOC_EOI'));
+      comp.messageService = { add: vi.fn() };
+      comp.cdr = { markForCheck: vi.fn() };
+      return { comp, fg };
+    };
+
+    it('should fetch all 6 fields from latest EOI when no Corrigendum exists', () => {
+      const eoiStep: ProjectStep = {
+        id: 701,
+        project_id: 42,
+        step_number: 1,
+        step_name: 'Expression of Interest (EOI)',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_07_EOI',
+        data: {
+          eoi_title: 'Solar Microgrid EOI',
+          eoi_no: 'EOI-2026-001',
+          eoi_date: '2026-12-01',
+          eoi_closing_date_time: '2026-12-20T17:00',
+          eoi_opening_date_time: '2026-12-21T11:00',
+        },
+      };
+
+      const { comp, fg } = createBidDocEoiComp([eoiStep]);
+      comp.formApiService = {
+        getLatestEntry: vi.fn().mockReturnValue(of(eoiStep)),
+        getLatestCorrigendum: vi.fn().mockReturnValue(of(null)),
+      };
+
+      comp.loadForBidDocumentEoi(true);
+
+      expect(fg.get('eoi_title')?.value).toBe('Solar Microgrid EOI');
+      expect(fg.get('eoi_no')?.value).toBe('EOI-2026-001');
+      expect(fg.get('eoi_date')?.value).toBeInstanceOf(Date);
+      expect(fg.get('eoi_closing_date_time')?.value).toBeInstanceOf(Date);
+      expect(fg.get('eoi_opening_date_time')?.value).toBeInstanceOf(Date);
+      expect(fg.get('total_no_corrigendum_issued')?.value).toBe(0);
+      expect(comp.bidDocEoiLinkedTenderStep()).toEqual(eoiStep);
+      expect(comp.bidDocEoiLinkedCorrigendum()).toBeNull();
+      expect(comp.messageService.add).toHaveBeenCalledWith(
+        expect.objectContaining({ severity: 'success' }),
+      );
+    });
+
+    it('should override title, no., and closing/opening dates from Corrigendum and count corrigendums while preserving EOI Date from EOI', () => {
+      const eoiStep: ProjectStep = {
+        id: 701,
+        project_id: 42,
+        step_number: 1,
+        step_name: 'Expression of Interest (EOI)',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_07_EOI',
+        data: {
+          eoi_title: 'Solar Microgrid EOI',
+          eoi_no: 'EOI-2026-001',
+          eoi_date: '2026-12-01',
+          eoi_closing_date_time: '2026-12-20T17:00',
+          eoi_opening_date_time: '2026-12-21T11:00',
+        },
+      };
+      const corrStep1: ProjectStep = {
+        id: 801,
+        project_id: 42,
+        step_number: 2,
+        step_name: 'Corrigendum',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_03_CORRIGENDUM',
+        data: { corrigendum_no: '1' },
+      };
+      const corrStep2: ProjectStep = {
+        id: 802,
+        project_id: 42,
+        step_number: 3,
+        step_name: 'Corrigendum',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_03_CORRIGENDUM',
+        data: { corrigendum_no: '2' },
+      };
+      const latestCorrigendum = {
+        corrigendum_no: '2',
+        against_ref_no: 'EOI-2026-001-REV',
+        ref_title: 'Solar Microgrid EOI (Rev)',
+        issue_date: '2026-12-10',
+        items: [
+          {
+            sr_no: 1,
+            as_per_tender_doc: 'CLOSING DATE & TIME: 2026-12-20T17:00',
+            as_per_corrigendum: 'CLOSING DATE & TIME: 2026-12-28T16:30',
+          },
+          {
+            sr_no: 2,
+            as_per_tender_doc: 'OPENING DATE & TIME: 2026-12-21T11:00',
+            as_per_corrigendum: 'OPENING DATE & TIME: 2026-12-29T10:30',
+          },
+        ],
+      };
+
+      const { comp, fg } = createBidDocEoiComp([eoiStep, corrStep1, corrStep2]);
+      comp.formApiService = {
+        getLatestEntry: vi.fn().mockReturnValue(of(eoiStep)),
+        getLatestCorrigendum: vi.fn().mockReturnValue(of(latestCorrigendum)),
+      };
+
+      comp.loadForBidDocumentEoi(false);
+
+      expect(fg.get('eoi_title')?.value).toBe('Solar Microgrid EOI (Rev)');
+      expect(fg.get('eoi_no')?.value).toBe('EOI-2026-001-REV');
+      expect((fg.get('eoi_date')?.value as Date).getDate()).toBe(1);
+      expect((fg.get('eoi_closing_date_time')?.value as Date).getDate()).toBe(28);
+      expect((fg.get('eoi_opening_date_time')?.value as Date).getDate()).toBe(29);
+      expect(fg.get('total_no_corrigendum_issued')?.value).toBe(2);
+      expect(comp.bidDocEoiLinkedTenderStep()).toEqual(eoiStep);
+      expect(comp.bidDocEoiLinkedCorrigendum()).toEqual(latestCorrigendum);
+    });
+
+    it('should fall back to in-memory EOI step when API returns null', () => {
+      const eoiStep: ProjectStep = {
+        id: 701,
+        project_id: 42,
+        step_number: 1,
+        step_name: 'Expression of Interest (EOI)',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_07_EOI',
+        data: {
+          eoi_title: 'In-Memory EOI',
+          eoi_no: 'EOI-MEM-01',
+          eoi_date: '2026-12-05',
+          eoi_closing_date_time: '2026-12-22T15:00',
+          eoi_opening_date_time: '2026-12-23T12:00',
+        },
+      };
+
+      const { comp, fg } = createBidDocEoiComp([eoiStep]);
+      comp.formApiService = {
+        getLatestEntry: vi.fn().mockReturnValue(of(null)),
+        getLatestCorrigendum: vi.fn().mockReturnValue(of(null)),
+      };
+
+      comp.loadForBidDocumentEoi(false);
+
+      expect(fg.get('eoi_title')?.value).toBe('In-Memory EOI');
+      expect(fg.get('eoi_no')?.value).toBe('EOI-MEM-01');
+      expect(fg.get('total_no_corrigendum_issued')?.value).toBe(0);
+    });
+
+    it('should warn when neither EOI nor Corrigendum exists', () => {
+      const { comp, fg } = createBidDocEoiComp([]);
+      comp.formApiService = {
+        getLatestEntry: vi.fn().mockReturnValue(of(null)),
+        getLatestCorrigendum: vi.fn().mockReturnValue(of(null)),
+      };
+
+      comp.loadForBidDocumentEoi(true);
+
+      expect(fg.get('eoi_title')?.value).toBe('');
+      expect(comp.messageService.add).toHaveBeenCalledWith(
+        expect.objectContaining({ severity: 'warn', summary: 'Source Not Found' }),
+      );
+    });
+  });
 });
 
 

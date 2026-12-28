@@ -521,6 +521,27 @@ export class StepFormDialog {
     if (hasCorr) return 'Fetch from Corrigendum';
     return 'Fetch from E-Tender';
   });
+  readonly isBidDocumentEoi = computed(() => {
+    const def = this.resolvedDef();
+    return resolveStepFormCode({ form_code: def?.formCode, step_name: def?.name }) === 'FORM_39_BID_DOC_EOI';
+  });
+  readonly bidDocEoiLinkedTenderStep = signal<ProjectStep | null>(null);
+  readonly bidDocEoiLinkedCorrigendum = signal<Record<string, unknown> | null>(null);
+  readonly fetchingBidDocEoi = signal<boolean>(false);
+  readonly bidDocEoiSourceLabel = computed(() => {
+    const hasTender = Boolean(this.bidDocEoiLinkedTenderStep());
+    const hasCorr = Boolean(this.bidDocEoiLinkedCorrigendum());
+    if (hasTender && hasCorr) return 'EOI and Corrigendum';
+    if (hasCorr) return 'Corrigendum';
+    return 'EOI';
+  });
+  readonly bidDocEoiFetchButtonLabel = computed(() => {
+    const hasTender = Boolean(this.bidDocEoiLinkedTenderStep());
+    const hasCorr = Boolean(this.bidDocEoiLinkedCorrigendum());
+    if (hasTender && hasCorr) return 'Fetch from EOI & Corrigendum';
+    if (hasCorr) return 'Fetch from Corrigendum';
+    return 'Fetch from EOI';
+  });
   readonly poLinkedStep = signal<ProjectStep | null>(null);
   readonly fetchingPoData = signal<boolean>(false);
   readonly isCorrigendum = computed(() => this.resolvedDef()?.formCode === 'FORM_03_CORRIGENDUM');
@@ -3735,6 +3756,227 @@ export class StepFormDialog {
     }
   }
 
+  // ── Bid Document - EOI Auto-Patching (EOI + Corrigendum) ─────────────
+  private getAvailableEoiStep(): ProjectStep | null {
+    const inMemory = typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
+    if (!Array.isArray(inMemory) || inMemory.length === 0) return null;
+    const candidates = inMemory.filter((s) => resolveStepFormCode(s) === 'FORM_07_EOI');
+    if (candidates.length === 0) return null;
+    return candidates[candidates.length - 1];
+  }
+
+  private hasEoiDetails(step: ProjectStep | null | undefined): boolean {
+    if (!step) return false;
+    const { merged } = this.unwrapStepRecord(step);
+    return Boolean(
+      merged['eoi_title'] ||
+      merged['title'] ||
+      merged['eoi_no'] ||
+      merged['eoi_date'] ||
+      merged['eoi_closing_date_time'] ||
+      merged['closing_date_time'] ||
+      merged['eoi_opening_date_time'] ||
+      merged['opening_date_time'],
+    );
+  }
+
+  loadForBidDocumentEoi(showNotification = true): void {
+    if (typeof this.fetchingBidDocEoi === 'function' && this.fetchingBidDocEoi()) return;
+    const pId = typeof this.projectId === 'function' ? this.projectId() : (this.projectId as unknown as number);
+    if (!pId) return;
+
+    const availableEoi = this.getAvailableEoiStep();
+    const availableCorr = this.getAvailableLatestCorrigendumStep();
+    const eoiDef = getFormDefinition('FORM_07_EOI');
+    const hasFormApi = Boolean(
+      this.formApiService &&
+        (typeof this.formApiService.getLatestEntry === 'function' ||
+          typeof this.formApiService.getLatestCorrigendum === 'function'),
+    );
+
+    if (!hasFormApi) {
+      this.applySourcesToBidDocEoi(
+        availableEoi && this.hasEoiDetails(availableEoi) ? availableEoi : null,
+        availableCorr,
+        showNotification,
+      );
+      return;
+    }
+
+    const eoi$: Observable<ProjectStep | null> =
+      eoiDef && typeof this.formApiService.getLatestEntry === 'function'
+        ? this.formApiService.getLatestEntry(eoiDef, pId).pipe(catchError(() => of(null)))
+        : of(null);
+
+    const corrigendum$: Observable<Record<string, unknown> | null> =
+      typeof this.formApiService.getLatestCorrigendum === 'function'
+        ? this.formApiService.getLatestCorrigendum(pId).pipe(catchError(() => of(null)))
+        : of(null);
+
+    this.fetchingBidDocEoi?.set?.(true);
+
+    forkJoin({ eoi: eoi$, corrigendum: corrigendum$ })
+      .pipe(finalize(() => this.fetchingBidDocEoi?.set?.(false)))
+      .subscribe({
+        next: ({ eoi, corrigendum }) => {
+          const eoiCandidate =
+            eoi && this.hasEoiDetails(eoi)
+              ? eoi
+              : availableEoi && this.hasEoiDetails(availableEoi)
+                ? availableEoi
+                : null;
+          const unwrappedCorr = unwrapLatestApiRecord(corrigendum) || availableCorr;
+          this.applySourcesToBidDocEoi(eoiCandidate, unwrappedCorr, showNotification);
+        },
+        error: () => {
+          this.applySourcesToBidDocEoi(
+            availableEoi && this.hasEoiDetails(availableEoi) ? availableEoi : null,
+            availableCorr,
+            showNotification,
+          );
+        },
+      });
+  }
+
+  private applySourcesToBidDocEoi(
+    eoiStep: ProjectStep | null,
+    corrigendum: Record<string, unknown> | null,
+    showNotification: boolean,
+  ): void {
+    const eData = eoiStep ? this.unwrapStepRecord(eoiStep).merged : {};
+    const cData = corrigendum ? this.unwrapStepRecord(corrigendum).merged : {};
+    const rawCorrItems = Array.isArray(cData['items'])
+      ? (cData['items'] as Array<Record<string, unknown>>)
+      : [];
+
+    const row1 = rawCorrItems.find((r) => Number(r?.['sr_no']) === 1);
+    const row2 = rawCorrItems.find((r) => Number(r?.['sr_no']) === 2);
+
+    const eoiTitle = String(
+      cData['ref_title'] ||
+      cData['eoi_title'] ||
+      cData['tender_title'] ||
+      eData['eoi_title'] ||
+      eData['title'] ||
+      '',
+    ).trim();
+    const eoiNo = String(
+      cData['against_ref_no'] ||
+      cData['eoi_no'] ||
+      cData['tender_no'] ||
+      eData['eoi_no'] ||
+      '',
+    ).trim();
+    const rawEoiDate =
+      eData['eoi_date'] ||
+      eData['issue_date'] ||
+      cData['eoi_date'] ||
+      cData['ref_issue_date'] ||
+      cData['tender_issue_date'];
+
+    const corrClosingStr = this.extractDateFromSpecRow(
+      row1,
+      /^CLOSING\s*DATE\s*(?:&|AND)?\s*TIME\s*:?\s*/i,
+    );
+    const rawClosing =
+      cData['eoi_closing_date_time'] ||
+      cData['closing_date_time'] ||
+      corrClosingStr ||
+      eData['eoi_closing_date_time'] ||
+      eData['closing_date_time'];
+
+    const corrOpeningStr = this.extractDateFromSpecRow(
+      row2,
+      /^OPENING\s*DATE\s*(?:&|AND)?\s*TIME\s*:?\s*/i,
+    );
+    const rawOpening =
+      cData['eoi_opening_date_time'] ||
+      cData['opening_date_time'] ||
+      corrOpeningStr ||
+      eData['eoi_opening_date_time'] ||
+      eData['opening_date_time'];
+
+    const inMemoryCorrCount = this.getAvailableCorrigendumStepCount();
+    const corrigendumIssuedCount = corrigendum
+      ? Math.max(inMemoryCorrCount, 1)
+      : inMemoryCorrCount;
+
+    const hasAnySource = Boolean(eoiStep || corrigendum);
+    this.bidDocEoiLinkedTenderStep?.set?.(eoiStep);
+    this.bidDocEoiLinkedCorrigendum?.set?.(corrigendum);
+
+    const fg = this.formGroup();
+    if (fg && hasAnySource) {
+      const patchPayload: Record<string, unknown> = {};
+      if (eoiTitle && fg.get('eoi_title')) {
+        patchPayload['eoi_title'] = eoiTitle;
+      }
+      if (eoiNo && fg.get('eoi_no')) {
+        patchPayload['eoi_no'] = eoiNo;
+      }
+      if (rawEoiDate && fg.get('eoi_date')) {
+        const parsedDate = parseLocalDate(rawEoiDate as string | Date);
+        if (parsedDate) patchPayload['eoi_date'] = parsedDate;
+      }
+      if (rawClosing && fg.get('eoi_closing_date_time')) {
+        const parsedClosing = parseLocalDateTime(rawClosing as string | Date);
+        if (parsedClosing) patchPayload['eoi_closing_date_time'] = parsedClosing;
+      }
+      if (rawOpening && fg.get('eoi_opening_date_time')) {
+        const parsedOpening = parseLocalDateTime(rawOpening as string | Date);
+        if (parsedOpening) patchPayload['eoi_opening_date_time'] = parsedOpening;
+      }
+      if (fg.get('total_no_corrigendum_issued')) {
+        patchPayload['total_no_corrigendum_issued'] = corrigendumIssuedCount;
+      }
+
+      if (Object.keys(patchPayload).length > 0) {
+        fg.patchValue(patchPayload);
+        fg.markAsDirty();
+        this.formVersion.update((v) => v + 1);
+      }
+    }
+
+    this.cdr?.markForCheck?.();
+
+    if (showNotification) {
+      if (hasAnySource) {
+        const sourceText =
+          eoiStep && corrigendum
+            ? 'EOI and Corrigendum'
+            : corrigendum
+              ? 'Corrigendum'
+              : 'EOI';
+        this.messageService?.add({
+          severity: 'success',
+          summary: 'Details Loaded',
+          detail: `EOI details fetched from latest ${sourceText}.`,
+        });
+      } else {
+        this.messageService?.add({
+          severity: 'warn',
+          summary: 'Source Not Found',
+          detail: 'No latest EOI or Corrigendum found for this project.',
+        });
+      }
+    }
+  }
+
+  resolveLinkedStepsForBidDocEoi(): void {
+    if (!this.bidDocEoiLinkedTenderStep()) {
+      const eoi = this.getAvailableEoiStep();
+      if (eoi) {
+        this.bidDocEoiLinkedTenderStep.set(eoi);
+      }
+    }
+    if (!this.bidDocEoiLinkedCorrigendum()) {
+      const corr = this.getAvailableLatestCorrigendumStep();
+      if (corr) {
+        this.bidDocEoiLinkedCorrigendum.set(corr);
+      }
+    }
+  }
+
   // ── Purchase Order Auto-Patching (Bid Doc LTE / STE) ─────────────────
   isBidDocSteStep(s: ProjectStep | null | undefined): boolean {
     return resolveStepFormCode(s) === 'FORM_34_BID_DOC_STE';
@@ -6647,6 +6889,9 @@ export class StepFormDialog {
           this.fetchingBidDocETender?.set?.(false);
           this.bidDocETenderLinkedTenderStep?.set?.(null);
           this.bidDocETenderLinkedCorrigendum?.set?.(null);
+          this.fetchingBidDocEoi?.set?.(false);
+          this.bidDocEoiLinkedTenderStep?.set?.(null);
+          this.bidDocEoiLinkedCorrigendum?.set?.(null);
           this.fetchingPoData?.set?.(false);
           this.poLinkedStep?.set?.(null);
         });
@@ -6709,6 +6954,9 @@ export class StepFormDialog {
     this.fetchingBidDocETender?.set?.(false);
     this.bidDocETenderLinkedTenderStep?.set?.(null);
     this.bidDocETenderLinkedCorrigendum?.set?.(null);
+    this.fetchingBidDocEoi?.set?.(false);
+    this.bidDocEoiLinkedTenderStep?.set?.(null);
+    this.bidDocEoiLinkedCorrigendum?.set?.(null);
     this.fetchingPoData?.set?.(false);
     this.poLinkedStep?.set?.(null);
 
@@ -6903,6 +7151,30 @@ export class StepFormDialog {
         }
       }
 
+      if (def!.formCode === 'FORM_39_BID_DOC_EOI') {
+        const hasTitle = Boolean(savedData['eoi_title'] && String(savedData['eoi_title']).trim());
+        const hasNo = Boolean(savedData['eoi_no'] && String(savedData['eoi_no']).trim());
+        const hasEoiDate = Boolean(savedData['eoi_date']);
+        const hasClosing = Boolean(savedData['eoi_closing_date_time']);
+        const hasOpening = Boolean(savedData['eoi_opening_date_time']);
+        const hasCorrCount =
+          savedData['total_no_corrigendum_issued'] !== undefined &&
+          savedData['total_no_corrigendum_issued'] !== null &&
+          savedData['total_no_corrigendum_issued'] !== '';
+        if (
+          !hasTitle ||
+          !hasNo ||
+          !hasEoiDate ||
+          !hasClosing ||
+          !hasOpening ||
+          !hasCorrCount
+        ) {
+          this.loadForBidDocumentEoi(false);
+        } else {
+          this.resolveLinkedStepsForBidDocEoi();
+        }
+      }
+
       if (
         def!.formCode === 'FORM_14_PURCHASE_ORDER' ||
         (def!.name.toLowerCase().includes('purchase order') || def!.name.toLowerCase().startsWith('po '))
@@ -6974,6 +7246,9 @@ export class StepFormDialog {
       }
       if (defInput.formCode === 'FORM_41_BID_DOC_E_TENDER') {
         this.loadForBidDocumentETender(false);
+      }
+      if (defInput.formCode === 'FORM_39_BID_DOC_EOI') {
+        this.loadForBidDocumentEoi(false);
       }
       if (
         defInput.formCode === 'FORM_14_PURCHASE_ORDER' ||
