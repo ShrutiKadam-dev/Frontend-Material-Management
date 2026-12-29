@@ -437,7 +437,7 @@ describe('form.utils', () => {
       expect(target['total_net_amount']).toBe(1000);
       expect(target['total_gross_amount']).toBe(1180);
       expect(target['gst_amount']).toBe(180);
-      expect(target['total_amount']).toBe(1180);
+      expect(target['total_amount']).toBeUndefined();
     });
   });
 });

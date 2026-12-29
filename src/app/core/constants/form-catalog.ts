@@ -565,6 +565,7 @@ export const FORM_CATALOG: FormDefinition[] = [
       { key: 'quotation_date', label: 'Quotation Date', type: 'date', colSpan: 1 },
       { key: 'quotation_value', label: 'Quotation Value', type: 'currency', hasCurrencySelect: true, colSpan: 2 },
       { key: 'quotation_validity', label: 'Quotation Validity (Days)', type: 'number', suffix: 'days', placeholder: 'e.g. 30, 60, 90', colSpan: 2 },
+      { key: 'gst_pct', label: 'GST (%)', type: 'number', suffix: '%', colSpan: 2 },
     ],
     tableConfig: {
       title: 'Quoted Materials & Pricing',

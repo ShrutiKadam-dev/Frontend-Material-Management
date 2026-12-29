@@ -471,12 +471,10 @@ export function applyCurrencyAndTotalsToPayload(
     if (options.hasGst) {
       target['total_gross_amount'] = options.grossAmount;
       target['gst_amount'] = options.gstAmount;
-      target['total_amount'] = options.grossAmount;
     } else if (def.formCode === 'FORM_10_COST_SHEET') {
       target['total_amount_eur'] = options.netAmount;
     } else {
       target['total_gross_amount'] = options.netAmount;
-      target['total_amount'] = options.netAmount;
     }
   }
 }

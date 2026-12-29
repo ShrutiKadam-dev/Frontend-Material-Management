@@ -49,7 +49,6 @@ function applyAutoCalculatedTableTotals(
   target: Record<string, unknown>,
   items: Array<Record<string, unknown>>,
   formDef: FormDefinition,
-  includeTotalAmountFallback: boolean,
 ): void {
   if (!formDef.tableConfig?.autoCalculateTotal || isNonCurrencyTableTotal(formDef.tableConfig)) {
     return;
@@ -88,9 +87,6 @@ function applyAutoCalculatedTableTotals(
         isNaN(Number(target['gst_amount'])))
     ) {
       target['gst_amount'] = totals.gst_amount;
-    }
-    if (includeTotalAmountFallback && target['total_amount'] === undefined) {
-      target['total_amount'] = totals.has_gst ? totals.total_gross_amount : netTotal;
     }
   } else {
     if (target['total_amount_eur'] === undefined || target['total_amount_eur'] === null || target['total_amount_eur'] === 0) {
@@ -179,7 +175,7 @@ export function normalizeBackendEntityToStep(
   }
 
   // Calculate total_net_amount and total_gross_amount for monetary tables with autoCalculateTotal
-  applyAutoCalculatedTableTotals(combinedData, normalizedTableItems, formDef, false);
+  applyAutoCalculatedTableTotals(combinedData, normalizedTableItems, formDef);
 
   const rawStepNumber = item['step_number'] ?? item['step_order'];
   const stepNumber =
@@ -399,7 +395,7 @@ export class FormApiService {
       };
     }
 
-    applyAutoCalculatedTableTotals(bodyPayload, cleanedItems, formDef, true);
+    applyAutoCalculatedTableTotals(bodyPayload, cleanedItems, formDef);
 
     const sanitizedBody = sanitizePayloadDates(bodyPayload, formDef.fields, formDef.tableConfig?.columns);
     const formData = new FormData();

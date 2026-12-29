@@ -812,7 +812,6 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
           total_net_amount: 30000,
           gst_amount: 5400,
           total_gross_amount: 35400,
-          total_amount: 35400,
         }),
         [],
       );
@@ -864,7 +863,6 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
         expect.objectContaining({
           total_net_amount: 5000,
           total_gross_amount: 5000,
-          total_amount: 5000,
         }),
         [],
       );

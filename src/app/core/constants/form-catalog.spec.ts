@@ -905,6 +905,17 @@ describe('FORM_CATALOG Extended Forms (26, 29, 30, 31, 32, 33, 34, 35, 36, 37, 3
         expect(rfqForms[2].formCode).toBe('FORM_10_COST_SHEET');
         expect(rfqForms[3].formCode).toBe('FORM_12_CUSTOMER_QUOTATION');
       });
+
+      it('should configure GST (%) field on Quotation to Customer for automatic GST table totals', () => {
+        const def = getFormDefinition('FORM_12_CUSTOMER_QUOTATION')!;
+        expect(def).toBeDefined();
+        const gstField = def.fields.find((f) => f.key === 'gst_pct');
+        expect(gstField).toBeDefined();
+        expect(gstField?.label).toBe('GST (%)');
+        expect(gstField?.type).toBe('number');
+        expect(gstField?.suffix).toBe('%');
+        expect(def.tableConfig?.autoCalculateTotal).toBe(true);
+      });
     });
 
     describe('Tab D: LOGISTICS & SHIPPING (8 forms in order)', () => {

@@ -33,7 +33,6 @@ export interface BidSubmission {
   gst_amount?: number;
   total_net_amount?: number;
   total_gross_amount?: number;
-  total_amount?: number;
   status?: string;
   remark?: string;
   remarks?: Array<{ remark: string }> | string[];
@@ -64,7 +63,6 @@ export interface BidSubmissionCreateInput {
   gst_amount?: number;
   total_net_amount?: number;
   total_gross_amount?: number;
-  total_amount?: number;
   remark?: string;
   remarks?: Array<{ remark: string }> | string[];
   items: BidSubmissionItem[];

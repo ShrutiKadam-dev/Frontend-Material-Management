@@ -21,6 +21,8 @@ export interface CustomerQuotation {
   quotation_date: string;
   quotation_value: string;
   currency?: string;
+  gst_pct?: number;
+  gst_amount?: number;
   total_net_amount?: number;
   total_gross_amount?: number;
   quotation_validity: string;
@@ -43,6 +45,8 @@ export interface CustomerQuotationCreateInput {
   quotation_date: string;
   quotation_value: string;
   currency?: string;
+  gst_pct?: number;
+  gst_amount?: number;
   total_net_amount?: number;
   total_gross_amount?: number;
   quotation_validity: string;
