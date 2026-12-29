@@ -297,7 +297,6 @@ const BID_DOCUMENT_COMMON_CODES = new Set([
   'FORM_34_BID_DOC_STE',
   'FORM_36_BID_DOC_ICB',
   'FORM_38_BID_DOC_GTE',
-  'FORM_39_BID_DOC_EOI',
   'FORM_41_BID_DOC_E_TENDER',
 ]);
 
@@ -1114,6 +1113,26 @@ function buildRowFieldsForStep(
     return buildTenderScheduleFields(code, data, tenderConfig, amendments, allTenderStepCount);
   }
 
+  if (code === 'FORM_39_BID_DOC_EOI') {
+    const amended = getAmendedSummaryValues(code, data, amendments, allTenderStepCount);
+    return [
+      makeField('eoi_date', 'EOI Date', formatSummaryDateOnly(data['eoi_date'])),
+      applyAmendment(
+        makeField(
+          'eoi_opening_date_time',
+          'EOI Opening Date and Time',
+          formatSummaryDateTime(data['eoi_opening_date_time']),
+        ),
+        amended.opening,
+      ),
+      makeField(
+        'bid_submission_date',
+        'Bid Submission Date',
+        formatSummaryDateOnly(data['bid_submission_date']),
+      ),
+    ];
+  }
+
   if (BID_DOCUMENT_COMMON_CODES.has(code)) {
     const amended = getAmendedSummaryValues(code, data, amendments, allTenderStepCount);
     const openingKey = code === 'FORM_39_BID_DOC_EOI' ? 'eoi_opening_date_time' : 'opening_date_time';
@@ -1206,6 +1225,69 @@ function buildRowFieldsForStep(
           isCurrency: true,
           note: total.note,
         }),
+      ];
+    }
+
+    case 'FORM_10_COST_SHEET': {
+      const out = (data['output'] && typeof data['output'] === 'object'
+        ? data['output']
+        : {}) as Record<string, unknown>;
+      const ct = (out['columnTotals'] && typeof out['columnTotals'] === 'object'
+        ? out['columnTotals']
+        : {}) as Record<string, unknown>;
+      const gp = (
+        data['globalParams'] && typeof data['globalParams'] === 'object'
+          ? data['globalParams']
+          : out['globalParams'] && typeof out['globalParams'] === 'object'
+            ? out['globalParams']
+            : {}
+      ) as Record<string, unknown>;
+
+      const totalInclGst = parseNumericAmount(
+        data['grandTotalInclGst'] ??
+          out['grandTotalInclGst'] ??
+          ct['sellingPriceInclGst'] ??
+          data['grand_total_incl_gst'],
+      );
+      const gstPct = parseNumericAmount(data['gst_pct'] ?? gp['gstRate']);
+
+      const marginAmount = parseNumericAmount(
+        data['margin_amount'] ?? ct['marginInr'] ?? data['marginInr'],
+      );
+      const marginPct = parseNumericAmount(data['margin_pct'] ?? gp['marginRate']);
+
+      const totalExclGst = parseNumericAmount(
+        data['totalSellingPriceExclGst'] ??
+          out['totalSellingPriceExclGst'] ??
+          ct['sellingPriceExclGst'] ??
+          data['selling_price_excl_gst'],
+      );
+
+      return [
+        makeField(
+          'grand_total_incl_gst',
+          'Total Amount (Including GST)',
+          totalInclGst !== null ? formatNumericCurrency(totalInclGst, 'INR') : null,
+          {
+            isCurrency: true,
+            note: gstPct !== null && gstPct > 0 ? `Incl. ${gstPct}% GST` : undefined,
+          },
+        ),
+        makeField(
+          'margin_amount',
+          'Profit Margin',
+          marginAmount !== null ? formatNumericCurrency(marginAmount, 'INR') : null,
+          {
+            isCurrency: true,
+            note: marginPct !== null && marginPct >= 0 ? `${marginPct}%` : undefined,
+          },
+        ),
+        makeField(
+          'total_cost_without_gst',
+          'Total Cost Without GST',
+          totalExclGst !== null ? formatNumericCurrency(totalExclGst, 'INR') : null,
+          { isCurrency: true },
+        ),
       ];
     }
 

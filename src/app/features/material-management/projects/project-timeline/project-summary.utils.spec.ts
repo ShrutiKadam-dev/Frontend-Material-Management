@@ -421,4 +421,74 @@ describe('buildProjectSummaryRows', () => {
     expect(bidValidityField?.value).toBe('26 Mar 2026');
     expect(bidValidityField?.note).toBe('60 days');
   });
+
+  it('builds Cost Sheet Key Information with Total Amount (Including GST), Profit Margin, and Total Cost Without GST', () => {
+    const costSheet = makeStep({
+      id: 21,
+      form_code: 'FORM_10_COST_SHEET',
+      step_name: 'Cost Sheet',
+      data: {
+        grandTotalInclGst: 146974372.3546437,
+        gst_pct: 18,
+        margin_amount: 16246246.022989357,
+        margin_pct: 15,
+        totalSellingPriceExclGst: 124554552.8429184,
+        cumulativeProjectCostInr: 126918798.71589549,
+        globalParams: {
+          gstRate: 18,
+          marginRate: 15,
+        },
+        output: {
+          columnTotals: {
+            marginInr: 16246246.022989357,
+            sellingPriceExclGst: 124554552.8429184,
+            sellingPriceInclGst: 146974372.3546437,
+            totalCostInr: 126918798.71589549,
+          },
+          grandTotalInclGst: 146974372.3546437,
+          totalSellingPriceExclGst: 124554552.8429184,
+        },
+      },
+    });
+
+    const rows = buildProjectSummaryRows([costSheet]);
+    expect(rows.length).toBe(1);
+    expect(rows[0].fields.map((f) => f.label)).toEqual([
+      'Total Amount (Including GST)',
+      'Profit Margin',
+      'Total Cost Without GST',
+    ]);
+    expect(rows[0].fields[0].value).toBe('₹14,69,74,372.35');
+    expect(rows[0].fields[0].note).toBe('Incl. 18% GST');
+    expect(rows[0].fields[1].value).toBe('₹1,62,46,246.02');
+    expect(rows[0].fields[1].note).toBe('15%');
+    expect(rows[0].fields[2].value).toBe('₹12,45,54,552.84');
+  });
+
+  it('builds Bid Document - EOI Key Information with EOI Date, EOI Opening Date and Time, and Bid Submission Date', () => {
+    const eoiBid = makeStep({
+      id: 3,
+      form_code: 'FORM_39_BID_DOC_EOI',
+      step_name: 'Bid Document - EOI',
+      data: {
+        eoi_no: 'EOI-2026-01',
+        eoi_date: '2026-03-01',
+        eoi_opening_date_time: '2026-03-15T14:30',
+        bid_submission_date: '2026-03-14',
+      },
+    });
+
+    const rows = buildProjectSummaryRows([eoiBid]);
+    expect(rows.length).toBe(1);
+    expect(rows[0].fields.map((f) => f.label)).toEqual([
+      'EOI Date',
+      'EOI Opening Date and Time',
+      'Bid Submission Date',
+    ]);
+    expect(rows[0].fields.map((f) => f.value)).toEqual([
+      '1 Mar 2026',
+      '15 Mar 2026, 2:30 PM',
+      '14 Mar 2026',
+    ]);
+  });
 });
