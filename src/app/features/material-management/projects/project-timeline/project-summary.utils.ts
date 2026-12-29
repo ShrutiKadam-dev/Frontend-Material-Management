@@ -1257,10 +1257,10 @@ function buildRowFieldsForStep(
       const marginPct = parseNumericAmount(data['margin_pct'] ?? gp['marginRate']);
 
       const totalExclGst = parseNumericAmount(
-        data['totalSellingPriceExclGst'] ??
-          out['totalSellingPriceExclGst'] ??
-          ct['sellingPriceExclGst'] ??
-          data['selling_price_excl_gst'],
+        ct['lessIgstInr'] ??
+          data['lessIgstInr'] ??
+          out['lessIgstInr'] ??
+          data['less_igst_inr'],
       );
 
       return [

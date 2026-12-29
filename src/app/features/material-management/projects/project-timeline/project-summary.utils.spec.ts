@@ -440,6 +440,7 @@ describe('buildProjectSummaryRows', () => {
         },
         output: {
           columnTotals: {
+            lessIgstInr: 108308306.81992905,
             marginInr: 16246246.022989357,
             sellingPriceExclGst: 124554552.8429184,
             sellingPriceInclGst: 146974372.3546437,
@@ -462,7 +463,7 @@ describe('buildProjectSummaryRows', () => {
     expect(rows[0].fields[0].note).toBe('Incl. 18% GST');
     expect(rows[0].fields[1].value).toBe('₹1,62,46,246.02');
     expect(rows[0].fields[1].note).toBe('15%');
-    expect(rows[0].fields[2].value).toBe('₹12,45,54,552.84');
+    expect(rows[0].fields[2].value).toBe('₹10,83,08,306.82');
   });
 
   it('builds Bid Document - EOI Key Information with EOI Date, EOI Opening Date and Time, and Bid Submission Date', () => {
