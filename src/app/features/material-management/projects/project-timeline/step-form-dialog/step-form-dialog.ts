@@ -89,6 +89,8 @@ import { ProjectService } from '../../../../../core/services/project';
 import { CustomerService } from '../../../../../core/services/customer';
 import { SupplierService } from '../../../../../core/services/supplier';
 import { SupplierQuotationService } from '../../../../../core/services/supplier-quotation';
+import { QuotationRequestService } from '../../../../../core/services/quotation-request';
+import { CustomerQueryService } from '../../../../../core/services/customer-query';
 import { PreQualificationBid } from '../../../../../core/models/pre-qualification-bid.model';
 import { PreQualificationBidService } from '../../../../../core/services/pre-qualification-bid';
 import { TechnoCommercialTenderService } from '../../../../../core/services/techno-commercial-tender';
@@ -295,6 +297,8 @@ export class StepFormDialog {
   private readonly customerService = inject(CustomerService, { optional: true });
   private readonly supplierService = inject(SupplierService, { optional: true });
   private readonly supplierQuotationService = inject(SupplierQuotationService, { optional: true });
+  private readonly quotationRequestService = inject(QuotationRequestService, { optional: true });
+  private readonly customerQueryService = inject(CustomerQueryService, { optional: true });
   private readonly preQualificationBidService = inject(PreQualificationBidService, { optional: true });
   private readonly technoCommercialTenderService = inject(TechnoCommercialTenderService, { optional: true });
   private readonly projectStepService = inject(ProjectStepService);
@@ -303,6 +307,9 @@ export class StepFormDialog {
   private readonly cdr = inject(ChangeDetectorRef);
 
   readonly fetchingSupplierQuotation = signal<boolean>(false);
+  readonly fetchingSupplierQuotationSource = signal<boolean>(false);
+  readonly supplierQuotationLinkedStep = signal<ProjectStep | null>(null);
+  readonly fetchingRfqSource = signal<boolean>(false);
   readonly fetchingNationalPqb = signal<boolean>(false);
   readonly pqbAutoPatched = signal<boolean>(false);
   readonly fetchingPreviousStep = signal<boolean>(false);
@@ -416,6 +423,8 @@ export class StepFormDialog {
   readonly formVersion = signal<number>(0);
 
   readonly isCostSheet = computed(() => this.resolvedDef()?.formCode === 'FORM_10_COST_SHEET');
+  readonly isSupplierQuotation = computed(() => this.resolvedDef()?.formCode === 'FORM_11_SUPPLIER_QUOTATION');
+  readonly isRfq = computed(() => this.resolvedDef()?.formCode === 'FORM_09_RFQ');
   readonly isPqbBidDocument = computed(() => this.resolvedDef()?.formCode === 'FORM_02_PQB_BID_DOCUMENT');
   readonly isLimitedTenderEnquiry = computed(() => this.resolvedDef()?.formCode === 'FORM_04_LTE');
   readonly isSingleTenderEnquiry = computed(() => {
@@ -921,6 +930,386 @@ export class StepFormDialog {
             detail: 'Could not fetch latest supplier quotation items for this project.',
           });
         }
+      },
+    });
+  }
+
+  // ── Quotation from Supplier (FORM_11_SUPPLIER_QUOTATION): Fetch Sr. No., Description & Quantity from RFQ or Query from Customer ──
+
+  getSupplierQuotationSourceStepName(step?: ProjectStep | null): string {
+    const target =
+      step ??
+      (typeof this.supplierQuotationLinkedStep === 'function'
+        ? this.supplierQuotationLinkedStep()
+        : null);
+    const code = target ? resolveStepFormCode(target) : null;
+    if (code === 'FORM_09_RFQ') return 'Request for Quotation (RFQ)';
+    if (code === 'FORM_08_CUSTOMER_QUERY') return 'Query from Customer';
+    return 'RFQ / Query from Customer';
+  }
+
+  readonly supplierQuotationSourceStepName = computed(() =>
+    this.getSupplierQuotationSourceStepName(),
+  );
+
+  readonly supplierQuotationFetchButtonLabel = computed(() => {
+    const linked = this.supplierQuotationLinkedStep();
+    const code = linked ? resolveStepFormCode(linked) : null;
+    if (code === 'FORM_09_RFQ') return 'Fetch from RFQ';
+    if (code === 'FORM_08_CUSTOMER_QUERY') return 'Fetch from Query from Customer';
+    return 'Fetch from RFQ / Customer Query';
+  });
+
+  extractRfqOrQueryItems(source: unknown): Array<Record<string, unknown>> {
+    if (!source || typeof source !== 'object') return [];
+
+    const rec = source as Record<string, unknown>;
+    let data: Record<string, unknown> = {};
+    if (typeof rec['data'] === 'string') {
+      try {
+        data = JSON.parse(rec['data']) as Record<string, unknown>;
+      } catch {
+        data = {};
+      }
+    } else if (rec['data'] && typeof rec['data'] === 'object') {
+      data = rec['data'] as Record<string, unknown>;
+    }
+
+    const unwrapped = unwrapLatestApiRecord(source) || {};
+    const rawItems = Array.isArray(data['items'])
+      ? (data['items'] as Array<Record<string, unknown>>)
+      : Array.isArray(rec['items'])
+        ? (rec['items'] as Array<Record<string, unknown>>)
+        : Array.isArray(unwrapped['items'])
+          ? (unwrapped['items'] as Array<Record<string, unknown>>)
+          : [];
+
+    return rawItems.filter((item) => {
+      if (!item || typeof item !== 'object') return false;
+      const desc = String(item['description'] ?? '').trim();
+      const rawQty = item['quantity'];
+      const hasQty = rawQty !== null && rawQty !== undefined && String(rawQty).trim() !== '';
+      return Boolean(desc) || hasQty;
+    });
+  }
+
+  private findLatestFilledStepByFormCode(formCode: string): ProjectStep | null {
+    const inMemory =
+      typeof this.existingSteps === 'function' ? this.existingSteps() : this.existingSteps;
+    if (!Array.isArray(inMemory) || inMemory.length === 0) return null;
+
+    const candidates = inMemory.filter(
+      (s) => resolveStepFormCode(s) === formCode && this.extractRfqOrQueryItems(s).length > 0,
+    );
+    if (candidates.length === 0) return null;
+
+    return candidates.sort((a, b) => {
+      const timeA = new Date(a.updated_at || a.created_at || 0).getTime();
+      const timeB = new Date(b.updated_at || b.created_at || 0).getTime();
+      if (timeA !== timeB) return timeB - timeA;
+      return (b.id ?? 0) - (a.id ?? 0);
+    })[0];
+  }
+
+  private pickLatestFilledApiRecord(
+    records: unknown,
+  ): Record<string, unknown> | null {
+    const list = Array.isArray(records)
+      ? (records as Array<Record<string, unknown>>)
+      : (() => {
+          const single = unwrapLatestApiRecord(records);
+          return single ? [single] : [];
+        })();
+
+    const filled = list.filter((rec) => this.extractRfqOrQueryItems(rec).length > 0);
+    if (filled.length === 0) return null;
+
+    return filled.sort((a, b) => {
+      const timeA = new Date(String(a['updated_at'] || a['created_at'] || 0)).getTime();
+      const timeB = new Date(String(b['updated_at'] || b['created_at'] || 0)).getTime();
+      if (timeA !== timeB) return timeB - timeA;
+      return Number(b['id'] ?? 0) - Number(a['id'] ?? 0);
+    })[0];
+  }
+
+  resolveLinkedStepForSupplierQuotation(): ProjectStep | null {
+    const rfqStep = this.findLatestFilledStepByFormCode('FORM_09_RFQ');
+    if (rfqStep) {
+      this.supplierQuotationLinkedStep?.set?.(rfqStep);
+      return rfqStep;
+    }
+
+    const queryStep = this.findLatestFilledStepByFormCode('FORM_08_CUSTOMER_QUERY');
+    if (queryStep) {
+      this.supplierQuotationLinkedStep?.set?.(queryStep);
+      return queryStep;
+    }
+
+    this.supplierQuotationLinkedStep?.set?.(null);
+    return null;
+  }
+
+  populateSupplierQuotationItemsTable(items: Array<Record<string, unknown>>): void {
+    const def = typeof this.resolvedDef === 'function' ? this.resolvedDef() : null;
+    if (!def || !def.tableConfig) return;
+
+    const rowsArray = new FormArray<FormGroup>([]);
+    items.forEach((item, idx) => {
+      const srNo =
+        item['sr_no'] !== null && item['sr_no'] !== undefined && String(item['sr_no']).trim() !== ''
+          ? Number(item['sr_no'])
+          : idx + 1;
+      const desc = String(item['description'] ?? '').trim();
+      const rawQty = item['quantity'];
+      const parsedQty =
+        rawQty !== null && rawQty !== undefined && String(rawQty).trim() !== ''
+          ? Number(rawQty)
+          : null;
+      const qty = parsedQty !== null && Number.isFinite(parsedQty) ? parsedQty : null;
+
+      const rowData: Record<string, unknown> = {
+        sr_no: Number.isFinite(srNo) ? srNo : idx + 1,
+        description: desc,
+        hsn_sac: '',
+        quantity: qty,
+        unit_price: null,
+        total_amount: null,
+      };
+
+      rowsArray.push(this.createTableRowGroup(def, rowData));
+    });
+
+    this.tableFormArray.set(rowsArray);
+    this.tableVersion?.update?.((v) => v + 1);
+    this.cdr?.markForCheck?.();
+  }
+
+  loadForSupplierQuotation(showNotification = true): void {
+    const rfqStep = this.findLatestFilledStepByFormCode('FORM_09_RFQ');
+    if (rfqStep) {
+      const items = this.extractRfqOrQueryItems(rfqStep);
+      this.supplierQuotationLinkedStep?.set?.(rfqStep);
+      this.populateSupplierQuotationItemsTable(items);
+      if (showNotification) {
+        this.messageService?.add?.({
+          severity: 'success',
+          summary: 'RFQ Items Loaded',
+          detail: `Imported ${items.length} item${items.length === 1 ? '' : 's'} (Sr. No., Description, Quantity) from Request for Quotation (RFQ).`,
+        });
+      }
+      return;
+    }
+
+    const pId = typeof this.projectId === 'function' ? this.projectId() : (this.projectId as unknown as number);
+    const rfq$ =
+      pId && this.quotationRequestService?.getByProject
+        ? this.quotationRequestService.getByProject(pId).pipe(catchError(() => of([])))
+        : of([]);
+
+    const queryStep = this.findLatestFilledStepByFormCode('FORM_08_CUSTOMER_QUERY');
+
+    this.fetchingSupplierQuotationSource?.set?.(true);
+    rfq$.subscribe({
+      next: (rfqRes) => {
+        const latestRfq = this.pickLatestFilledApiRecord(rfqRes);
+        if (latestRfq) {
+          this.fetchingSupplierQuotationSource?.set?.(false);
+          const items = this.extractRfqOrQueryItems(latestRfq);
+          const rfqDef = getFormDefinition('FORM_09_RFQ');
+          const syntheticStep: ProjectStep = rfqDef
+            ? normalizeBackendEntityToStep(latestRfq, rfqDef, pId)
+            : {
+                id: Number(latestRfq['id'] ?? 0) || null,
+                project_id: pId,
+                step_number: 2,
+                step_name: 'Request for Quotation (RFQ)',
+                description: '',
+                form_code: 'FORM_09_RFQ',
+                status: 'completed',
+                progress_percentage: 100,
+                completed_at: null,
+                data: latestRfq,
+              };
+          this.supplierQuotationLinkedStep?.set?.(syntheticStep);
+          this.populateSupplierQuotationItemsTable(items);
+          if (showNotification) {
+            this.messageService?.add?.({
+              severity: 'success',
+              summary: 'RFQ Items Loaded',
+              detail: `Imported ${items.length} item${items.length === 1 ? '' : 's'} (Sr. No., Description, Quantity) from Request for Quotation (RFQ).`,
+            });
+          }
+          return;
+        }
+
+        // RFQ is not filled -> fallback to Query from Customer
+        if (queryStep) {
+          this.fetchingSupplierQuotationSource?.set?.(false);
+          const items = this.extractRfqOrQueryItems(queryStep);
+          this.supplierQuotationLinkedStep?.set?.(queryStep);
+          this.populateSupplierQuotationItemsTable(items);
+          if (showNotification) {
+            this.messageService?.add?.({
+              severity: 'success',
+              summary: 'Customer Query Items Loaded',
+              detail: `RFQ is not filled. Imported ${items.length} item${items.length === 1 ? '' : 's'} (Sr. No., Description, Quantity) from Query from Customer.`,
+            });
+          }
+          return;
+        }
+
+        if (!pId || !this.customerQueryService?.getLatest) {
+          this.fetchingSupplierQuotationSource?.set?.(false);
+          this.supplierQuotationLinkedStep?.set?.(null);
+          if (showNotification) {
+            this.messageService?.add?.({
+              severity: 'warn',
+              summary: 'No Source Items Found',
+              detail: 'No items found in Request for Quotation (RFQ) or Query from Customer for this project.',
+            });
+          }
+          return;
+        }
+
+        this.customerQueryService.getLatest(pId).pipe(catchError(() => of(null))).subscribe({
+          next: (queryRes) => {
+            this.fetchingSupplierQuotationSource?.set?.(false);
+            const latestQuery = this.pickLatestFilledApiRecord(queryRes);
+            if (latestQuery) {
+              const items = this.extractRfqOrQueryItems(latestQuery);
+              const queryDef = getFormDefinition('FORM_08_CUSTOMER_QUERY');
+              const syntheticStep: ProjectStep = queryDef
+                ? normalizeBackendEntityToStep(latestQuery, queryDef, pId)
+                : {
+                    id: Number(latestQuery['id'] ?? 0) || null,
+                    project_id: pId,
+                    step_number: 1,
+                    step_name: 'Query from Customer',
+                    description: '',
+                    form_code: 'FORM_08_CUSTOMER_QUERY',
+                    status: 'completed',
+                    progress_percentage: 100,
+                    completed_at: null,
+                    data: latestQuery,
+                  };
+              this.supplierQuotationLinkedStep?.set?.(syntheticStep);
+              this.populateSupplierQuotationItemsTable(items);
+              if (showNotification) {
+                this.messageService?.add?.({
+                  severity: 'success',
+                  summary: 'Customer Query Items Loaded',
+                  detail: `RFQ is not filled. Imported ${items.length} item${items.length === 1 ? '' : 's'} (Sr. No., Description, Quantity) from Query from Customer.`,
+                });
+              }
+            } else {
+              this.supplierQuotationLinkedStep?.set?.(null);
+              if (showNotification) {
+                this.messageService?.add?.({
+                  severity: 'warn',
+                  summary: 'No Source Items Found',
+                  detail: 'No items found in Request for Quotation (RFQ) or Query from Customer for this project.',
+                });
+              }
+            }
+          },
+          error: () => {
+            this.fetchingSupplierQuotationSource?.set?.(false);
+            this.supplierQuotationLinkedStep?.set?.(null);
+          },
+        });
+      },
+      error: () => {
+        this.fetchingSupplierQuotationSource?.set?.(false);
+      },
+    });
+  }
+
+  // ── RFQ (FORM_09_RFQ): Fetch Sr. No., Description & Quantity from Query from Customer ──
+
+  populateRfqItemsTable(items: Array<Record<string, unknown>>): void {
+    const def = typeof this.resolvedDef === 'function' ? this.resolvedDef() : null;
+    if (!def || !def.tableConfig) return;
+
+    const rowsArray = new FormArray<FormGroup>([]);
+    items.forEach((item, idx) => {
+      const srNo =
+        item['sr_no'] !== null && item['sr_no'] !== undefined && String(item['sr_no']).trim() !== ''
+          ? Number(item['sr_no'])
+          : idx + 1;
+      const desc = String(item['description'] ?? '').trim();
+      const rawQty = item['quantity'];
+      const parsedQty =
+        rawQty !== null && rawQty !== undefined && String(rawQty).trim() !== ''
+          ? Number(rawQty)
+          : null;
+      const qty = parsedQty !== null && Number.isFinite(parsedQty) ? parsedQty : null;
+
+      const rowData: Record<string, unknown> = {
+        sr_no: Number.isFinite(srNo) ? srNo : idx + 1,
+        description: desc,
+        quantity: qty,
+      };
+
+      rowsArray.push(this.createTableRowGroup(def, rowData));
+    });
+
+    this.tableFormArray.set(rowsArray);
+    this.tableVersion?.update?.((v) => v + 1);
+    this.cdr?.markForCheck?.();
+  }
+
+  loadForRfq(showNotification = true): void {
+    const queryStep = this.findLatestFilledStepByFormCode('FORM_08_CUSTOMER_QUERY');
+    if (queryStep) {
+      const items = this.extractRfqOrQueryItems(queryStep);
+      this.populateRfqItemsTable(items);
+      if (showNotification) {
+        this.messageService?.add?.({
+          severity: 'success',
+          summary: 'Customer Query Items Loaded',
+          detail: `Imported ${items.length} item${items.length === 1 ? '' : 's'} (Sr. No., Description, Quantity) from Query from Customer.`,
+        });
+      }
+      return;
+    }
+
+    const pId = typeof this.projectId === 'function' ? this.projectId() : (this.projectId as unknown as number);
+    if (!pId || !this.customerQueryService?.getLatest) {
+      if (showNotification) {
+        this.messageService?.add?.({
+          severity: 'warn',
+          summary: 'No Customer Query Items Found',
+          detail: 'No items found in Query from Customer for this project.',
+        });
+      }
+      return;
+    }
+
+    this.fetchingRfqSource?.set?.(true);
+    this.customerQueryService.getLatest(pId).pipe(catchError(() => of(null))).subscribe({
+      next: (queryRes) => {
+        this.fetchingRfqSource?.set?.(false);
+        const latestQuery = this.pickLatestFilledApiRecord(queryRes);
+        if (latestQuery) {
+          const items = this.extractRfqOrQueryItems(latestQuery);
+          this.populateRfqItemsTable(items);
+          if (showNotification) {
+            this.messageService?.add?.({
+              severity: 'success',
+              summary: 'Customer Query Items Loaded',
+              detail: `Imported ${items.length} item${items.length === 1 ? '' : 's'} (Sr. No., Description, Quantity) from Query from Customer.`,
+            });
+          }
+        } else if (showNotification) {
+          this.messageService?.add?.({
+            severity: 'warn',
+            summary: 'No Customer Query Items Found',
+            detail: 'No items found in Query from Customer for this project.',
+          });
+        }
+      },
+      error: () => {
+        this.fetchingRfqSource?.set?.(false);
       },
     });
   }
@@ -7043,6 +7432,9 @@ export class StepFormDialog {
           this.fetchingNacData?.set?.(false);
           this.nacLinkedStep?.set?.(null);
           this.fetchingSupplierQuotation?.set?.(false);
+    this.fetchingSupplierQuotationSource?.set?.(false);
+    this.supplierQuotationLinkedStep?.set?.(null);
+    this.fetchingRfqSource?.set?.(false);
           this.fetchingBidDocLte?.set?.(false);
           this.bidDocLteLinkedStep?.set?.(null);
           this.fetchingBidDocETender?.set?.(false);
@@ -7108,6 +7500,9 @@ export class StepFormDialog {
     this.fetchingNacData?.set?.(false);
     this.nacLinkedStep?.set?.(null);
     this.fetchingSupplierQuotation?.set?.(false);
+    this.fetchingSupplierQuotationSource?.set?.(false);
+    this.supplierQuotationLinkedStep?.set?.(null);
+    this.fetchingRfqSource?.set?.(false);
     this.fetchingBidDocLte?.set?.(false);
     this.bidDocLteLinkedStep?.set?.(null);
     this.fetchingBidDocETender?.set?.(false);
@@ -7168,6 +7563,28 @@ export class StepFormDialog {
         (!savedData['items'] || (Array.isArray(savedData['items']) && savedData['items'].length === 0))
       ) {
         this.loadFromSupplierQuotation(false);
+      }
+
+      if (def!.formCode === 'FORM_11_SUPPLIER_QUOTATION') {
+        const savedItems = Array.isArray(savedData['items'])
+          ? (savedData['items'] as Array<Record<string, unknown>>)
+          : [];
+        const hasItems = savedItems.some((item) => !isTableRowEmpty(item));
+        if (!hasItems) {
+          this.loadForSupplierQuotation(false);
+        } else {
+          this.resolveLinkedStepForSupplierQuotation();
+        }
+      }
+
+      if (def!.formCode === 'FORM_09_RFQ') {
+        const savedItems = Array.isArray(savedData['items'])
+          ? (savedData['items'] as Array<Record<string, unknown>>)
+          : [];
+        const hasItems = savedItems.some((item) => !isTableRowEmpty(item));
+        if (!hasItems) {
+          this.loadForRfq(false);
+        }
       }
 
       if (def!.formCode === 'FORM_02_PQB_BID_DOCUMENT') {
@@ -7360,6 +7777,12 @@ export class StepFormDialog {
       this.populateForm(defInput, {}, []);
       if (defInput.formCode === 'FORM_10_COST_SHEET') {
         this.loadFromSupplierQuotation(false);
+      }
+      if (defInput.formCode === 'FORM_11_SUPPLIER_QUOTATION') {
+        this.loadForSupplierQuotation(false);
+      }
+      if (defInput.formCode === 'FORM_09_RFQ') {
+        this.loadForRfq(false);
       }
       if (defInput.formCode === 'FORM_02_PQB_BID_DOCUMENT') {
         this.loadFromNationalPreQualificationBid(false);

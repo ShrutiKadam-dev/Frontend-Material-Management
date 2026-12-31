@@ -8202,6 +8202,372 @@ describe('StepFormDialog Unit & CRUD Logic', () => {
       expect(comp.bidDocEoiLinkedCorrigendum()).toEqual(latestCorrigendum);
     });
   });
+
+  describe('Quotation from Supplier (FORM_11_SUPPLIER_QUOTATION) - RFQ & Customer Query Auto-Fetch', () => {
+    const supplierQuotationDef = getFormDefinition('FORM_11_SUPPLIER_QUOTATION')!;
+
+    function createSupplierQuotationComp(existingSteps: ProjectStep[] = []) {
+      const comp = Object.create(StepFormDialog.prototype);
+      const tableArraySig = signal<FormArray<FormGroup>>(new FormArray<FormGroup>([]));
+      const linkedSig = signal<ProjectStep | null>(null);
+      const fetchingSig = signal<boolean>(false);
+      const versionSig = signal<number>(0);
+
+      comp.resolvedDef = signal<FormDefinition | null>(supplierQuotationDef);
+      comp.projectId = signal<number>(42);
+      comp.existingSteps = signal<ProjectStep[]>(existingSteps);
+      comp.tableFormArray = tableArraySig;
+      comp.tableVersion = versionSig;
+      comp.supplierQuotationLinkedStep = linkedSig;
+      comp.fetchingSupplierQuotationSource = fetchingSig;
+      comp.messageService = { add: vi.fn() };
+      comp.cdr = { markForCheck: vi.fn() };
+      comp.formGroup = signal<FormGroup>(new FormGroup({}));
+      comp.quotationRequestService = { getByProject: vi.fn().mockReturnValue(of([])) };
+      comp.customerQueryService = { getLatest: vi.fn().mockReturnValue(of(null)) };
+      return comp;
+    }
+
+    it('should fetch Sr. No., Description, and Quantity from RFQ when RFQ is filled (overriding Customer Query)', () => {
+      const queryStep: ProjectStep = {
+        id: 101,
+        project_id: 42,
+        step_number: 1,
+        step_name: 'Query from Customer',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_08_CUSTOMER_QUERY',
+        data: {
+          items: [
+            { sr_no: 1, description: 'Query Item A', quantity: 5 },
+          ],
+        },
+      };
+      const rfqStep: ProjectStep = {
+        id: 102,
+        project_id: 42,
+        step_number: 2,
+        step_name: 'Request for Quotation (RFQ)',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_09_RFQ',
+        data: {
+          items: [
+            { sr_no: 1, description: 'RFQ Pump Assembly', quantity: 12 },
+            { sr_no: 2, description: 'RFQ Valve Kit', quantity: 4 },
+          ],
+        },
+      };
+
+      const comp = createSupplierQuotationComp([queryStep, rfqStep]);
+      comp.loadForSupplierQuotation(true);
+
+      const rows = comp.tableFormArray();
+      expect(rows.length).toBe(2);
+      expect(rows.at(0).get('sr_no')?.value).toBe(1);
+      expect(rows.at(0).get('description')?.value).toBe('RFQ Pump Assembly');
+      expect(rows.at(0).get('quantity')?.value).toBe(12);
+      expect(rows.at(0).get('hsn_sac')?.value).toBe('');
+      expect(rows.at(0).get('unit_price')?.value).toBe('');
+      expect(rows.at(0).get('total_amount')?.value).toBe('');
+      expect(rows.at(1).get('sr_no')?.value).toBe(2);
+      expect(rows.at(1).get('description')?.value).toBe('RFQ Valve Kit');
+      expect(rows.at(1).get('quantity')?.value).toBe(4);
+      expect(comp.supplierQuotationLinkedStep()).toEqual(rfqStep);
+      expect(comp.getSupplierQuotationSourceStepName()).toBe('Request for Quotation (RFQ)');
+      expect(comp.quotationRequestService.getByProject).not.toHaveBeenCalled();
+    });
+
+    it('should fall back to Query from Customer when RFQ is not filled', () => {
+      const emptyRfqStep: ProjectStep = {
+        id: 102,
+        project_id: 42,
+        step_number: 2,
+        step_name: 'Request for Quotation (RFQ)',
+        description: '',
+        status: 'pending',
+        progress_percentage: 0,
+        completed_at: null,
+        form_code: 'FORM_09_RFQ',
+        data: {
+          items: [{ sr_no: 1, description: '   ', quantity: null }],
+        },
+      };
+      const queryStep: ProjectStep = {
+        id: 101,
+        project_id: 42,
+        step_number: 1,
+        step_name: 'Query from Customer',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_08_CUSTOMER_QUERY',
+        data: {
+          items: [
+            { sr_no: 1, description: 'Customer Query Steel Pipe', quantity: 25 },
+          ],
+        },
+      };
+
+      const comp = createSupplierQuotationComp([queryStep, emptyRfqStep]);
+      comp.loadForSupplierQuotation(true);
+
+      const rows = comp.tableFormArray();
+      expect(rows.length).toBe(1);
+      expect(rows.at(0).get('sr_no')?.value).toBe(1);
+      expect(rows.at(0).get('description')?.value).toBe('Customer Query Steel Pipe');
+      expect(rows.at(0).get('quantity')?.value).toBe(25);
+      expect(comp.supplierQuotationLinkedStep()).toEqual(queryStep);
+      expect(comp.getSupplierQuotationSourceStepName()).toBe('Query from Customer');
+    });
+
+    it('should fetch from RFQ API when RFQ is not in existingSteps', () => {
+      const comp = createSupplierQuotationComp([]);
+      comp.quotationRequestService.getByProject.mockReturnValue(
+        of([
+          {
+            id: 201,
+            project_id: 42,
+            supplier_id: 1,
+            request_date: '2026-01-10',
+            supplier_contacted: true,
+            items: [{ sr_no: 1, description: 'API RFQ Motor', quantity: 3 }],
+          },
+        ]),
+      );
+
+      comp.loadForSupplierQuotation(false);
+
+      expect(comp.quotationRequestService.getByProject).toHaveBeenCalledWith(42);
+      expect(comp.customerQueryService.getLatest).not.toHaveBeenCalled();
+      const rows = comp.tableFormArray();
+      expect(rows.length).toBe(1);
+      expect(rows.at(0).get('description')?.value).toBe('API RFQ Motor');
+      expect(rows.at(0).get('quantity')?.value).toBe(3);
+      expect(comp.getSupplierQuotationSourceStepName()).toBe('Request for Quotation (RFQ)');
+    });
+
+    it('should fetch from Customer Query API when RFQ API returns empty items', () => {
+      const comp = createSupplierQuotationComp([]);
+      comp.quotationRequestService.getByProject.mockReturnValue(of([]));
+      comp.customerQueryService.getLatest.mockReturnValue(
+        of({
+          id: 301,
+          project_id: 42,
+          customer_id: 5,
+          query_date: '2026-01-05',
+          items: [{ sr_no: 1, description: 'API Query Cable', quantity: 100 }],
+        }),
+      );
+
+      comp.loadForSupplierQuotation(false);
+
+      expect(comp.quotationRequestService.getByProject).toHaveBeenCalledWith(42);
+      expect(comp.customerQueryService.getLatest).toHaveBeenCalledWith(42);
+      const rows = comp.tableFormArray();
+      expect(rows.length).toBe(1);
+      expect(rows.at(0).get('description')?.value).toBe('API Query Cable');
+      expect(rows.at(0).get('quantity')?.value).toBe(100);
+      expect(comp.getSupplierQuotationSourceStepName()).toBe('Query from Customer');
+    });
+
+    it('should auto-fetch on initializeModal in ADD mode and in EDIT mode when saved items are empty', () => {
+      const comp = createSupplierQuotationComp([]);
+      comp.activeTab = { set: vi.fn() };
+      comp.newRemarkInput = { set: vi.fn() };
+      comp.loading = { set: vi.fn() };
+      comp.ensureProjectMetadata = vi.fn();
+      comp.populateForm = vi.fn();
+      comp.loadForSupplierQuotation = vi.fn();
+      comp.resolveLinkedStepForSupplierQuotation = vi.fn();
+
+      // ADD mode
+      (comp as any).initializeModal(null, supplierQuotationDef);
+      expect(comp.loadForSupplierQuotation).toHaveBeenCalledTimes(1);
+      expect(comp.loadForSupplierQuotation).toHaveBeenCalledWith(false);
+
+      // EDIT mode with empty items
+      comp.loadForSupplierQuotation.mockClear();
+      (comp as any).initializeModal(
+        {
+          id: 50,
+          project_id: 42,
+          step_number: 3,
+          step_name: 'Quotation from Supplier',
+          description: '',
+          status: 'in_progress',
+          progress_percentage: 50,
+          completed_at: null,
+          form_code: 'FORM_11_SUPPLIER_QUOTATION',
+          data: { supplier_name: 'Vendor X', items: [] },
+        },
+        null,
+      );
+      expect(comp.loadForSupplierQuotation).toHaveBeenCalledTimes(1);
+
+      // EDIT mode with existing items
+      comp.loadForSupplierQuotation.mockClear();
+      (comp as any).initializeModal(
+        {
+          id: 50,
+          project_id: 42,
+          step_number: 3,
+          step_name: 'Quotation from Supplier',
+          description: '',
+          status: 'completed',
+          progress_percentage: 100,
+          completed_at: null,
+          form_code: 'FORM_11_SUPPLIER_QUOTATION',
+          data: {
+            supplier_name: 'Vendor X',
+            items: [{ sr_no: 1, description: 'Saved Item', quantity: 2, unit_price: 500 }],
+          },
+        },
+        null,
+      );
+      expect(comp.loadForSupplierQuotation).not.toHaveBeenCalled();
+      expect(comp.resolveLinkedStepForSupplierQuotation).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('RFQ Form (FORM_09_RFQ) - Customer Query Auto-Fetch', () => {
+    const rfqDef = getFormDefinition('FORM_09_RFQ')!;
+
+    function createRfqComp(existingSteps: ProjectStep[] = []) {
+      const comp = Object.create(StepFormDialog.prototype);
+      const tableArraySig = signal<FormArray<FormGroup>>(new FormArray<FormGroup>([]));
+      const fetchingSig = signal<boolean>(false);
+      const versionSig = signal<number>(0);
+
+      comp.resolvedDef = signal<FormDefinition | null>(rfqDef);
+      comp.projectId = signal<number>(42);
+      comp.existingSteps = signal<ProjectStep[]>(existingSteps);
+      comp.tableFormArray = tableArraySig;
+      comp.tableVersion = versionSig;
+      comp.fetchingRfqSource = fetchingSig;
+      comp.messageService = { add: vi.fn() };
+      comp.cdr = { markForCheck: vi.fn() };
+      comp.formGroup = signal<FormGroup>(new FormGroup({}));
+      comp.customerQueryService = { getLatest: vi.fn().mockReturnValue(of(null)) };
+      return comp;
+    }
+
+    it('should fetch Sr. No., Description, and Quantity directly from Query from Customer in existingSteps', () => {
+      const queryStep: ProjectStep = {
+        id: 101,
+        project_id: 42,
+        step_number: 1,
+        step_name: 'Query from Customer',
+        description: '',
+        status: 'completed',
+        progress_percentage: 100,
+        completed_at: null,
+        form_code: 'FORM_08_CUSTOMER_QUERY',
+        data: {
+          items: [
+            { sr_no: 1, description: 'Pressure Gauge', quantity: 10 },
+            { sr_no: 2, description: 'Control Valve', quantity: 3 },
+          ],
+        },
+      };
+
+      const comp = createRfqComp([queryStep]);
+      comp.loadForRfq(true);
+
+      const rows = comp.tableFormArray();
+      expect(rows.length).toBe(2);
+      expect(rows.at(0).get('sr_no')?.value).toBe(1);
+      expect(rows.at(0).get('description')?.value).toBe('Pressure Gauge');
+      expect(rows.at(0).get('quantity')?.value).toBe(10);
+      expect(rows.at(1).get('sr_no')?.value).toBe(2);
+      expect(rows.at(1).get('description')?.value).toBe('Control Valve');
+      expect(rows.at(1).get('quantity')?.value).toBe(3);
+      expect(comp.customerQueryService.getLatest).not.toHaveBeenCalled();
+    });
+
+    it('should fetch from Customer Query API when not present in existingSteps', () => {
+      const comp = createRfqComp([]);
+      comp.customerQueryService.getLatest.mockReturnValue(
+        of({
+          id: 301,
+          project_id: 42,
+          customer_id: 5,
+          query_date: '2026-01-05',
+          items: [{ sr_no: 1, description: 'Hydraulic Hose', quantity: 20 }],
+        }),
+      );
+
+      comp.loadForRfq(false);
+
+      expect(comp.customerQueryService.getLatest).toHaveBeenCalledWith(42);
+      const rows = comp.tableFormArray();
+      expect(rows.length).toBe(1);
+      expect(rows.at(0).get('sr_no')?.value).toBe(1);
+      expect(rows.at(0).get('description')?.value).toBe('Hydraulic Hose');
+      expect(rows.at(0).get('quantity')?.value).toBe(20);
+    });
+
+    it('should auto-fetch on initializeModal in ADD mode and in EDIT mode when saved items are empty', () => {
+      const comp = createRfqComp([]);
+      comp.activeTab = { set: vi.fn() };
+      comp.newRemarkInput = { set: vi.fn() };
+      comp.loading = { set: vi.fn() };
+      comp.ensureProjectMetadata = vi.fn();
+      comp.populateForm = vi.fn();
+      comp.loadForRfq = vi.fn();
+
+      // ADD mode
+      (comp as any).initializeModal(null, rfqDef);
+      expect(comp.loadForRfq).toHaveBeenCalledTimes(1);
+      expect(comp.loadForRfq).toHaveBeenCalledWith(false);
+
+      // EDIT mode with empty items
+      comp.loadForRfq.mockClear();
+      (comp as any).initializeModal(
+        {
+          id: 60,
+          project_id: 42,
+          step_number: 2,
+          step_name: 'Request for Quotation (RFQ)',
+          description: '',
+          status: 'in_progress',
+          progress_percentage: 50,
+          completed_at: null,
+          form_code: 'FORM_09_RFQ',
+          data: { supplier_name: 'Vendor A', items: [] },
+        },
+        null,
+      );
+      expect(comp.loadForRfq).toHaveBeenCalledTimes(1);
+
+      // EDIT mode with existing items
+      comp.loadForRfq.mockClear();
+      (comp as any).initializeModal(
+        {
+          id: 60,
+          project_id: 42,
+          step_number: 2,
+          step_name: 'Request for Quotation (RFQ)',
+          description: '',
+          status: 'completed',
+          progress_percentage: 100,
+          completed_at: null,
+          form_code: 'FORM_09_RFQ',
+          data: {
+            supplier_name: 'Vendor A',
+            items: [{ sr_no: 1, description: 'Existing RFQ Item', quantity: 7 }],
+          },
+        },
+        null,
+      );
+      expect(comp.loadForRfq).not.toHaveBeenCalled();
+    });
+  });
 });
 
 

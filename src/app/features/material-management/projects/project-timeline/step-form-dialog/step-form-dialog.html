@@ -773,6 +773,22 @@
               pTooltip="Import line items and prices from latest Quotation from Supplier" tooltipPosition="top">
             </button>
             }
+            @if (isSupplierQuotation()) {
+            <button pButton type="button" icon="pi pi-sync" [label]="supplierQuotationFetchButtonLabel()"
+              class="p-button-outlined p-button-secondary p-button-sm fetch-quotation-btn"
+              [loading]="fetchingSupplierQuotationSource()" (click)="loadForSupplierQuotation(true)"
+              [pTooltip]="'Import Sr. No., Description, and Quantity from ' + supplierQuotationSourceStepName()"
+              tooltipPosition="top">
+            </button>
+            }
+            @if (isRfq()) {
+            <button pButton type="button" icon="pi pi-sync" label="Fetch from Query from Customer"
+              class="p-button-outlined p-button-secondary p-button-sm fetch-quotation-btn"
+              [loading]="fetchingRfqSource()" (click)="loadForRfq(true)"
+              pTooltip="Import Sr. No., Description, and Quantity from Query from Customer"
+              tooltipPosition="top">
+            </button>
+            }
             @if (isPurchaseOrder()) {
             <button pButton type="button" icon="pi pi-sync" [label]="poFetchButtonLabel()"
               class="p-button-outlined p-button-secondary p-button-sm fetch-quotation-btn"
