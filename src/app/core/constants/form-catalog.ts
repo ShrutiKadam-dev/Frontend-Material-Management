@@ -499,6 +499,7 @@ export const FORM_CATALOG: FormDefinition[] = [
         { key: 'item_code', label: 'Item Code', type: 'text', width: '140px' },
         { key: 'price_per_unit_eur', label: 'Price Per Unit [EUR]', type: 'currency', width: '150px' },
         { key: 'quantity', label: 'Quantity', type: 'number', width: '100px' },
+        { key: 'customs_duty_rate', label: 'Custom Duty %', type: 'number', width: '130px' },
       ],
     },
     uploads: [{ key: 'upload_cost_sheet', label: 'Upload Cost Sheet', multiple: true }],

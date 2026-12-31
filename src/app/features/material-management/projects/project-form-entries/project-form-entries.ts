@@ -151,6 +151,7 @@ export const COST_SHEET_CARD_COLUMNS: FormTableColumn[] = [
   { key: 'insuranceFreightEur', label: 'INSURANCE & FREIGHT [EUR]', type: 'currency', width: '175px' },
   { key: 'landedCostEur', label: 'LANDED COST [EUR]', type: 'currency', width: '160px' },
   { key: 'landedCostInr', label: 'LANDED COST [INR]', type: 'currency', width: '160px' },
+  { key: 'customsDutyRate', label: 'CUSTOM DUTY %', type: 'number', width: '125px' },
   { key: 'customsDutyInr', label: 'CUSTOMS & DUTY', type: 'currency', width: '150px' },
   { key: 'igstInr', label: 'IGST', type: 'currency', width: '130px' },
   { key: 'transportationInr', label: 'TRANSPORTATION', type: 'currency', width: '150px' },
@@ -1531,6 +1532,20 @@ export class ProjectFormEntries implements OnInit {
       }
     }
 
+    if (col.key === 'customsDutyRate' || col.key === 'customs_duty_rate') {
+      let rateVal: unknown = row['customsDutyRate'] ?? row['customs_duty_rate'];
+      if ((rateVal === undefined || rateVal === null || rateVal === '') && entry) {
+        const entryData = (entry.data || {}) as Record<string, unknown>;
+        const rawEntry = entry as unknown as Record<string, unknown>;
+        const gp = (entryData['globalParams'] || rawEntry['globalParams'] || {}) as Record<string, unknown>;
+        rateVal = gp['defaultCustomsDutyRate'] ?? entryData['custom_duty_pct'] ?? rawEntry['custom_duty_pct'];
+      }
+      if (rateVal === undefined || rateVal === null || rateVal === '' || isNaN(Number(rateVal))) {
+        return '—';
+      }
+      return `${Number(rateVal).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}%`;
+    }
+
     if (val === undefined || val === null || val === '') return '—';
 
     const isCurrencyCol =
@@ -1538,7 +1553,7 @@ export class ProjectFormEntries implements OnInit {
       col.key.includes('price') ||
       col.key.includes('amount') ||
       col.key.includes('cost') ||
-      col.key.includes('duty') ||
+      (col.key.includes('duty') && !col.key.toLowerCase().includes('rate') && !col.key.toLowerCase().includes('pct')) ||
       col.key.includes('igst') ||
       col.key.includes('transportation') ||
       col.key.includes('margin') ||

@@ -885,7 +885,7 @@ describe('ProjectFormEntries Component', () => {
       const rawCs = comp.getCostSheetData(backendResponse as unknown as ProjectStep);
       expect(rawCs.items.length).toBe(1);
       for (const col of COST_SHEET_CARD_COLUMNS) {
-        expect(comp.formatCellValue(rawCs.items[0], col, 0)).not.toBe('—');
+        expect(comp.formatCellValue(rawCs.items[0], col, 0, backendResponse as unknown as ProjectStep)).not.toBe('—');
       }
 
       // Draft Cost Sheet without output.items falls back to form tableConfig.columns (snake_case)

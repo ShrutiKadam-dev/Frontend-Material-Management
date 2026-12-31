@@ -882,6 +882,14 @@ export class StepFormDialog {
         if (!def || !def.tableConfig) return;
 
         const rowsArray = new FormArray<FormGroup>([]);
+        const globalDutyVal = this.formGroup()?.get('custom_duty_pct')?.value;
+        const defaultDuty =
+          globalDutyVal !== undefined &&
+          globalDutyVal !== null &&
+          String(globalDutyVal).trim() !== '' &&
+          Number.isFinite(Number(globalDutyVal))
+            ? Number(globalDutyVal)
+            : '';
         let totalEur = 0;
 
         for (let i = 0; i < rawItems.length; i++) {
@@ -900,6 +908,7 @@ export class StepFormDialog {
             price_per_unit_eur: pEur,
             quantity: qty,
             total_price_eur: pEur * qty,
+            customs_duty_rate: defaultDuty,
           };
 
           rowsArray.push(this.createTableRowGroup(def, rowData));

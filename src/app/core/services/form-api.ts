@@ -124,7 +124,16 @@ export function normalizeBackendEntityToStep(
     Array.isArray(rawTableItems)
       ? (rawTableItems as Array<Record<string, unknown>>)
           .filter((r) => !isTableRowEmpty(r))
-          .map((r, idx): Record<string, unknown> => ({ ...r, sr_no: r['sr_no'] ?? idx + 1 }))
+          .map((r, idx): Record<string, unknown> => {
+            const mapped: Record<string, unknown> = { ...r, sr_no: r['sr_no'] ?? idx + 1 };
+            if (formDef.formCode === 'FORM_10_COST_SHEET') {
+              const rawRate = r['customs_duty_rate'] ?? r['customsDutyRate'];
+              if (rawRate !== undefined && rawRate !== null && String(rawRate).trim() !== '' && !isNaN(Number(rawRate))) {
+                mapped['customs_duty_rate'] = Number(rawRate);
+              }
+            }
+            return mapped;
+          })
       : [],
     formDef,
   );
@@ -382,7 +391,21 @@ export class FormApiService {
 
     if (formDef.formCode === 'FORM_10_COST_SHEET') {
       const existingGp = (payload['globalParams'] || {}) as Record<string, unknown>;
+      const defaultDutyRate = Number(payload['custom_duty_pct'] ?? existingGp['defaultCustomsDutyRate'] ?? 0);
       bodyPayload['title'] = payload['project_title'] || payload['title'] || 'Cost Sheet';
+      bodyPayload['items'] = cleanedItems.map((row) => {
+        const rawRate = row['customs_duty_rate'] ?? row['customsDutyRate'];
+        const hasCustomRate =
+          rawRate !== undefined &&
+          rawRate !== null &&
+          String(rawRate).trim() !== '' &&
+          Number.isFinite(Number(rawRate));
+        const { customsDutyRate: _dropCamel, ...rest } = row;
+        return {
+          ...rest,
+          customs_duty_rate: hasCustomRate ? Number(rawRate) : defaultDutyRate,
+        };
+      });
       bodyPayload['globalParams'] = {
         eurToInr: Number(payload['eur_to_inr_rate_prep'] ?? existingGp['eurToInr'] ?? 1),
         insuranceFreightRate: Number(payload['freight_insurance_pct'] ?? existingGp['insuranceFreightRate'] ?? 0),

@@ -836,6 +836,13 @@
                     {{ tableCurrencySymbol() }} {{ (rowGroup.get(col.key)?.value || 0) | number:'1.2-2' }}
                   }
                 </span>
+                } @else if (col.key === 'customs_duty_rate') {
+                <input type="number" [formControlName]="col.key" min="0" max="100" step="0.01"
+                  (input)="onTableCellChange(rIdx)"
+                  [placeholder]="(formGroup().get('custom_duty_pct')?.value !== '' && formGroup().get('custom_duty_pct')?.value != null) ? 'Default (' + formGroup().get('custom_duty_pct')?.value + '%)' : 'Default %'"
+                  pTooltip="Optional item-wise custom duty %. Leave blank to use the global Custom Duty %."
+                  tooltipPosition="top"
+                  class="table-flat-input text-right" />
                 } @else if (col.type === 'currency' || col.type === 'number') {
                 <input type="number" [formControlName]="col.key" (input)="onTableCellChange(rIdx)"
                   [placeholder]="col.type === 'currency' ? '0.00' : '0'" class="table-flat-input text-right" />

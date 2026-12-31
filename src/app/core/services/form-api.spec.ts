@@ -464,6 +464,33 @@ describe('FormApiService', () => {
     expect(step.data?.['total_gross_amount']).not.toBe(4720);
   });
 
+  it('prepareEntryMultipart should send only customs_duty_rate and fall back to custom_duty_pct when row value is blank', () => {
+    const costSheetDef = getFormDefinition('FORM_10_COST_SHEET')!;
+    const service = Object.create(FormApiService.prototype) as FormApiService;
+    const { sanitizedBody } = (service as any).prepareEntryMultipart(
+      costSheetDef,
+      5,
+      {
+        project_title: 'Test Sheet',
+        custom_duty_pct: 7,
+        items: [
+          { sr_no: 1, description: 'Item A', item_code: 'A-1', price_per_unit_eur: 100, quantity: 2, customs_duty_rate: 12.5 },
+          { sr_no: 2, description: 'Item B', item_code: 'B-1', price_per_unit_eur: 200, quantity: 1, customs_duty_rate: '' },
+          { sr_no: 3, description: 'Item C', item_code: 'C-1', price_per_unit_eur: 50, quantity: 3, customsDutyRate: 5 },
+        ],
+      },
+      [],
+    );
+
+    const items = sanitizedBody['items'] as Array<Record<string, unknown>>;
+    expect(items[0]['customs_duty_rate']).toBe(12.5);
+    expect('customsDutyRate' in items[0]).toBe(false);
+    expect(items[1]['customs_duty_rate']).toBe(7);
+    expect('customsDutyRate' in items[1]).toBe(false);
+    expect(items[2]['customs_duty_rate']).toBe(5);
+    expect('customsDutyRate' in items[2]).toBe(false);
+  });
+
   describe('getLatestTenderForCorrigendum', () => {
     it('should query /api/v1/corrigendums/latest-tender and return normalized ProjectStep', async () => {
       const mockRawTender = {
